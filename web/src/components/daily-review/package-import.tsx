@@ -41,7 +41,7 @@ export function PackageImport({
         done();
       }
     } catch {
-      status("Import nicht bestätigt. Bitte Verbindung und Anmeldung prüfen.");
+      status("Import nicht bestÃ¤tigt. Bitte Verbindung und Anmeldung prÃ¼fen.");
     } finally {
       lock(false);
     }
@@ -72,8 +72,8 @@ export function PackageImport({
           Review-Daten importieren
         </button>
         <input
-          aria-label="JSON einf�gen"
-          placeholder="oder JSON mit Strg+V einf�gen"
+          aria-label="JSON einfügen"
+          placeholder="oder JSON mit Strg+V einfügen"
           className="rounded border border-stone-400 p-2 w-72"
           disabled={busy}
           onPaste={(e)=>{
@@ -91,16 +91,16 @@ export function PackageImport({
             e.target.value = "";
           }}
         />
-        <small>JSON hier ablegen · Texte bleiben erhalten</small>
+        <small>JSON hier ablegen Â· Texte bleiben erhalten</small>
       </div>
       {candidate && (
         <div>
           <p>
-            {eastern(candidate.asOf)} ET · {dayFills.length} Tagesfills ·{" "}
-            {candidate.fills.length} Fills inkl. Historie ·{" "}
-            {Object.keys(candidate.charts).length} Chartsätze
+            {eastern(candidate.asOf)} ET Â· {dayFills.length} Tagesfills Â·{" "}
+            {candidate.fills.length} Fills inkl. Historie Â·{" "}
+            {Object.keys(candidate.charts).length} ChartsÃ¤tze
           </p>
-          <p>{[...new Set(dayFills.map((f) => f.symbol))].join(" · ")}</p>
+          <p>{[...new Set(dayFills.map((f) => f.symbol))].join(" Â· ")}</p>
           {p && (
             <p>
               Der bisherige Import bleibt im Archiv. Die Anzeige wechselt zum
@@ -109,7 +109,7 @@ export function PackageImport({
           )}
           <div className="controls">
             <button type="button" disabled={busy} onClick={save}>
-              Import bestätigen
+              Import bestÃ¤tigen
             </button>
             <button type="button" disabled={busy} onClick={() => set(null)}>
               Abbrechen
@@ -117,11 +117,11 @@ export function PackageImport({
           </div>
         </div>
       )}
-      <div role="status">{busy ? "Bitte warten …" : msg}</div>
+      <div role="status">{busy ? "Bitte warten â€¦" : msg}</div>
       {p && (
         <small>
-          {booked !== null && <>IBKR realisiert · {booked.toFixed(2)} USD · </>}
-          Offene Bestände beim Abruf ·{" "}
+          {booked !== null && <>IBKR realisiert Â· {booked.toFixed(2)} USD Â· </>}
+          Offene BestÃ¤nde beim Abruf Â·{" "}
           {p.positions
             ?.map(
               (x) =>
@@ -130,7 +130,7 @@ export function PackageImport({
                 (x.qty > 0 ? "Long " : "Short ") +
                 Math.abs(x.qty),
             )
-            .join(" · ") || (p.positions ? "keine" : "unbekannt")}
+            .join(" Â· ") || (p.positions ? "keine" : "unbekannt")}
         </small>
       )}
     </div>
