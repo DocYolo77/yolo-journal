@@ -72,6 +72,16 @@ export function PackageImport({
           Review-Daten importieren
         </button>
         <input
+          aria-label="JSON einfügen"
+          placeholder="oder JSON mit Strg+V einfügen"
+          className="rounded border border-stone-400 p-2 w-72"
+          disabled={busy}
+          onPaste={(e)=>{
+            e.preventDefault();
+            void read(new File([e.clipboardData.getData("text/plain")],"review.json"));
+          }}
+        />
+        <input
           hidden
           ref={input}
           type="file"
