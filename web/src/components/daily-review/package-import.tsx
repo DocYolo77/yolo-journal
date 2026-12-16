@@ -41,7 +41,7 @@ export function PackageImport({
         done();
       }
     } catch {
-      status("Import nicht bestÃ¤tigt. Bitte Verbindung und Anmeldung prÃ¼fen.");
+      status("Import nicht bestätigt. Bitte Verbindung und Anmeldung prüfen.");
     } finally {
       lock(false);
     }
@@ -91,16 +91,16 @@ export function PackageImport({
             e.target.value = "";
           }}
         />
-        <small>JSON hier ablegen Â· Texte bleiben erhalten</small>
+        <small>JSON hier ablegen · Texte bleiben erhalten</small>
       </div>
       {candidate && (
         <div>
           <p>
-            {eastern(candidate.asOf)} ET Â· {dayFills.length} Tagesfills Â·{" "}
-            {candidate.fills.length} Fills inkl. Historie Â·{" "}
-            {Object.keys(candidate.charts).length} ChartsÃ¤tze
+            {eastern(candidate.asOf)} ET · {dayFills.length} Tagesfills ·{" "}
+            {candidate.fills.length} Fills inkl. Historie ·{" "}
+            {Object.keys(candidate.charts).length} Chartsätze
           </p>
-          <p>{[...new Set(dayFills.map((f) => f.symbol))].join(" Â· ")}</p>
+          <p>{[...new Set(dayFills.map((f) => f.symbol))].join(" · ")}</p>
           {p && (
             <p>
               Der bisherige Import bleibt im Archiv. Die Anzeige wechselt zum
@@ -109,7 +109,7 @@ export function PackageImport({
           )}
           <div className="controls">
             <button type="button" disabled={busy} onClick={save}>
-              Import bestÃ¤tigen
+              Import bestätigen
             </button>
             <button type="button" disabled={busy} onClick={() => set(null)}>
               Abbrechen
@@ -117,11 +117,11 @@ export function PackageImport({
           </div>
         </div>
       )}
-      <div role="status">{busy ? "Bitte warten â€¦" : msg}</div>
+      <div role="status">{busy ? "Bitte warten …" : msg}</div>
       {p && (
         <small>
-          {booked !== null && <>IBKR realisiert Â· {booked.toFixed(2)} USD Â· </>}
-          Offene BestÃ¤nde beim Abruf Â·{" "}
+          {booked !== null && <>IBKR realisiert · {booked.toFixed(2)} USD · </>}
+          Offene Bestände beim Abruf ·{" "}
           {p.positions
             ?.map(
               (x) =>
@@ -130,7 +130,7 @@ export function PackageImport({
                 (x.qty > 0 ? "Long " : "Short ") +
                 Math.abs(x.qty),
             )
-            .join(" Â· ") || (p.positions ? "keine" : "unbekannt")}
+            .join(" · ") || (p.positions ? "keine" : "unbekannt")}
         </small>
       )}
     </div>
