@@ -157,6 +157,15 @@ export type DailyReviewLegacyRow = {
 // but trade_date optional. See CLAUDE.md for the product rationale.
 
 export type DailyReviewRow = {
+  market_context?: string | null;
+  reminders?: string | null;
+  primary_goal?: string | null;
+  intraday_note?: string | null;
+  plays?: string | null;
+  doing?: string | null;
+  being?: string | null;
+  coach?: string | null;
+
   id: string;
   user_id: string | null;
 

@@ -53,10 +53,10 @@ export default async function DailyReviewPage({ searchParams }: { searchParams: 
   const { review, watchlist, trades, guardrails } = dataResult.data;
 
   return (
-    <div>
+    <div className="sand-review">
       <PageHeader
         title="Daily Review"
-        description="Speichert Inputs, rendert Charts, erzeugt PDFs. Kein Feld ist Pflicht außer dem Datum."
+        description="Tagesjournal · Automatische Speicherung"
       />
       {dateNav}
       <DailyReviewForm

@@ -1,3 +1,4 @@
+import {extras} from "@/lib/review-engine";
 /* eslint-disable jsx-a11y/alt-text -- @react-pdf/renderer's Image is a
    PDF-native primitive, not an HTML <img>; it has no `alt` prop and
    eslint-plugin-jsx-a11y can't tell the two apart. */
@@ -69,11 +70,11 @@ function formatGermanDate(isoDate: string): string {
 export function DailyReviewPdfDocument({
   data,
   shadowlist,
-  chartImages,
+  chartImages,activity=[],
 }: {
   data: DailyReviewData;
   shadowlist: ShadowlistEntry[];
-  chartImages: { ticker: string; dataUri: string }[];
+  activity?:string[];chartImages: { ticker: string; dataUri: string }[];
 }) {
   const { review, watchlist, trades, guardrails } = data;
 
@@ -176,6 +177,8 @@ export function DailyReviewPdfDocument({
       ) : null}
 
       <Page size="A4" style={styles.page}>
+        <Section title="IBKR">{activity.map((line,i)=><Text key={i} style={styles.paragraph}>{line}</Text>)}</Section>
+        {extras(review).map(([label,value],i)=><Section key={i} title={label}><Text style={styles.paragraph}>{value}</Text></Section>)}
         {review.post_session_review || review.what_went_well || review.what_went_wrong || review.what_to_improve || review.self_grade ? (
           <Section title="Fazit">
             {review.post_session_review ? <Text style={styles.paragraph}>{review.post_session_review}</Text> : null}
