@@ -1,3 +1,5 @@
+import {broker} from "../feeds"
+import {summaries} from "@/lib/review-engine"
 import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { getDailyReviewData } from "@/lib/data/daily-review";
@@ -25,14 +27,14 @@ export async function GET(request: Request) {
 
   try {
     const data = dataResult.data;
-    const shadowlist = await getShadowlistEntries(tradeDate, data.watchlist);
+    const shadowlist = await getShadowlistEntries(tradeDate, data.watchlist).catch(()=>[]);
 
-    const chartImages = await Promise.all(
+    const chartImages = (await Promise.allSettled(
       data.watchlist.map(async (item) => {
         const series = await getDailyChartSeries(item.ticker, tradeDate);
         return { ticker: item.ticker, dataUri: await svgToPngDataUri(renderDailyChartSvg(item.ticker, series)) };
       })
-    );
+    )).flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
 
     // This is a Route Handler generating a PDF buffer, not a React tree
     // with error boundaries — @react-pdf/renderer's renderToBuffer is
@@ -40,7 +42,7 @@ export async function GET(request: Request) {
     // for instance), and the surrounding try/catch is exactly how that
     // gets turned into a JSON error response instead of a bare 500.
     // eslint-disable-next-line react-hooks/error-boundaries
-    const pdfBuffer = await renderToBuffer(<DailyReviewPdfDocument data={data} shadowlist={shadowlist} chartImages={chartImages} />);
+    const pdfBuffer = await renderToBuffer(<DailyReviewPdfDocument activity={summaries(await broker(tradeDate))} data={data} shadowlist={shadowlist} chartImages={chartImages} />);
 
     return new NextResponse(new Uint8Array(pdfBuffer), {
       headers: {

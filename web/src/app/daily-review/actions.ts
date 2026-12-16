@@ -1,5 +1,7 @@
 "use server";
 
+import {broker} from "./feeds"
+import {summaries} from "@/lib/review-engine"
 import { revalidatePath } from "next/cache";
 import {
   addTradeCard,
@@ -98,10 +100,15 @@ export async function getFieldSuggestionsAction(field: TradeAutocompleteField): 
   return getFieldSuggestions(field);
 }
 
+export async function exportDaily(day:string){
+ const result=await getDailyReviewData(day)
+ if(!result.data)throw Error("Export fehlgeschlagen")
+ return result.data
+}
 export async function getMarkdownExportAction(tradeDate: string): Promise<{ data: string; error: null } | { data: null; error: string }> {
   const result = await getDailyReviewData(tradeDate);
   if (result.error || !result.data) {
     return { data: null, error: result.error ?? "Markdown-Export konnte nicht erstellt werden." };
   }
-  return { data: buildMarkdownExport(result.data), error: null };
+  return { data: [buildMarkdownExport(result.data),"## IBKR",...summaries(await broker(tradeDate))].join("\n\n"), error: null };
 }

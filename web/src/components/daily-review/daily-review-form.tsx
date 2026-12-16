@@ -1,6 +1,21 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect } from "react";
+import { broker } from "@/app/daily-review/feeds";
+import { exportDaily } from "@/app/daily-review/actions";
+import { fields, eastern, type Snapshot } from "@/lib/review-engine";
+import { PackageImport } from "./package-import";
+import { Replay } from "./replay";
+import "./sand.css";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import type {
   DailyReviewGuardrailRow,
   DailyReviewGuardrailStatus,
@@ -45,7 +60,8 @@ const SaveStatusContext = createContext<{
 
 function useReportSave() {
   const ctx = useContext(SaveStatusContext);
-  if (!ctx) throw new Error("useReportSave must be used inside DailyReviewForm");
+  if (!ctx)
+    throw new Error("useReportSave must be used inside DailyReviewForm");
   return ctx;
 }
 
@@ -71,15 +87,37 @@ function useSaveStatusState() {
     }
   }, []);
 
-  const status: SaveStatus = lastError ? "error" : inFlight > 0 ? "saving" : justSaved ? "saved" : "idle";
+  const status: SaveStatus = lastError
+    ? "error"
+    : inFlight > 0
+      ? "saving"
+      : justSaved
+        ? "saved"
+        : "idle";
   return { status, error: lastError, reportSaving, reportDone };
 }
 
-function SaveStatusIndicator({ status, error }: { status: SaveStatus; error: string | null }) {
-  if (status === "idle") return <span className="text-xs text-muted-foreground">&nbsp;</span>;
-  const label = status === "saving" ? "Speichert…" : status === "error" ? error ?? "Fehler beim Speichern" : "Gespeichert";
+function SaveStatusIndicator({
+  status,
+  error,
+}: {
+  status: SaveStatus;
+  error: string | null;
+}) {
+  if (status === "idle")
+    return <span className="text-xs text-muted-foreground">&nbsp;</span>;
+  const label =
+    status === "saving"
+      ? "Speichert…"
+      : status === "error"
+        ? (error ?? "Fehler beim Speichern")
+        : "Gespeichert";
   return (
-    <span className={`text-xs ${status === "error" ? "text-negative" : "text-muted-foreground"}`}>{label}</span>
+    <span
+      className={`text-xs ${status === "error" ? "text-negative" : "text-muted-foreground"}`}
+    >
+      {label}
+    </span>
   );
 }
 
@@ -107,16 +145,30 @@ function ShadowTextarea({
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div>
-      <label className="mb-1 block text-xs font-medium text-muted-foreground">{label}</label>
+      <label className="mb-1 block text-xs font-medium text-muted-foreground">
+        {label}
+      </label>
       {children}
     </div>
   );
 }
 
-function Block({ title, children }: { title: string; children: React.ReactNode }) {
+function Block({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
     <section className="rounded-lg border border-border bg-surface/40 p-4">
       <h2 className="mb-3 text-sm font-semibold text-foreground">{title}</h2>
@@ -130,7 +182,9 @@ function SectionDivider({ label }: { label: string }) {
   return (
     <div className="flex items-center gap-3 pt-2">
       <div className="h-px flex-1 bg-border" />
-      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {label}
+      </span>
       <div className="h-px flex-1 bg-border" />
     </div>
   );
@@ -175,7 +229,11 @@ function WatchlistChips({
         const result = await addWatchlistTickerAction(reviewId, ticker);
         if (result.data) {
           const added = result.data;
-          onListChange((prev) => (prev.some((p) => p.ticker === added.ticker) ? prev : [...prev, added]));
+          onListChange((prev) =>
+            prev.some((p) => p.ticker === added.ticker)
+              ? prev
+              : [...prev, added],
+          );
         }
       }
     });
@@ -238,39 +296,77 @@ function TradeCard({
   onRemove,
 }: {
   trade: DailyReviewTradeRow;
-  suggestions: { setup: string[]; trigger_tactic: string[]; stop_logic: string[] };
+  suggestions: {
+    setup: string[];
+    trigger_tactic: string[];
+    stop_logic: string[];
+  };
   /** True for trade_date >= SETUP_MERGE_CUTOVER_DATE — one merged Setup/Taktik/Stop-Placement field instead of the legacy three. */
   useMergedSetupField: boolean;
   onUpdate: (id: string, patch: Partial<DailyReviewTradeRow>) => void;
   onRemove: (id: string) => void;
 }) {
   const { reportSaving, reportDone } = useReportSave();
-  const timersRef = useRef<Partial<Record<string, ReturnType<typeof setTimeout>>>>({});
+  const timersRef = useRef<
+    Partial<Record<string, ReturnType<typeof setTimeout>>>
+  >({});
 
-  type TradeField = "ticker" | "setup" | "trigger_tactic" | "stop_logic" | "setup_taktik_stop" | "weitere_these" | "what_happened";
+  type TradeField =
+    | "ticker"
+    | "setup"
+    | "trigger_tactic"
+    | "stop_logic"
+    | "setup_taktik_stop"
+    | "weitere_these"
+    | "what_happened";
 
   const handleFieldChange = useCallback(
     (field: TradeField, value: string) => {
       const normalized = field === "ticker" ? normalizeTicker(value) : value;
-      onUpdate(trade.id, { [field]: normalized } as Partial<DailyReviewTradeRow>);
+      onUpdate(trade.id, {
+        [field]: normalized,
+      } as Partial<DailyReviewTradeRow>);
       const timers = timersRef.current;
       const existing = timers[field];
       if (existing) clearTimeout(existing);
       timers[field] = setTimeout(() => {
         reportSaving();
-        void updateTradeCardAction(trade.id, { [field]: normalized }).then((result) => reportDone(result.error));
+        void updateTradeCardAction(trade.id, { [field]: normalized }).then(
+          (result) => reportDone(result.error),
+        );
       }, DEBOUNCE_MS);
     },
-    [trade.id, onUpdate, reportSaving, reportDone]
+    [trade.id, onUpdate, reportSaving, reportDone],
   );
 
-  const tickerHandler = useCallback((value: string) => handleFieldChange("ticker", value), [handleFieldChange]);
-  const setupHandler = useCallback((value: string) => handleFieldChange("setup", value), [handleFieldChange]);
-  const triggerHandler = useCallback((value: string) => handleFieldChange("trigger_tactic", value), [handleFieldChange]);
-  const stopHandler = useCallback((value: string) => handleFieldChange("stop_logic", value), [handleFieldChange]);
-  const setupTaktikStopHandler = useCallback((value: string) => handleFieldChange("setup_taktik_stop", value), [handleFieldChange]);
-  const weitereTheseHandler = useCallback((value: string) => handleFieldChange("weitere_these", value), [handleFieldChange]);
-  const whatHappenedHandler = useCallback((value: string) => handleFieldChange("what_happened", value), [handleFieldChange]);
+  const tickerHandler = useCallback(
+    (value: string) => handleFieldChange("ticker", value),
+    [handleFieldChange],
+  );
+  const setupHandler = useCallback(
+    (value: string) => handleFieldChange("setup", value),
+    [handleFieldChange],
+  );
+  const triggerHandler = useCallback(
+    (value: string) => handleFieldChange("trigger_tactic", value),
+    [handleFieldChange],
+  );
+  const stopHandler = useCallback(
+    (value: string) => handleFieldChange("stop_logic", value),
+    [handleFieldChange],
+  );
+  const setupTaktikStopHandler = useCallback(
+    (value: string) => handleFieldChange("setup_taktik_stop", value),
+    [handleFieldChange],
+  );
+  const weitereTheseHandler = useCallback(
+    (value: string) => handleFieldChange("weitere_these", value),
+    [handleFieldChange],
+  );
+  const whatHappenedHandler = useCallback(
+    (value: string) => handleFieldChange("what_happened", value),
+    [handleFieldChange],
+  );
 
   return (
     <div className="space-y-3 rounded-md border border-border bg-background p-3">
@@ -281,7 +377,11 @@ function TradeCard({
           placeholder="Ticker"
           className="w-32 rounded-md border border-border bg-surface px-2 py-1 text-sm font-medium uppercase text-foreground focus:border-accent focus:outline-none"
         />
-        <button type="button" onClick={() => onRemove(trade.id)} className="text-xs text-muted-foreground hover:text-negative">
+        <button
+          type="button"
+          onClick={() => onRemove(trade.id)}
+          className="text-xs text-muted-foreground hover:text-negative"
+        >
           Karte entfernen
         </button>
       </div>
@@ -345,11 +445,20 @@ function TradeCard({
       )}
 
       <Field label="Weitere These / Gedankengänge, falls notwendig">
-        <ShadowTextarea value={trade.weitere_these ?? ""} onChange={weitereTheseHandler} placeholder={SHADOW_TEXTS.tradeWeitereThese} rows={2} />
+        <ShadowTextarea
+          value={trade.weitere_these ?? ""}
+          onChange={weitereTheseHandler}
+          placeholder={SHADOW_TEXTS.tradeWeitereThese}
+          rows={2}
+        />
       </Field>
 
       <Field label="D0 - Verlauf">
-        <ShadowTextarea value={trade.what_happened ?? ""} onChange={whatHappenedHandler} placeholder={SHADOW_TEXTS.tradeWhatHappened} />
+        <ShadowTextarea
+          value={trade.what_happened ?? ""}
+          onChange={whatHappenedHandler}
+          placeholder={SHADOW_TEXTS.tradeWhatHappened}
+        />
       </Field>
     </div>
   );
@@ -367,7 +476,9 @@ function GuardrailRow({
   current: DailyReviewGuardrailRow | undefined;
 }) {
   const { reportSaving, reportDone } = useReportSave();
-  const [status, setStatus] = useState<DailyReviewGuardrailStatus | null>(current?.status ?? null);
+  const [status, setStatus] = useState<DailyReviewGuardrailStatus | null>(
+    current?.status ?? null,
+  );
   const [note, setNote] = useState(current?.note ?? "");
   const [noteOpen, setNoteOpen] = useState(Boolean(current?.note));
   const noteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -377,12 +488,19 @@ function GuardrailRow({
       // Clicking the active state again resets to empty — the default.
       setStatus(null);
       reportSaving();
-      void clearGuardrailStatusAction(reviewId, guardrailKey).then((result) => reportDone(result.error));
+      void clearGuardrailStatusAction(reviewId, guardrailKey).then((result) =>
+        reportDone(result.error),
+      );
       return;
     }
     setStatus(next);
     reportSaving();
-    void setGuardrailStatusAction(reviewId, guardrailKey, next, note || null).then((result) => reportDone(result.error));
+    void setGuardrailStatusAction(
+      reviewId,
+      guardrailKey,
+      next,
+      note || null,
+    ).then((result) => reportDone(result.error));
   }
 
   function handleNoteChange(value: string) {
@@ -391,7 +509,12 @@ function GuardrailRow({
     if (!status) return;
     noteTimerRef.current = setTimeout(() => {
       reportSaving();
-      void setGuardrailStatusAction(reviewId, guardrailKey, status, value || null).then((result) => reportDone(result.error));
+      void setGuardrailStatusAction(
+        reviewId,
+        guardrailKey,
+        status,
+        value || null,
+      ).then((result) => reportDone(result.error));
     }, DEBOUNCE_MS);
   }
 
@@ -403,6 +526,7 @@ function GuardrailRow({
           {GUARDRAIL_STATUS_ORDER.map((option) => (
             <button
               key={option}
+              aria-pressed={status === option}
               type="button"
               onClick={() => handleClick(option)}
               className={`rounded-md border px-2 py-1 text-xs transition-colors ${
@@ -426,13 +550,99 @@ function GuardrailRow({
               className="w-full rounded-md border border-border bg-surface px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
             />
           ) : (
-            <button type="button" onClick={() => setNoteOpen(true)} className="text-xs text-muted-foreground hover:text-foreground">
+            <button
+              type="button"
+              onClick={() => setNoteOpen(true)}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
               + Notiz
             </button>
           )}
         </div>
       ) : null}
     </div>
+  );
+}
+
+type ExtraKey = keyof typeof fields;
+function Extra({
+  name,
+  review,
+  hint = "",
+  openChart,
+}: {
+  openChart?: (ticker: string) => void;
+  name: ExtraKey;
+  review: DailyReviewRow;
+  hint?: string;
+}) {
+  const ctx = useContext(SaveStatusContext)!;
+  const [value, set] = useAutosaveTextWithContext(
+    review[name] ?? "",
+    (v) => updateReviewFieldsAction(review.id, { [name]: v }),
+    ctx,
+  );
+  if (name !== "plays")
+    return (
+      <Field label={fields[name]}>
+        <ShadowTextarea
+          value={value}
+          onChange={set}
+          placeholder={hint}
+          rows={3}
+        />
+      </Field>
+    );
+  const plays: string[][] = value ? JSON.parse(value) : [["", ""]];
+  return (
+    <>
+      {plays.map(([ticker, note], i) => {
+        function update(k: number, v: string) {
+          const copy = plays.map((p) => [...p]);
+          copy[i][k] = v;
+          set(JSON.stringify(copy));
+        }
+        return (
+          <div key={i}>
+            <input
+              aria-label="Ticker"
+              placeholder="Ticker"
+              value={ticker}
+              onChange={(e) => update(0, e.target.value.toUpperCase())}
+            />
+            <button
+              disabled={!ticker.trim()}
+              onClick={() => openChart?.(ticker.trim())}
+            >
+              Charts ↗
+            </button>
+            <details open>
+              <summary>Kommentar zum Play</summary>
+              <ShadowTextarea
+                value={note}
+                onChange={(v) => update(1, v)}
+                placeholder="Hier frei diktieren oder schreiben …"
+              />
+            </details>
+            {i > 0 && (
+              <button
+                onClick={() =>
+                  set(JSON.stringify(plays.filter((_, j) => i !== j)))
+                }
+              >
+                Play entfernen
+              </button>
+            )}
+          </div>
+        );
+      })}
+      {(!plays[0][0].trim() || !plays[0][1].trim()) && (
+        <p>Für den Abschluss fehlen noch ein Move oder ein Kommentar.</p>
+      )}
+      <button onClick={() => set(JSON.stringify([...plays, ["", ""]]))}>
+        + Weiteres Play
+      </button>
+    </>
   );
 }
 
@@ -449,110 +659,189 @@ export function DailyReviewForm({
   watchlist: DailyReviewWatchlistRow[];
   trades: DailyReviewTradeRow[];
   guardrails: DailyReviewGuardrailRow[];
-  tradeFieldSuggestions: { setup: string[]; trigger_tactic: string[]; stop_logic: string[] };
+  tradeFieldSuggestions: {
+    setup: string[];
+    trigger_tactic: string[];
+    stop_logic: string[];
+  };
 }) {
   const saveStatusState = useSaveStatusState();
   const [watchlist, setWatchlist] = useState(initialWatchlist);
+  const [tab, select] = useState(0),
+    [ticker, pick] = useState("");
+  const [snapshot, show] = useState<Snapshot>({
+    events: [],
+    incomplete: false,
+    pulse: [],
+    notice: "Importarchiv wird geladen …",
+  });
+  const [reload, retry] = useState(0);
+  useEffect(() => {
+    let live = true;
+    broker(tradeDate)
+      .then((r) => {
+        if (live) show(r);
+      })
+      .catch(() => {
+        if (live)
+          show({
+            events: [],
+            incomplete: false,
+            pulse: [],
+            notice:
+              "Importarchiv nicht erreichbar · Anmeldung und Migration prüfen",
+          });
+      });
+    return () => {
+      live = false;
+    };
+  }, [tradeDate, reload]);
+  const symbols = Array.from(
+    new Set([
+      ...Object.keys(snapshot.local?.charts ?? {}),
+      ...snapshot.events.map((e) => e.symbol),
+      ...watchlist.map((w) => w.ticker),
+      ...initialTrades.map((t) => t.ticker),
+      ...snapshot.pulse.map((e) => e.symbol),
+    ]),
+  ).filter(Boolean);
+  const selected = symbols.includes(ticker) ? ticker : symbols[0];
+  function jump(symbol: string) {
+    pick(symbol);
+    select(3);
+    window.scrollTo(0, 0);
+  }
+  async function download(json: boolean) {
+    const content = json
+      ? JSON.stringify(
+          { ...(await exportDaily(tradeDate)), broker: snapshot },
+          null,
+          2,
+        )
+      : (await getMarkdownExportAction(tradeDate)).data;
+    if (!content) {
+      setMarkdownState({ status: "error", message: "Export fehlgeschlagen" });
+      return;
+    }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([content], { type: "text/plain;charset=utf-8" }),
+    );
+    link.download = tradeDate + (json ? ".json" : ".md");
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
   const [trades, setTrades] = useState(initialTrades);
   const [, startTransition] = useTransition();
-  const [markdownState, setMarkdownState] = useState<{ status: "idle" | "loading" | "copied" | "error"; message?: string }>({
+  const [markdownState, setMarkdownState] = useState<{
+    status: "idle" | "loading" | "copied" | "error";
+    message?: string;
+  }>({
     status: "idle",
   });
 
   const contextValue = useMemo(
-    () => ({ reportSaving: saveStatusState.reportSaving, reportDone: saveStatusState.reportDone }),
-    [saveStatusState.reportSaving, saveStatusState.reportDone]
+    () => ({
+      reportSaving: saveStatusState.reportSaving,
+      reportDone: saveStatusState.reportDone,
+    }),
+    [saveStatusState.reportSaving, saveStatusState.reportDone],
   );
 
   const saveField = useCallback(
-    (patch: Parameters<typeof updateReviewFieldsAction>[1]) => updateReviewFieldsAction(review.id, patch),
-    [review.id]
+    (patch: Parameters<typeof updateReviewFieldsAction>[1]) =>
+      updateReviewFieldsAction(review.id, patch),
+    [review.id],
   );
 
   const [riskPct, onRiskPctChange] = useAutosaveNumberWithContext(
     review.risk_pct,
     (value) => saveField({ risk_pct: value }),
     parseOptionalNumber,
-    contextValue
+    contextValue,
   );
   const [rValueUsd, onRValueUsdChange] = useAutosaveNumberWithContext(
     review.r_value_usd,
     (value) => saveField({ r_value_usd: value }),
     parseOptionalNumber,
-    contextValue
+    contextValue,
   );
   const [nlvClose, onNlvCloseChange] = useAutosaveNumberWithContext(
     review.nlv_close,
     (value) => saveField({ nlv_close: value }),
     parseOptionalNumber,
-    contextValue
+    contextValue,
   );
-  const [tractionRecentTrades, onTractionRecentTradesChange] = useAutosaveTextWithContext(
-    review.traction_recent_trades ?? "",
-    (value) => saveField({ traction_recent_trades: value || null }),
-    contextValue
-  );
+  const [tractionRecentTrades, onTractionRecentTradesChange] =
+    useAutosaveTextWithContext(
+      review.traction_recent_trades ?? "",
+      (value) => saveField({ traction_recent_trades: value || null }),
+      contextValue,
+    );
   const [personalState, onPersonalStateChange] = useAutosaveTextWithContext(
     review.personal_state ?? "",
     (value) => saveField({ personal_state: value || null }),
-    contextValue
+    contextValue,
   );
   const [focusLevel, onFocusLevelChange] = useAutosaveNumberWithContext(
     review.focus_level,
     (value) => saveField({ focus_level: value }),
     parseFocusLevel,
-    contextValue
+    contextValue,
   );
   const [whatWentWell, onWhatWentWellChange] = useAutosaveTextWithContext(
     review.what_went_well ?? "",
     (value) => saveField({ what_went_well: value || null }),
-    contextValue
+    contextValue,
   );
   const [whatWentWrong, onWhatWentWrongChange] = useAutosaveTextWithContext(
     review.what_went_wrong ?? "",
     (value) => saveField({ what_went_wrong: value || null }),
-    contextValue
+    contextValue,
   );
   const [whatToImprove, onWhatToImproveChange] = useAutosaveTextWithContext(
     review.what_to_improve ?? "",
     (value) => saveField({ what_to_improve: value || null }),
-    contextValue
+    contextValue,
   );
   const [guardrailsNote, onGuardrailsNoteChange] = useAutosaveTextWithContext(
     review.guardrails_note ?? "",
     (value) => saveField({ guardrails_note: value || null }),
-    contextValue
+    contextValue,
   );
   const [selfGrade, onSelfGradeChange] = useAutosaveTextWithContext(
     review.self_grade ?? "",
     (value) => saveField({ self_grade: value || null }),
-    contextValue
+    contextValue,
   );
   const [sessionPlan, onSessionPlanChange] = useAutosaveTextWithContext(
     review.session_plan ?? "",
     (value) => saveField({ session_plan: value || null }),
-    contextValue
+    contextValue,
   );
-  const [opportunitySpike, onOpportunitySpikeChange] = useAutosaveTextWithContext(
-    review.opportunity_spike ?? "",
-    (value) => saveField({ opportunity_spike: value || null }),
-    contextValue
-  );
-  const [portfolioManagement, onPortfolioManagementChange] = useAutosaveTextWithContext(
-    review.portfolio_management ?? "",
-    (value) => saveField({ portfolio_management: value || null }),
-    contextValue
-  );
+  const [opportunitySpike, onOpportunitySpikeChange] =
+    useAutosaveTextWithContext(
+      review.opportunity_spike ?? "",
+      (value) => saveField({ opportunity_spike: value || null }),
+      contextValue,
+    );
+  const [portfolioManagement, onPortfolioManagementChange] =
+    useAutosaveTextWithContext(
+      review.portfolio_management ?? "",
+      (value) => saveField({ portfolio_management: value || null }),
+      contextValue,
+    );
   const [tradesNotes, onTradesNotesChange] = useAutosaveTextWithContext(
     review.trades_notes ?? "",
     (value) => saveField({ trades_notes: value || null }),
-    contextValue
+    contextValue,
   );
-  const [postSessionReview, onPostSessionReviewChange] = useAutosaveTextWithContext(
-    review.post_session_review ?? "",
-    (value) => saveField({ post_session_review: value || null }),
-    contextValue
-  );
+  const [postSessionReview, onPostSessionReviewChange] =
+    useAutosaveTextWithContext(
+      review.post_session_review ?? "",
+      (value) => saveField({ post_session_review: value || null }),
+      contextValue,
+    );
 
   function handleAddTradeCard() {
     startTransition(async () => {
@@ -561,8 +850,13 @@ export function DailyReviewForm({
     });
   }
 
-  function handleUpdateTradeCard(id: string, patch: Partial<DailyReviewTradeRow>) {
-    setTrades((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  function handleUpdateTradeCard(
+    id: string,
+    patch: Partial<DailyReviewTradeRow>,
+  ) {
+    setTrades((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+    );
   }
 
   function handleRemoveTradeCard(id: string) {
@@ -576,7 +870,10 @@ export function DailyReviewForm({
     setMarkdownState({ status: "loading" });
     const result = await getMarkdownExportAction(tradeDate);
     if (result.error || !result.data) {
-      setMarkdownState({ status: "error", message: result.error ?? "Export fehlgeschlagen." });
+      setMarkdownState({
+        status: "error",
+        message: result.error ?? "Export fehlgeschlagen.",
+      });
       return;
     }
     try {
@@ -584,7 +881,10 @@ export function DailyReviewForm({
       setMarkdownState({ status: "copied" });
       setTimeout(() => setMarkdownState({ status: "idle" }), 2500);
     } catch {
-      setMarkdownState({ status: "error", message: "Zwischenablage nicht verfügbar." });
+      setMarkdownState({
+        status: "error",
+        message: "Zwischenablage nicht verfügbar.",
+      });
     }
   }
 
@@ -592,190 +892,403 @@ export function DailyReviewForm({
     <SaveStatusContext.Provider value={contextValue}>
       <div className="space-y-4">
         <div className="flex items-center justify-end">
-          <SaveStatusIndicator status={saveStatusState.status} error={saveStatusState.error} />
+          <SaveStatusIndicator
+            status={saveStatusState.status}
+            error={saveStatusState.error}
+          />
         </div>
-
-        <Block title="1 · Risk Assessment">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Field label="Risk %">
-              <input
-                value={riskPct}
-                onChange={(e) => onRiskPctChange(e.target.value)}
-                placeholder="z.B. 0,5"
-                inputMode="decimal"
-                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
-              />
-            </Field>
-            <Field label="1R in USD">
-              <input
-                value={rValueUsd}
-                onChange={(e) => onRValueUsdChange(e.target.value)}
-                placeholder="z.B. 35"
-                inputMode="decimal"
-                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
-              />
-            </Field>
-            <Field label="NLV Close (optional)">
-              <input
-                value={nlvClose}
-                onChange={(e) => onNlvCloseChange(e.target.value)}
-                placeholder="wird im Gespräch live gezogen"
-                inputMode="decimal"
-                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
-              />
-            </Field>
-          </div>
-          <Field label="Traktion in den letzten 3, 6, 12 Trades?">
-            <ShadowTextarea
-              value={tractionRecentTrades}
-              onChange={onTractionRecentTradesChange}
-              placeholder={SHADOW_TEXTS.tractionRecentTrades}
-              rows={2}
-            />
-          </Field>
-          <Field label="Watchlist">
-            <p className="mb-2 text-xs text-muted-foreground">{SHADOW_TEXTS.watchlist}</p>
-            <WatchlistChips reviewId={review.id} items={watchlist} onListChange={setWatchlist} />
-          </Field>
-        </Block>
-
-        <Block title="2 · Plan, Gedankengänge & Marktumgebung">
-          <Field label="Plan, Gedankengänge & Marktumgebung">
-            <ShadowTextarea value={sessionPlan} onChange={onSessionPlanChange} placeholder={SHADOW_TEXTS.sessionPlan} rows={7} />
-          </Field>
-          <Field label="Opportunity Spike">
-            <ShadowTextarea
-              value={opportunitySpike}
-              onChange={onOpportunitySpikeChange}
-              placeholder={SHADOW_TEXTS.opportunitySpike}
-              rows={2}
-            />
-          </Field>
-        </Block>
-
-        <Block title="3 · Persönliche Lage / Mentales">
-          <Field label="Persönliche Lage / Mentales">
-            <ShadowTextarea value={personalState} onChange={onPersonalStateChange} placeholder={SHADOW_TEXTS.personalState} />
-          </Field>
-          <Field label="Fokus (1 = Unfokussiert · 5 = Maximale Stärke, halbe Schritte erlaubt)">
-            <input
-              value={focusLevel}
-              onChange={(e) => onFocusLevelChange(e.target.value)}
-              placeholder="1–5"
-              inputMode="decimal"
-              className="w-32 rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
-            />
-          </Field>
-        </Block>
-
-        <SectionDivider label="Trading Session" />
-
-        <Block title="4 · Trades">
-          {tradeDate >= TRADES_FREITEXT_CUTOVER_DATE ? (
-            <Field label="Trades">
-              <ShadowTextarea value={tradesNotes} onChange={onTradesNotesChange} placeholder={SHADOW_TEXTS.tradesNotes} rows={8} />
-            </Field>
-          ) : (
-            <>
-              <div className="flex items-center gap-2">
-                <select
-                  defaultValue="neue_position"
-                  className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
-                >
-                  <option value="neue_position">Neue Position</option>
-                </select>
+        <nav className="controls">
+          {["Premarket", "Trading Session", "Postmarket", "Charts"].map(
+            (title, i) => (
+              <button
+                key={title}
+                aria-pressed={tab === i}
+                onClick={() => select(i)}
+              >
+                {title}
+              </button>
+            ),
+          )}
+        </nav>
+        <div className="controls">
+          <small>{snapshot.notice}</small>
+        </div>
+        <PackageImport
+          day={tradeDate}
+          snapshot={snapshot}
+          done={() => retry((r) => r + 1)}
+        />
+        <div hidden={tab !== 0}>
+          <Block title="1 · Risk Assessment">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <Field label="Risk %">
+                <input
+                  value={riskPct}
+                  onChange={(e) => onRiskPctChange(e.target.value)}
+                  placeholder="z.B. 0,5"
+                  inputMode="decimal"
+                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
+                />
+              </Field>
+              <Field label="1R in USD">
+                <input
+                  value={rValueUsd}
+                  onChange={(e) => onRValueUsdChange(e.target.value)}
+                  placeholder="z.B. 35"
+                  inputMode="decimal"
+                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
+                />
+              </Field>
+              <Field label="NLV Close (optional)">
+                <input
+                  value={nlvClose}
+                  onChange={(e) => onNlvCloseChange(e.target.value)}
+                  placeholder="wird im Gespräch live gezogen"
+                  inputMode="decimal"
+                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
+                />
+              </Field>
+            </div>
+            <h3>Deine letzten 12 Einstiege</h3>
+            <small>
+              Ältester Einstieg links · Teilfills zählen einmal · grün bei
+              profitablem Partial oder Nettogewinn · BE am Einstand
+            </small>
+            <div className="pulses">
+              {snapshot.pulse.map((e) => (
                 <button
-                  type="button"
-                  onClick={handleAddTradeCard}
-                  className="rounded-md border border-dashed border-border px-3 py-1.5 text-sm text-muted-foreground hover:border-accent hover:text-accent"
+                  key={e.id}
+                  className="bubble"
+                  data-result={e.status}
+                  onClick={() => jump(e.symbol)}
+                  title={
+                    eastern(e.stamp) + " ET · " + e.net.toFixed(2) + " USD"
+                  }
                 >
-                  + Hinzufügen
+                  <b>{e.symbol}</b>
+                  <small>{e.qty > 0 ? "Long" : "Short"}</small>
+                  <small>{e.status}</small>
+                  <small>{eastern(e.stamp).slice(5, 10)}</small>
                 </button>
-              </div>
-              <div className="space-y-3">
-                {trades.map((trade) => (
-                  <TradeCard
-                    key={trade.id}
-                    trade={trade}
-                    suggestions={tradeFieldSuggestions}
-                    useMergedSetupField={tradeDate >= SETUP_MERGE_CUTOVER_DATE}
-                    onUpdate={handleUpdateTradeCard}
-                    onRemove={handleRemoveTradeCard}
+              ))}
+            </div>
+            {review.traction_recent_trades && (
+              <>
+                <Field label="Traktion in den letzten 3, 6, 12 Trades?">
+                  <ShadowTextarea
+                    value={tractionRecentTrades}
+                    onChange={onTractionRecentTradesChange}
+                    placeholder={SHADOW_TEXTS.tractionRecentTrades}
+                    rows={2}
+                  />
+                </Field>
+              </>
+            )}
+            <Field label="Watchlist">
+              <p className="mb-2 text-xs text-muted-foreground">
+                {SHADOW_TEXTS.watchlist}
+              </p>
+              <WatchlistChips
+                reviewId={review.id}
+                items={watchlist}
+                onListChange={setWatchlist}
+              />
+            </Field>
+          </Block>
+
+          <Block title="2 · Plan, Gedankengänge & Marktumgebung">
+            <Field label="Plan, Gedankengänge & Marktumgebung">
+              <ShadowTextarea
+                value={sessionPlan}
+                onChange={onSessionPlanChange}
+                placeholder={SHADOW_TEXTS.sessionPlan}
+                rows={7}
+              />
+            </Field>
+            <Extra name="market_context" review={review} />
+            {review.opportunity_spike && (
+              <>
+                <Field label="Opportunity Spike">
+                  <ShadowTextarea
+                    value={opportunitySpike}
+                    onChange={onOpportunitySpikeChange}
+                    placeholder={SHADOW_TEXTS.opportunitySpike}
+                    rows={2}
+                  />
+                </Field>
+              </>
+            )}
+          </Block>
+
+          <Block title="3 · Morning Temperature">
+            <Field label="Persönliche Lage / Mentales">
+              <ShadowTextarea
+                value={personalState}
+                onChange={onPersonalStateChange}
+                placeholder={SHADOW_TEXTS.personalState}
+              />
+            </Field>
+            <Field label="Fokus (1 = Unfokussiert · 5 = Maximale Stärke, halbe Schritte erlaubt)">
+              <input
+                value={focusLevel}
+                onChange={(e) => onFocusLevelChange(e.target.value)}
+                placeholder="1–5"
+                inputMode="decimal"
+                className="w-32 rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
+              />
+            </Field>
+            <Extra
+              name="reminders"
+              review={review}
+              hint="Woran soll ich noch denken? Was will ich heute bewusst machen?"
+            />
+            <Extra
+              name="primary_goal"
+              review={review}
+              hint="Eine Sache, die ich heute übe"
+            />
+          </Block>
+        </div>
+        <div hidden={tab !== 1}>
+          <SectionDivider label="Trading Session" />
+
+          <Block title="4 · Trades">
+            <details>
+              <summary>Intraday Report Card · freiwillig</summary>
+              <Extra review={review} name="intraday_note" />
+            </details>
+            <h3>Ausführungen · deutsche Zeit</h3>
+            {snapshot.events.map((e) => (
+              <button
+                className="execution"
+                key={e.id}
+                onClick={() => jump(e.symbol)}
+              >
+                <span>
+                  {new Date(e.stamp).toLocaleTimeString("de-DE", {
+                    timeZone: "Europe/Berlin",
+                  })}
+                </span>
+                <b>{e.symbol}</b>
+                <span>
+                  {e.action} · {Math.abs(e.qty)}{" "}
+                  {e.realized ? " · " + e.realized.toFixed(2) + " USD" : ""}
+                  {snapshot.local?.charts[e.symbol]?.stop &&
+                  e.action.startsWith("Entry")
+                    ? " · Initialrisiko " +
+                      Math.abs(
+                        (e.price - snapshot.local.charts[e.symbol].stop!) *
+                          e.qty,
+                      ).toFixed(2) +
+                      " USD"
+                    : ""}
+                </span>
+                <span>{e.price.toFixed(3)} $ ↗</span>
+              </button>
+            ))}
+            {tradeDate >= TRADES_FREITEXT_CUTOVER_DATE ? (
+              <Field label="Trade Kommentare">
+                <ShadowTextarea
+                  value={tradesNotes}
+                  onChange={onTradesNotesChange}
+                  placeholder={SHADOW_TEXTS.tradesNotes}
+                  rows={8}
+                />
+              </Field>
+            ) : (
+              <>
+                <div className="flex items-center gap-2">
+                  <select
+                    defaultValue="neue_position"
+                    className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
+                  >
+                    <option value="neue_position">Neue Position</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleAddTradeCard}
+                    className="rounded-md border border-dashed border-border px-3 py-1.5 text-sm text-muted-foreground hover:border-accent hover:text-accent"
+                  >
+                    + Hinzufügen
+                  </button>
+                </div>
+                <div className="space-y-3">
+                  {trades.map((trade) => (
+                    <TradeCard
+                      key={trade.id}
+                      trade={trade}
+                      suggestions={tradeFieldSuggestions}
+                      useMergedSetupField={
+                        tradeDate >= SETUP_MERGE_CUTOVER_DATE
+                      }
+                      onUpdate={handleUpdateTradeCard}
+                      onRemove={handleRemoveTradeCard}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </Block>
+
+          <Block title="5 · Portfolio Management">
+            <Field label="Portfolio Management">
+              <ShadowTextarea
+                value={portfolioManagement}
+                onChange={onPortfolioManagementChange}
+                placeholder={SHADOW_TEXTS.portfolioManagement}
+                rows={6}
+              />
+            </Field>
+          </Block>
+        </div>
+        <div hidden={tab !== 2}>
+          <Block title="Easiest Money · Move des Tages">
+            <Extra openChart={jump} name="plays" review={review} />
+          </Block>
+          <SectionDivider label="Postmarket" />
+
+          <Block title="6 · Daily Report Card">
+            <Field label="Was ich heute gelernt / verbessert habe">
+              <ShadowTextarea
+                value={whatWentWell}
+                onChange={onWhatWentWellChange}
+                placeholder={SHADOW_TEXTS.whatWentWell}
+              />
+            </Field>
+            {review.what_went_wrong && (
+              <>
+                <Field label="Was lief nicht gut">
+                  <ShadowTextarea
+                    value={whatWentWrong}
+                    onChange={onWhatWentWrongChange}
+                    placeholder={SHADOW_TEXTS.whatWentWrong}
+                  />
+                </Field>
+              </>
+            )}
+            <Field label="Was ich ab heute ändern muss">
+              <ShadowTextarea
+                value={whatToImprove}
+                onChange={onWhatToImproveChange}
+                placeholder={SHADOW_TEXTS.whatToImprove}
+                rows={2}
+              />
+            </Field>
+            <Extra
+              name="doing"
+              review={review}
+              hint="Wie war die Entscheidung mit dem Wissen von damals?"
+            />
+            <Extra
+              name="being"
+              review={review}
+              hint="Wie ging es mir und was hat das verändert?"
+            />
+            <Field label="Gesamtüberblick">
+              <ShadowTextarea
+                value={postSessionReview}
+                onChange={onPostSessionReviewChange}
+                placeholder="Meine persönliche Zusammenfassung"
+              />
+            </Field>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                Guardrails
+              </label>
+              <div className="space-y-1.5">
+                {DAILY_REVIEW_GUARDRAILS.filter(
+                  (g) =>
+                    !["freq_stop", "stop_sacred"].includes(g.key) ||
+                    initialGuardrails.some((r) => r.guardrail_key === g.key),
+                ).map((g) => (
+                  <GuardrailRow
+                    key={g.key}
+                    reviewId={review.id}
+                    guardrailKey={g.key}
+                    label={
+                      g.key === "own_trigger"
+                        ? "Entry abgewartet"
+                        : g.key === "daily_limit"
+                          ? "Vereinbartes Entry-Limit eingehalten"
+                          : g.label
+                    }
+                    current={initialGuardrails.find(
+                      (row) => row.guardrail_key === g.key,
+                    )}
                   />
                 ))}
               </div>
-            </>
-          )}
-        </Block>
-
-        <Block title="5 · Portfolio Management">
-          <Field label="Portfolio Management">
-            <ShadowTextarea
-              value={portfolioManagement}
-              onChange={onPortfolioManagementChange}
-              placeholder={SHADOW_TEXTS.portfolioManagement}
-              rows={6}
-            />
-          </Field>
-        </Block>
-
-        <SectionDivider label="Postmarket" />
-
-        <Block title="6 · Fazit">
-          <Field label="Post-Session-Review">
-            <ShadowTextarea value={postSessionReview} onChange={onPostSessionReviewChange} placeholder={SHADOW_TEXTS.postSessionReview} />
-          </Field>
-          <Field label="Was lief gut">
-            <ShadowTextarea value={whatWentWell} onChange={onWhatWentWellChange} placeholder={SHADOW_TEXTS.whatWentWell} />
-          </Field>
-          <Field label="Was lief nicht gut">
-            <ShadowTextarea value={whatWentWrong} onChange={onWhatWentWrongChange} placeholder={SHADOW_TEXTS.whatWentWrong} />
-          </Field>
-          <Field label="Was geht besser">
-            <ShadowTextarea value={whatToImprove} onChange={onWhatToImproveChange} placeholder={SHADOW_TEXTS.whatToImprove} rows={2} />
-          </Field>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Guardrails</label>
-            <div className="space-y-1.5">
-              {DAILY_REVIEW_GUARDRAILS.map((g) => (
-                <GuardrailRow
-                  key={g.key}
-                  reviewId={review.id}
-                  guardrailKey={g.key}
-                  label={g.label}
-                  current={initialGuardrails.find((row) => row.guardrail_key === g.key)}
+              <div className="mt-2">
+                <ShadowTextarea
+                  value={guardrailsNote}
+                  onChange={onGuardrailsNoteChange}
+                  placeholder={SHADOW_TEXTS.guardrailsNote}
+                  rows={2}
                 />
-              ))}
+              </div>
             </div>
-            <div className="mt-2">
-              <ShadowTextarea
-                value={guardrailsNote}
-                onChange={onGuardrailsNoteChange}
-                placeholder={SHADOW_TEXTS.guardrailsNote}
-                rows={2}
+            <Field label="Self Grade">
+              <input
+                value={selfGrade}
+                onChange={(e) => onSelfGradeChange(e.target.value)}
+                placeholder={SHADOW_TEXTS.selfGrade}
+                className="w-32 rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
               />
-            </div>
-          </div>
-          <Field label="Self Grade">
-            <input
-              value={selfGrade}
-              onChange={(e) => onSelfGradeChange(e.target.value)}
-              placeholder={SHADOW_TEXTS.selfGrade}
-              className="w-32 rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
-            />
-          </Field>
-        </Block>
+            </Field>
+          </Block>
 
+          <Block title="AI-Coaching-Fazit">
+            <Extra
+              name="coach"
+              review={review}
+              hint="Separates Coaching einfügen"
+            />
+          </Block>
+        </div>
+        <div hidden={tab !== 3}>
+          <div className="controls">
+            {symbols.map((sym) => (
+              <button
+                key={sym}
+                aria-pressed={sym === selected}
+                onClick={() => pick(sym)}
+              >
+                {sym}
+              </button>
+            ))}
+          </div>
+          {tab === 3 && selected ? (
+            <Replay
+              key={selected + reload}
+              chart={snapshot.local?.charts[selected]}
+              day={tradeDate}
+              symbol={selected}
+              events={snapshot.events.filter((e) => e.symbol === selected)}
+            />
+          ) : (
+            <p>Keine Ticker für diesen Tag.</p>
+          )}
+        </div>
         <div className="flex items-center justify-end gap-3 pt-2">
-          {markdownState.status === "error" ? <span className="text-xs text-negative">{markdownState.message}</span> : null}
-          {markdownState.status === "copied" ? <span className="text-xs text-positive">In Zwischenablage kopiert</span> : null}
+          {markdownState.status === "error" ? (
+            <span className="text-xs text-negative">
+              {markdownState.message}
+            </span>
+          ) : null}
+          <button onClick={() => download(true)}>JSON</button>
+          <button onClick={() => download(false)}>Markdown</button>
+          {markdownState.status === "copied" ? (
+            <span className="text-xs text-positive">
+              In Zwischenablage kopiert
+            </span>
+          ) : null}
           <button
             type="button"
             onClick={handleCopyMarkdown}
             disabled={markdownState.status === "loading"}
             className="rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:border-accent hover:text-accent disabled:opacity-50"
           >
-            Für Claude kopieren
+            Markdown kopieren
           </button>
           <a
             href={`/daily-review/pdf?date=${tradeDate}`}
@@ -796,7 +1309,7 @@ export function DailyReviewForm({
 function useAutosaveTextWithContext(
   initialValue: string,
   save: (value: string) => Promise<{ error: string | null }>,
-  ctx: { reportSaving: () => void; reportDone: (error: string | null) => void }
+  ctx: { reportSaving: () => void; reportDone: (error: string | null) => void },
 ) {
   const [value, setValue] = useState(initialValue);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -810,7 +1323,7 @@ function useAutosaveTextWithContext(
         void save(next).then((result) => ctx.reportDone(result.error));
       }, DEBOUNCE_MS);
     },
-    [save, ctx]
+    [save, ctx],
   );
 
   return [value, onChange] as const;
@@ -820,9 +1333,11 @@ function useAutosaveNumberWithContext(
   initialValue: number | null,
   save: (value: number | null) => Promise<{ error: string | null }>,
   parse: (raw: string) => { value: number | null; error?: string },
-  ctx: { reportSaving: () => void; reportDone: (error: string | null) => void }
+  ctx: { reportSaving: () => void; reportDone: (error: string | null) => void },
 ) {
-  const [raw, setRaw] = useState(initialValue === null ? "" : String(initialValue));
+  const [raw, setRaw] = useState(
+    initialValue === null ? "" : String(initialValue),
+  );
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const onChange = useCallback(
@@ -839,7 +1354,7 @@ function useAutosaveNumberWithContext(
         void save(parsed.value).then((result) => ctx.reportDone(result.error));
       }, DEBOUNCE_MS);
     },
-    [save, parse, ctx]
+    [save, parse, ctx],
   );
 
   return [raw, onChange] as const;

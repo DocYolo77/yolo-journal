@@ -1,3 +1,4 @@
+import {extras} from "@/lib/review-engine";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import type {
   DailyReviewRow,
@@ -120,6 +121,14 @@ export async function getDailyReviewData(
 export type DailyReviewFieldPatch = Partial<
   Pick<
     DailyReviewRow,
+    | "market_context"
+    | "reminders"
+    | "primary_goal"
+    | "intraday_note"
+    | "plays"
+    | "doing"
+    | "being"
+    | "coach"
     | "risk_pct"
     | "r_value_usd"
     | "nlv_close"
@@ -433,5 +442,6 @@ export function buildMarkdownExport(data: DailyReviewData): string {
     if (review.guardrails_note) lines.push(review.guardrails_note);
   }
 
+  for(const [label,text] of extras(review))lines.push("## "+label,text,"");
   return lines.join("\n");
 }

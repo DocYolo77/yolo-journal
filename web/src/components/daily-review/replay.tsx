@@ -1,0 +1,271 @@
+import { useEffect, useState } from "react";
+import type { Pack } from "@/lib/review-package";
+import { eastern, type Snapshot } from "@/lib/review-engine";
+import type { MassiveAggBar as Bar } from "@/lib/market-data/massive-client";
+
+export function Replay({
+  day,
+  symbol,
+  events,
+  chart,
+}: {
+  chart?: Pack["charts"][string];
+  day: string;
+  symbol: string;
+  events: Snapshot["events"];
+}) {
+  const [daily, setDaily] = useState(false);
+  const rows = daily ? chart?.daily : chart?.m5;
+  const [cursor, seek] = useState(chart?.m5.length ?? 0),
+    [zoom, setZoom] = useState(80),
+    [play, run] = useState(false);
+  useEffect(() => {
+    if (!play || !rows) return;
+    const timer = setInterval(() => {
+      if (cursor >= rows.length) run(false);
+      else seek(cursor + 1);
+    }, 380);
+    return () => clearInterval(timer);
+  }, [cursor, play, rows]);
+  const frame = (v: boolean) => {
+    if (v !== daily) {
+      seek((v ? chart?.daily : chart?.m5)?.length ?? 0);
+      run(false);
+      setDaily(v);
+    }
+  };
+  const data = indicators(rows || [], cursor, daily, zoom);
+  const marks = events.flatMap((e) => {
+    const t = Date.parse(e.stamp);
+    const i = data.findIndex((b) =>
+      daily ? b.label === day : t >= b.t && t < b.t + 300000,
+    );
+    return i < 0 ? [] : [{ ...e, i }];
+  });
+  const stop = marks.length ? chart?.stop : undefined;
+  const prices = [
+    ...(stop ? [stop] : []),
+    ...data.flatMap((b) => [b.l, b.h, ...b.lines.filter((v) => v !== null)]),
+    ...marks.map((e) => e.price),
+  ];
+  const low = Math.min(...prices),
+    high = Math.max(...prices),
+    top = 30 + marks.length * 21;
+  const dx = 1050 / data.length,
+    x = (i: number) => 30 + (i + 0.5) * dx,
+    y = (p: number) => top + (315 * (high - p)) / (high - low || 1);
+  const max = Math.max(1, ...data.map((b) => b.v)),
+    w = Math.min(dx * 0.62, 14);
+  const colors = daily ? ["#bc6104", "#266b68", "#181818"] : ["#54504a"];
+  return (
+    <section>
+      <div className="controls">
+        <b>{symbol}</b>
+        <button aria-pressed={daily} onClick={() => frame(true)}>
+          Daily
+        </button>
+        <button aria-pressed={!daily} onClick={() => frame(false)}>
+          m5
+        </button>
+        <button onClick={() => setZoom(Math.max(10, zoom - 20))}>+ Zoom</button>
+        <button onClick={() => setZoom(zoom + 20)}>− Zoom</button>
+        <button onClick={() => setZoom(rows?.length || 80)}>Gesamt</button>
+      </div>
+      {!rows?.length ? (
+        "Keine Kursdaten für diesen Zeitraum im Import."
+      ) : (
+        <>
+          <div className="controls">
+            <button
+              onClick={() => {
+                seek(1);
+                run(false);
+              }}
+            >
+              Anfang
+            </button>
+            <button onClick={() => seek(Math.max(1, cursor - 1))}>←</button>
+            <button
+              onClick={() => {
+                if (cursor === rows.length) seek(1);
+                run(!play);
+              }}
+            >
+              {play ? "Pause" : "Replay"}
+            </button>
+            <button onClick={() => seek(Math.min(rows.length, cursor + 1))}>
+              →
+            </button>
+            <input
+              aria-label="Replay"
+              type="range"
+              min={1}
+              max={rows.length}
+              value={cursor}
+              onChange={(e) => {
+                run(false);
+                seek(+e.target.value);
+              }}
+            />
+            <button
+              onClick={() => {
+                run(false);
+                seek(rows.length);
+              }}
+            >
+              Rückblick
+            </button>
+            {cursor} / {rows.length} · {data.at(-1)?.label} ET
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <svg
+              style={{ minWidth: 740, background: "#f5ede1" }}
+              viewBox={"0 0 1160 " + (top + 425)}
+              role="img"
+              aria-label={symbol + " Candlesticks"}
+            >
+              {[0, 1, 2, 3, 4].map((i) => (
+                <g key={i}>
+                  <path
+                    stroke="#dfd5c7"
+                    d={"M25 " + (top + i * 78.75) + "h1055"}
+                  />
+                  <text x={1085} y={top + i * 78.75 + 4}>
+                    {(high - ((high - low) * i) / 4).toFixed(2)}
+                  </text>
+                </g>
+              ))}
+              {data.map((b, i) => (
+                <g key={b.t}>
+                  <title>
+                    {b.label} · O {b.o} H {b.h} L {b.l} C {b.c} · Vol {b.v} ·{" "}
+                    {b.lines.map((v) => v?.toFixed(2)).join(" / ")}
+                  </title>
+                  <path
+                    stroke="black"
+                    d={"M" + x(i) + " " + y(b.h) + "V" + y(b.l)}
+                  />
+                  <rect
+                    x={x(i) - w / 2}
+                    y={y(Math.max(b.c, b.o))}
+                    width={w}
+                    height={Math.max(1, Math.abs(y(b.c) - y(b.o)))}
+                    stroke="black"
+                    fill={b.c >= b.o ? "white" : "black"}
+                  />
+                  <rect
+                    x={x(i) - w / 2}
+                    y={top + 390 - (b.v / max) * 60}
+                    width={w}
+                    height={(b.v / max) * 60}
+                    fill={b.c >= b.o ? "#c5bcae" : "#84796a"}
+                  />
+                  {i % Math.ceil(data.length / 8) === 0 && (
+                    <text x={x(i)} y={top + 410} textAnchor="middle">
+                      {daily ? b.label.slice(5) : b.label}
+                    </text>
+                  )}
+                </g>
+              ))}
+              {colors.map((c, j) => (
+                <path
+                  key={c}
+                  stroke={c}
+                  strokeWidth={1.6}
+                  fill="none"
+                  d={data
+                    .map((b, i) =>
+                      b.lines[j] == null
+                        ? ""
+                        : (data[i - 1]?.lines[j] == null ? "M" : "L") +
+                          x(i) +
+                          " " +
+                          y(b.lines[j]),
+                    )
+                    .join(" ")}
+                />
+              ))}
+              {stop && (
+                <g>
+                  <line
+                    x1={30}
+                    x2={1080}
+                    y1={y(stop)}
+                    y2={y(stop)}
+                    stroke="#9d362c"
+                    strokeDasharray="5 5"
+                  />
+                  <text x={35} y={y(stop) - 4}>
+                    Initialstop {stop} USD
+                  </text>
+                </g>
+              )}
+              {marks.map((e, j) => {
+                const c = e.qty > 0 ? "#006749" : "#ae2922",
+                  a = x(e.i),
+                  b = y(e.price);
+                return (
+                  <g key={e.id}>
+                    <path
+                      d={"M" + a + " " + b + "V" + (21 * j + 16) + "H350"}
+                      stroke={c}
+                      fill="none"
+                      strokeDasharray="4 4"
+                    />
+                    <circle cx={a} cy={b} r="5" fill={c} />
+                    <text x={15} y={21 * j + 19} fill={c}>
+                      {eastern(e.stamp).slice(11)} · {e.action} ·{" "}
+                      {e.price.toFixed(3)} USD
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+          <div className="controls">
+            {(daily
+              ? ["EMA10", "EMA20", "SMA50"]
+              : ["Session VWAP · 09:30–16:00 ET"]
+            ).map((l, i) => (
+              <span key={l} style={{ color: colors[i] }}>
+                {l}
+              </span>
+            ))}{" "}
+            · Volumen · Kauf grün / Verkauf rot
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function indicators(rows: Bar[], cursor: number, daily: boolean, zoom: number) {
+  let volume = 0,
+    sum = 0;
+  const ema = [0, 0];
+  const data = (rows || [])
+    .slice(0, cursor)
+    .map((b, i, a) => {
+      const time = eastern(b.t),
+        hm = time.slice(11, 16);
+      const regular = hm >= "09:30" && hm < "16:00";
+      if (regular) {
+        sum += b.v * (b.vw ?? (b.h + b.l + b.c) / 3);
+        volume += b.v;
+      }
+      const lines = daily
+        ? [
+            ...[10, 20].map((n, j) => {
+              ema[j] = i ? ema[j] + (2 / (n + 1)) * (b.c - ema[j]) : b.c;
+              return i >= n - 1 ? ema[j] : null;
+            }),
+            i >= 49
+              ? a.slice(i - 49, i + 1).reduce((s, r) => s + r.c, 0) / 50
+              : null,
+          ]
+        : [regular && volume ? sum / volume : null];
+      return { ...b, lines, label: daily ? time.slice(0, 10) : hm };
+    })
+    .slice(-zoom);
+  return data;
+}
