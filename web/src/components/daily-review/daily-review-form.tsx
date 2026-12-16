@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { broker } from "@/app/daily-review/feeds";
 import { exportDaily } from "@/app/daily-review/actions";
 import { fields, eastern, type Snapshot } from "@/lib/review-engine";
+import { PackageImport } from "./package-import";
 import { Replay } from "./replay";
 import "./sand.css";
 import {
@@ -672,12 +673,12 @@ export function DailyReviewForm({
     events: [],
     incomplete: false,
     pulse: [],
-    notice: "IBKR wird abgeglichen …",
+    notice: "Importarchiv wird geladen …",
   });
   const [reload, retry] = useState(0);
   useEffect(() => {
     let live = true;
-    broker(tradeDate, true)
+    broker(tradeDate)
       .then((r) => {
         if (live) show(r);
       })
@@ -687,7 +688,8 @@ export function DailyReviewForm({
             events: [],
             incomplete: false,
             pulse: [],
-            notice: "IBKR nicht erreichbar",
+            notice:
+              "Importarchiv nicht erreichbar · Anmeldung und Migration prüfen",
           });
       });
     return () => {
@@ -696,13 +698,14 @@ export function DailyReviewForm({
   }, [tradeDate, reload]);
   const symbols = Array.from(
     new Set([
+      ...Object.keys(snapshot.local?.charts ?? {}),
       ...snapshot.events.map((e) => e.symbol),
       ...watchlist.map((w) => w.ticker),
       ...initialTrades.map((t) => t.ticker),
       ...snapshot.pulse.map((e) => e.symbol),
     ]),
   ).filter(Boolean);
-  const selected = ticker || symbols[0];
+  const selected = symbols.includes(ticker) ? ticker : symbols[0];
   function jump(symbol: string) {
     pick(symbol);
     select(3);
@@ -909,10 +912,12 @@ export function DailyReviewForm({
         </nav>
         <div className="controls">
           <small>{snapshot.notice}</small>
-          <button onClick={() => retry((r) => r + 1)}>
-            IBKR aktualisieren
-          </button>
         </div>
+        <PackageImport
+          day={tradeDate}
+          snapshot={snapshot}
+          done={() => retry((r) => r + 1)}
+        />
         <div hidden={tab !== 0}>
           <Block title="1 · Risk Assessment">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -1065,7 +1070,19 @@ export function DailyReviewForm({
                   })}
                 </span>
                 <b>{e.symbol}</b>
-                <span>{e.action}</span>
+                <span>
+                  {e.action} · {Math.abs(e.qty)}{" "}
+                  {e.realized ? " · " + e.realized.toFixed(2) + " USD" : ""}
+                  {snapshot.local?.charts[e.symbol]?.stop &&
+                  e.action.startsWith("Entry")
+                    ? " · Initialrisiko " +
+                      Math.abs(
+                        (e.price - snapshot.local.charts[e.symbol].stop!) *
+                          e.qty,
+                      ).toFixed(2) +
+                      " USD"
+                    : ""}
+                </span>
                 <span>{e.price.toFixed(3)} $ ↗</span>
               </button>
             ))}
@@ -1242,7 +1259,8 @@ export function DailyReviewForm({
           </div>
           {tab === 3 && selected ? (
             <Replay
-              key={selected}
+              key={selected + reload}
+              chart={snapshot.local?.charts[selected]}
               day={tradeDate}
               symbol={selected}
               events={snapshot.events.filter((e) => e.symbol === selected)}

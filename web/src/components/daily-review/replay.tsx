@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { bars } from "@/app/daily-review/feeds";
+import type { Pack } from "@/lib/review-package";
 import { eastern, type Snapshot } from "@/lib/review-engine";
 import type { MassiveAggBar as Bar } from "@/lib/market-data/massive-client";
 
@@ -7,32 +7,18 @@ export function Replay({
   day,
   symbol,
   events,
+  chart,
 }: {
+  chart?: Pack["charts"][string];
   day: string;
   symbol: string;
   events: Snapshot["events"];
 }) {
   const [daily, setDaily] = useState(false);
-  const [rows, setRows] = useState<Bar[] | null>(null);
-  const [cursor, seek] = useState(0),
+  const rows = daily ? chart?.daily : chart?.m5;
+  const [cursor, seek] = useState(chart?.m5.length ?? 0),
     [zoom, setZoom] = useState(80),
     [play, run] = useState(false);
-  useEffect(() => {
-    let active = true;
-    bars(symbol, day, daily)
-      .then((data) => {
-        if (active) {
-          setRows(data);
-          seek(data.length);
-        }
-      })
-      .catch(() => {
-        if (active) setRows([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [day, symbol, daily]);
   useEffect(() => {
     if (!play || !rows) return;
     const timer = setInterval(() => {
@@ -43,7 +29,7 @@ export function Replay({
   }, [cursor, play, rows]);
   const frame = (v: boolean) => {
     if (v !== daily) {
-      setRows(null);
+      seek((v ? chart?.daily : chart?.m5)?.length ?? 0);
       run(false);
       setDaily(v);
     }
@@ -56,7 +42,9 @@ export function Replay({
     );
     return i < 0 ? [] : [{ ...e, i }];
   });
+  const stop = marks.length ? chart?.stop : undefined;
   const prices = [
+    ...(stop ? [stop] : []),
     ...data.flatMap((b) => [b.l, b.h, ...b.lines.filter((v) => v !== null)]),
     ...marks.map((e) => e.price),
   ];
@@ -83,10 +71,8 @@ export function Replay({
         <button onClick={() => setZoom(zoom + 20)}>− Zoom</button>
         <button onClick={() => setZoom(rows?.length || 80)}>Gesamt</button>
       </div>
-      {!rows ? (
-        "Kurse laden …"
-      ) : !rows.length ? (
-        "Keine Kursdaten · Massive-Zugang und Zeitraum prüfen"
+      {!rows?.length ? (
+        "Keine Kursdaten für diesen Zeitraum im Import."
       ) : (
         <>
           <div className="controls">
@@ -199,6 +185,21 @@ export function Replay({
                     .join(" ")}
                 />
               ))}
+              {stop && (
+                <g>
+                  <line
+                    x1={30}
+                    x2={1080}
+                    y1={y(stop)}
+                    y2={y(stop)}
+                    stroke="#9d362c"
+                    strokeDasharray="5 5"
+                  />
+                  <text x={35} y={y(stop) - 4}>
+                    Initialstop {stop} USD
+                  </text>
+                </g>
+              )}
               {marks.map((e, j) => {
                 const c = e.qty > 0 ? "#006749" : "#ae2922",
                   a = x(e.i),

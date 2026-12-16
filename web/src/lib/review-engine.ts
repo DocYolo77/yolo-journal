@@ -6,6 +6,7 @@ export type Fill = {
   qty: number;
   price: number;
   fee: number;
+  realized?: number;
   ignored?: boolean;
   closing?: boolean;
 };
@@ -48,11 +49,20 @@ export function compute(input: Fill[], day: string) {
     (a, b) => a.stamp.localeCompare(b.stamp),
   )) {
     if (eastern(f.stamp).slice(0, 10) > day) continue;
-    const key = [f.symbol, f.order_key, Math.sign(f.qty)].join("/");
+    const key = [
+      eastern(f.stamp).slice(0, 10),
+      f.symbol,
+      f.order_key,
+      Math.sign(f.qty),
+    ].join("/");
     const g = grouped.get(key);
     if (!g) grouped.set(key, { ...f });
     else {
       g.price = (g.qty * g.price + f.qty * f.price) / (g.qty + f.qty);
+      g.realized =
+        g.realized !== undefined && f.realized !== undefined
+          ? g.realized + f.realized
+          : undefined;
       g.qty += f.qty;
       g.fee += f.fee;
       g.stamp = f.stamp;
@@ -125,7 +135,10 @@ export function compute(input: Fill[], day: string) {
     }));
   return { events, pulse, incomplete };
 }
-export type Snapshot = ReturnType<typeof compute> & { notice: string };
+export type Snapshot = ReturnType<typeof compute> & {
+  notice: string;
+  local?: import("./review-package").Pack;
+};
 
 export function summaries(s: Snapshot) {
   return [
