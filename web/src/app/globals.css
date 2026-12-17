@@ -13,6 +13,26 @@
   --negative: #ef4444;
 }
 
+body[data-theme="sand"] {
+  color-scheme: light;
+  --background: #f5ede1;
+  --surface: #fffcf6;
+  --surface-hover: #f1e2cd;
+  --border: #cbbb9f;
+  --foreground: #221e18;
+  --muted-foreground: #665747;
+  --accent: #85541d;
+  --accent-foreground: #fffaf0;
+  --positive: #186648;
+  --negative: #a02920;
+}
+
+body[data-theme="dark"] {
+  color-scheme: dark;
+  --accent: #78a7ff;
+  --accent-foreground: #0a0a0c;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);

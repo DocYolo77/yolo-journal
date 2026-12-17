@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { cookies } from "next/headers";
 import "./globals.css";
 import { AppShell } from "@/components/layout/app-shell";
 import { DictationButton } from "@/components/dictation/dictation-button";
@@ -19,14 +20,15 @@ export const metadata: Metadata = {
   description: "Journal OS — Daily Review, Shadowlist & Weekly Review",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const theme = (await cookies()).get("journal-theme")?.value === "dark" ? "dark" : "sand";
   return (
     <html
       lang="de"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-background text-foreground">
-        <AppShell>{children}</AppShell>
+      <body data-theme={theme} className="min-h-full bg-background text-foreground">
+        <AppShell initialTheme={theme}>{children}</AppShell>
         <DictationButton />
       </body>
     </html>

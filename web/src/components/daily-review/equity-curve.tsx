@@ -1,7 +1,7 @@
 import { useState, type PointerEvent } from "react";
 import type { EquitySeries } from "@/lib/review-package";
 
-const colors = ["#584434", "#a46a24", "#3c746a"];
+const colors = ["var(--review-equity)", "var(--review-ema10)", "var(--review-ema20)"];
 const labels = ["Equity", "EMA10", "EMA20"];
 const windows = [
   { key: "week", label: "1 Woche", days: 7 },
@@ -110,7 +110,7 @@ export function EquityCurve({
   return (
     <figure
       className="my-4 rounded-md border border-border p-3"
-      style={{ background: "#f8f0e2" }}
+      style={{ background: "var(--review-panel)" }}
     >
       <figcaption className="font-bold">Equity Curve {year}</figcaption>
       <small>
@@ -166,8 +166,8 @@ export function EquityCurve({
       >
         {ticks.map((tick) => (
           <g key={tick}>
-            <path d={`M56 ${y(tick)}H578`} stroke="#ded2bf" />
-            <text x="49" y={y(tick) + 4} textAnchor="end" fill="#665747">
+            <path d={`M56 ${y(tick)}H578`} stroke="var(--review-chart-grid)" />
+            <text x="49" y={y(tick) + 4} textAnchor="end" fill="var(--muted-foreground)">
               {number.format(tick)}
             </text>
           </g>
@@ -186,7 +186,7 @@ export function EquityCurve({
         ))}
         <path
           d={`M${x(active)} 12V180`}
-          stroke="#9e8c75"
+          stroke="var(--muted-foreground)"
           strokeDasharray="3 4"
         />
         {lines.map((line, i) => (
@@ -198,10 +198,10 @@ export function EquityCurve({
             fill={colors[i]}
           />
         ))}
-        <text x="56" y="199" fill="#665747">
+        <text x="56" y="199" fill="var(--muted-foreground)">
           {date.format(new Date(points[start].day))}
         </text>
-        <text x="578" y="199" textAnchor="end" fill="#665747">
+        <text x="578" y="199" textAnchor="end" fill="var(--muted-foreground)">
           {date.format(new Date(points.at(-1)!.day))}
         </text>
         <rect

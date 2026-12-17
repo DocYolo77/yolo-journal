@@ -56,7 +56,7 @@ export function Replay({
     y = (p: number) => top + (315 * (high - p)) / (high - low || 1);
   const max = Math.max(1, ...data.map((b) => b.v)),
     w = Math.min(dx * 0.62, 14);
-  const colors = daily ? ["#bc6104", "#266b68", "#181818"] : ["#54504a"];
+  const colors = daily ? ["var(--review-ema10)", "var(--review-ema20)", "var(--review-equity)"] : ["var(--review-equity)"];
   return (
     <section>
       <div className="controls">
@@ -119,7 +119,7 @@ export function Replay({
           </div>
           <div style={{ overflowX: "auto" }}>
             <svg
-              style={{ minWidth: 740, background: "#f5ede1" }}
+              style={{ minWidth: 740, background: "var(--review-chart)" }}
               viewBox={"0 0 1160 " + (top + 425)}
               role="img"
               aria-label={symbol + " Candlesticks"}
@@ -127,7 +127,7 @@ export function Replay({
               {[0, 1, 2, 3, 4].map((i) => (
                 <g key={i}>
                   <path
-                    stroke="#dfd5c7"
+                    stroke="var(--review-chart-grid)"
                     d={"M25 " + (top + i * 78.75) + "h1055"}
                   />
                   <text x={1085} y={top + i * 78.75 + 4}>
@@ -142,7 +142,7 @@ export function Replay({
                     {b.lines.map((v) => v?.toFixed(2)).join(" / ")}
                   </title>
                   <path
-                    stroke="black"
+                    stroke="var(--review-wick)"
                     d={"M" + x(i) + " " + y(b.h) + "V" + y(b.l)}
                   />
                   <rect
@@ -150,15 +150,15 @@ export function Replay({
                     y={y(Math.max(b.c, b.o))}
                     width={w}
                     height={Math.max(1, Math.abs(y(b.c) - y(b.o)))}
-                    stroke="black"
-                    fill={b.c >= b.o ? "white" : "black"}
+                    stroke="var(--review-wick)"
+                    fill={b.c >= b.o ? "var(--review-candle-up)" : "var(--review-candle-down)"}
                   />
                   <rect
                     x={x(i) - w / 2}
                     y={top + 390 - (b.v / max) * 60}
                     width={w}
                     height={(b.v / max) * 60}
-                    fill={b.c >= b.o ? "#c5bcae" : "#84796a"}
+                    fill={b.c >= b.o ? "var(--review-volume-up)" : "var(--review-volume-down)"}
                   />
                   {i % Math.ceil(data.length / 8) === 0 && (
                     <text x={x(i)} y={top + 410} textAnchor="middle">
@@ -192,7 +192,7 @@ export function Replay({
                     x2={1080}
                     y1={y(stop)}
                     y2={y(stop)}
-                    stroke="#9d362c"
+                    stroke="var(--negative)"
                     strokeDasharray="5 5"
                   />
                   <text x={35} y={y(stop) - 4}>
@@ -201,7 +201,7 @@ export function Replay({
                 </g>
               )}
               {marks.map((e, j) => {
-                const c = e.qty > 0 ? "#006749" : "#ae2922",
+                const c = e.qty > 0 ? "var(--positive)" : "var(--negative)",
                   a = x(e.i),
                   b = y(e.price);
                 return (
@@ -213,7 +213,7 @@ export function Replay({
                       strokeDasharray="4 4"
                     />
                     <circle cx={a} cy={b} r="5" fill={c} />
-                    <text x={15} y={21 * j + 19} fill={c}>
+                    <text x={15} y={21 * j + 19} data-fill style={{ fill: c }}>
                       {eastern(e.stamp).slice(11)} · {e.action} ·{" "}
                       {e.price.toFixed(3)} USD
                     </text>

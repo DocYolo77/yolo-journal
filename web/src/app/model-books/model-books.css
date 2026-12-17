@@ -1,10 +1,19 @@
 .mb-page {
   --mb-sand: #f5ede1;
+  --mb-tree-surface: #f0e2d0;
+  --mb-active: #f4dbae;
+  --mb-accent: #815323;
+  --mb-accent-text: #fffaf0;
+  --mb-accent-hover: #644019;
+  --mb-paste: #faf4ea;
+  --mb-image-mat: #f4eadb;
+  --mb-message: #fff7e6;
+  --mb-ink: #282017;
   --mb-paper: #fffcf6;
   --mb-border: #cebea7;
   --mb-muted: #645345;
   background: var(--mb-sand);
-  color: #282017;
+  color: var(--mb-ink);
   border: 1px solid var(--mb-border);
   border-radius: 12px;
   min-height: 75vh;
@@ -47,7 +56,7 @@
 .mb-layout aside {
   padding: 0.8rem;
   border: 1px solid var(--mb-border);
-  background: #f0e2d0;
+  background: var(--mb-tree-surface);
   border-radius: 9px;
 }
 .mb-tree {
@@ -86,18 +95,18 @@
 }
 .mb-page button:hover:not(:disabled),
 .mb-page button[aria-pressed="true"] {
-  background: #f4dbae;
+  background: var(--mb-active);
 }
 .mb-page button.mb-primary {
-  background: #815323;
-  color: #fffaf0;
-  border-color: #815323;
+  background: var(--mb-accent);
+  color: var(--mb-accent-text);
+  border-color: var(--mb-accent);
 }
 .mb-page button.mb-primary:hover:not(:disabled) {
-  background: #644019;
+  background: var(--mb-accent-hover);
 }
 .mb-page :focus-visible {
-  outline: 2px solid #79501f;
+  outline: 2px solid var(--mb-accent);
   outline-offset: 3px;
 }
 .mb-folder-actions,
@@ -127,7 +136,7 @@
   padding: 0.9rem;
   border: 1px dashed #9e8468;
   border-radius: 8px;
-  background: #faf4ea;
+  background: var(--mb-paste);
 }
 .mb-paste kbd {
   border: 1px solid var(--mb-border);
@@ -147,7 +156,7 @@
   max-height: 68vh;
   object-fit: contain;
   margin-top: 0.6rem;
-  background: #f4eadb;
+  background: var(--mb-image-mat);
   border-radius: 5px;
 }
 .mb-note {
@@ -169,7 +178,7 @@
   min-width: 0;
 }
 .mb-message {
-  background: #fff7e6;
+  background: var(--mb-message);
   border-inline-start: 3px solid #946633;
   padding: 0.5rem 0.75rem;
 }
@@ -177,4 +186,20 @@
   .mb-layout {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+[data-theme="dark"] .mb-page {
+  --mb-sand: #151519;
+  --mb-paper: #1c1c22;
+  --mb-border: #34343b;
+  --mb-muted: #b6b0a7;
+  --mb-ink: #f4f1ed;
+  --mb-tree-surface: #1b1b20;
+  --mb-active: #2f3647;
+  --mb-accent: #e8ba86;
+  --mb-accent-text: #22170d;
+  --mb-accent-hover: #f2d0aa;
+  --mb-paste: #19191f;
+  --mb-image-mat: #111116;
+  --mb-message: #312820;
 }
