@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type PointerEvent } from "react";
 import type { EquitySeries } from "@/lib/review-package";
 
 const colors = ["#584434", "#a46a24", "#3c746a"];
@@ -53,6 +53,7 @@ export function EquityCurve({
 }) {
   const { points } = series;
   const [selected, setSelected] = useState<number | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
   const [range, setRange] = useState<
     (typeof windows)[number]["key"] | "year" | number
   >("year");
@@ -80,7 +81,7 @@ export function EquityCurve({
     typeof range === "number"
       ? Math.max(0, points.length - range)
       : Math.max(0, periodStart);
-  const active = Math.max(start, Math.min(selected ?? last, last));
+  const active = Math.max(start, Math.min(hovered ?? selected ?? last, last));
   const visible = lines.map((line) => line.slice(start));
   const min = Math.min(...visible.flat());
   const max = Math.max(...visible.flat());
@@ -95,8 +96,17 @@ export function EquityCurve({
   const changeRange = (next: typeof range) => {
     setRange(next);
     setSelected(null);
+    setHovered(null);
   };
   const count = last - start + 1;
+  const pointAt = (event: PointerEvent<SVGRectElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const ratio = (event.clientX - bounds.left) / bounds.width;
+    return Math.max(
+      start,
+      Math.min(last, start + Math.round(ratio * (last - start))),
+    );
+  };
   return (
     <figure
       className="my-4 rounded-md border border-border p-3"
@@ -167,7 +177,8 @@ export function EquityCurve({
             key={labels[i]}
             fill="none"
             stroke={colors[i]}
-            strokeWidth={i === 0 ? 2 : 1.4}
+            strokeWidth={i === 0 ? 2.8 : 1}
+            vectorEffect="non-scaling-stroke"
             points={line
               .map((value, j) => `${x(start + j)},${y(value)}`)
               .join(" ")}
@@ -193,6 +204,22 @@ export function EquityCurve({
         <text x="578" y="199" textAnchor="end" fill="#665747">
           {date.format(new Date(points.at(-1)!.day))}
         </text>
+        <rect
+          x="56"
+          y="12"
+          width="522"
+          height="168"
+          fill="transparent"
+          className="cursor-crosshair"
+          onPointerMove={(event) => {
+            if (event.pointerType === "mouse" || event.pointerType === "pen") {
+              setHovered(pointAt(event));
+            }
+          }}
+          onPointerLeave={() => setHovered(null)}
+          onPointerCancel={() => setHovered(null)}
+          onPointerDown={(event) => setSelected(pointAt(event))}
+        />
       </svg>
       <input
         className="w-full"
@@ -202,7 +229,10 @@ export function EquityCurve({
         value={active}
         aria-label="Datum der Equity Curve"
         aria-valuetext={date.format(new Date(points[active].day))}
-        onChange={(event) => setSelected(Number(event.target.value))}
+        onChange={(event) => {
+          setHovered(null);
+          setSelected(Number(event.target.value));
+        }}
       />
       <div className="flex flex-wrap gap-x-4 text-sm">
         <span>{date.format(new Date(points[active].day))}</span>
