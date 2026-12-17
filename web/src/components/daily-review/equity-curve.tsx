@@ -1,8 +1,19 @@
 import { useState } from "react";
 import type { EquitySeries } from "@/lib/review-package";
 
-const colors = ["#24201c", "#995817", "#296767"];
+const colors = ["#584434", "#a46a24", "#3c746a"];
 const labels = ["Equity", "EMA10", "EMA20"];
+const windows = [
+  { key: "week", label: "1 Woche", days: 7 },
+  { key: "month", label: "1 Monat", months: 1 },
+  { key: "quarter", label: "3 Monate", months: 3 },
+] as const;
+const percent = new Intl.NumberFormat("de-DE", {
+  style: "percent",
+  signDisplay: "exceptZero",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 const number = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
 const date = new Intl.DateTimeFormat("de-DE", {
   dateStyle: "medium",
@@ -17,31 +28,127 @@ function ema(values: number[], period: number) {
   });
 }
 
-export function EquityCurve({ series }: { series: EquitySeries }) {
+function startDate(end: string, window: (typeof windows)[number]) {
+  const start = new Date(end);
+  if ("days" in window) {
+    start.setUTCDate(start.getUTCDate() - window.days);
+  } else {
+    const day = start.getUTCDate();
+    start.setUTCDate(1);
+    start.setUTCMonth(start.getUTCMonth() - window.months);
+    const lastDay = new Date(
+      Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0),
+    );
+    start.setUTCDate(Math.min(day, lastDay.getUTCDate()));
+  }
+  return start.toISOString().slice(0, 10);
+}
+
+export function EquityCurve({
+  series,
+  tradeDate,
+}: {
+  series: EquitySeries;
+  tradeDate: string;
+}) {
   const { points } = series;
   const [selected, setSelected] = useState<number | null>(null);
+  const [range, setRange] = useState<
+    (typeof windows)[number]["key"] | "year" | number
+  >("year");
   const values = points.map((point) => point.value);
   const lines = [values, ema(values, 10), ema(values, 20)];
-  const active = Math.min(selected ?? points.length - 1, points.length - 1);
-  const min = Math.min(100, ...values);
-  const max = Math.max(100, ...values);
+  const last = points.length - 1;
+  const year = tradeDate.slice(0, 4);
+  const firstInYear = points.findIndex((point) =>
+    point.day.startsWith(year + "-"),
+  );
+  const yearStart =
+    firstInYear < 0 ? Math.max(0, last - 1) : Math.min(firstInYear, last - 1);
+  const periods = windows.map((window) => {
+    const cutoff = startDate(points[last].day, window);
+    const baseline = points.findLastIndex((point) => point.day <= cutoff);
+    return {
+      ...window,
+      baseline,
+      change: baseline >= 0 ? values[last] / values[baseline] - 1 : null,
+    };
+  });
+  const periodStart =
+    periods.find((period) => period.key === range)?.baseline ?? yearStart;
+  const start =
+    typeof range === "number"
+      ? Math.max(0, points.length - range)
+      : Math.max(0, periodStart);
+  const active = Math.max(start, Math.min(selected ?? last, last));
+  const visible = lines.map((line) => line.slice(start));
+  const min = Math.min(...visible.flat());
+  const max = Math.max(...visible.flat());
   const pad = (max - min) * 0.06 || 1;
-  const x = (i: number) => 56 + (i * 522) / (points.length - 1);
+  const x = (i: number) => 56 + ((i - start) * 522) / Math.max(1, last - start);
   const y = (value: number) =>
     180 - ((value - min + pad) * 168) / (max - min + 2 * pad);
-  const ticks = Array.from(
-    { length: 5 },
-    (_, i) => min + ((max - min || 1) * i) / 4,
-  );
+  const ticks =
+    min === max
+      ? [min]
+      : Array.from({ length: 5 }, (_, i) => min + ((max - min) * i) / 4);
+  const changeRange = (next: typeof range) => {
+    setRange(next);
+    setSelected(null);
+  };
+  const count = last - start + 1;
   return (
-    <figure className="my-4 rounded-md border border-border bg-surface p-3">
-      <figcaption className="font-bold">
-        Equity Curve {points[0].day.slice(0, 4)}
-      </figcaption>
+    <figure
+      className="my-4 rounded-md border border-border p-3"
+      style={{ background: "#f8f0e2" }}
+    >
+      <figcaption className="font-bold">Equity Curve {year}</figcaption>
       <small>
         IBKR TWR · Jahresstart = 100 · bis{" "}
         {date.format(new Date(points.at(-1)!.day))}
       </small>
+      <div
+        className="controls"
+        role="group"
+        aria-label="Zeitraum der Equity Curve"
+      >
+        <button
+          type="button"
+          aria-pressed={range === "year"}
+          onClick={() => changeRange("year")}
+        >
+          Jahr bis heute
+        </button>
+        {periods.map((period) => (
+          <button
+            type="button"
+            key={period.key}
+            aria-pressed={range === period.key}
+            onClick={() => changeRange(period.key)}
+          >
+            {period.label} ·{" "}
+            {period.change === null ? "—" : percent.format(period.change)}
+          </button>
+        ))}
+        <button
+          type="button"
+          disabled={count <= 3}
+          aria-label="Equity-Kurve vergrößern"
+          onClick={() => changeRange(Math.max(3, Math.floor(count / 1.5)))}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          disabled={start === 0}
+          aria-label="Equity-Kurve verkleinern"
+          onClick={() =>
+            changeRange(Math.min(points.length, Math.ceil(count * 1.5)))
+          }
+        >
+          −
+        </button>
+      </div>
       <svg
         viewBox="0 0 600 205"
         role="img"
@@ -55,13 +162,15 @@ export function EquityCurve({ series }: { series: EquitySeries }) {
             </text>
           </g>
         ))}
-        {lines.map((line, i) => (
+        {visible.map((line, i) => (
           <polyline
             key={labels[i]}
             fill="none"
             stroke={colors[i]}
             strokeWidth={i === 0 ? 2 : 1.4}
-            points={line.map((value, j) => `${x(j)},${y(value)}`).join(" ")}
+            points={line
+              .map((value, j) => `${x(start + j)},${y(value)}`)
+              .join(" ")}
           />
         ))}
         <path
@@ -79,7 +188,7 @@ export function EquityCurve({ series }: { series: EquitySeries }) {
           />
         ))}
         <text x="56" y="199" fill="#665747">
-          {date.format(new Date(points[0].day))}
+          {date.format(new Date(points[start].day))}
         </text>
         <text x="578" y="199" textAnchor="end" fill="#665747">
           {date.format(new Date(points.at(-1)!.day))}
@@ -88,7 +197,7 @@ export function EquityCurve({ series }: { series: EquitySeries }) {
       <input
         className="w-full"
         type="range"
-        min="0"
+        min={start}
         max={points.length - 1}
         value={active}
         aria-label="Datum der Equity Curve"

@@ -973,7 +973,9 @@ export function DailyReviewForm({
                 </button>
               ))}
             </div>
-            {snapshot.equity && <EquityCurve series={snapshot.equity} />}
+            {snapshot.equity && (
+              <EquityCurve series={snapshot.equity} tradeDate={tradeDate} />
+            )}
             {review.traction_recent_trades && (
               <>
                 <Field label="Traktion in den letzten 3, 6, 12 Trades?">

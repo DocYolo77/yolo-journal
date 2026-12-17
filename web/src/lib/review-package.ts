@@ -16,7 +16,7 @@ export function parseEquity(
       !point ||
       typeof point.day !== "string" ||
       !/^\d{4}-\d\d-\d\d$/.test(point.day) ||
-      !point.day.startsWith(day.slice(0, 4) + "-") ||
+      Number(point.day.slice(0, 4)) < Number(day.slice(0, 4)) - 1 ||
       point.day >= day ||
       !Number.isFinite(point.value) ||
       point.value <= 0 ||
