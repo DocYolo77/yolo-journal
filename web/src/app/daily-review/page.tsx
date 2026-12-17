@@ -10,12 +10,12 @@ import { getCurrentTradeDateET, getTradingWeekBounds, isValidTradeDate, shiftTra
 export const dynamic = "force-dynamic";
 
 export default async function DailyReviewPage({ searchParams }: {
-  searchParams: Promise<{ date?: string; year?: string; month?: string; week?: string }>;
+  searchParams: Promise<{ date?: string; year?: string; month?: string; week?: string; weekly?: string }>;
 }) {
-  const { date, year, month, week } = await searchParams;
+  const { date, year, month, week, weekly } = await searchParams;
   const today = getCurrentTradeDateET();
   if (!date || typeof date !== "string" || !isValidTradeDate(date) || shiftTradeDate(date, 0) !== date) {
-    return <DailyReviewOverview today={today} year={year} month={month} week={week} />;
+    return <DailyReviewOverview today={today} year={year} month={month} week={week} startWeekly={weekly === "edit"} />;
   }
   const tradeDate = date;
   const [reviewYear, reviewMonth] = tradeDate.split("-");

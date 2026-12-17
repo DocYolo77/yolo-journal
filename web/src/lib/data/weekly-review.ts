@@ -60,7 +60,7 @@ export async function getWatchlistTickersForWeek(weekStart: string, weekEnd: str
 
 /**
  * Gets the weekly_reviews row for the Monday-Friday week containing
- * weekStart, creating an empty one if it doesn't exist yet. Keyed on
+ * weekStart, creating an empty one on request. Keyed on
  * (iso_year, iso_week) — idempotent under concurrent calls via a
  * unique-violation retry, same pattern as getOrCreateDailyReview. A
  * freshly created row's shadowlist_ticker is prefilled from that week's
@@ -69,10 +69,11 @@ export async function getWatchlistTickersForWeek(weekStart: string, weekEnd: str
  * later edits; see syncShadowlistTickerFromWatchlist for the manual
  * re-pull.
  */
-export async function getOrCreateWeeklyReview(
+async function getWeeklyReviewRow(
   weekStart: string,
-  weekEnd: string
-): Promise<{ data: WeeklyReviewRow; error: null } | { data: null; error: string }> {
+  weekEnd: string,
+  createIfMissing: boolean,
+): Promise<{ data: WeeklyReviewRow; error: null } | { data: null; error: string | null }> {
   const { isoYear, isoWeek } = getIsoWeek(weekStart);
 
   try {
@@ -86,12 +87,13 @@ export async function getOrCreateWeeklyReview(
       .maybeSingle();
 
     if (selectError) {
-      console.error("getOrCreateWeeklyReview: select failed", selectError);
+      console.error("getWeeklyReviewRow: select failed", selectError);
       return { data: null, error: "Weekly Review konnte nicht geladen werden." };
     }
     if (existing) {
       return { data: existing as WeeklyReviewRow, error: null };
     }
+    if (!createIfMissing) return { data: null, error: null };
 
     const watchlistTickers = await getWatchlistTickersForWeek(weekStart, weekEnd);
 
@@ -116,30 +118,29 @@ export async function getOrCreateWeeklyReview(
           .eq("iso_week", isoWeek)
           .single();
         if (retryError || !retried) {
-          console.error("getOrCreateWeeklyReview: retry-after-conflict failed", retryError);
+          console.error("getWeeklyReviewRow: retry-after-conflict failed", retryError);
           return { data: null, error: "Weekly Review konnte nicht geladen werden." };
         }
         return { data: retried as WeeklyReviewRow, error: null };
       }
-      console.error("getOrCreateWeeklyReview: insert failed", insertError);
+      console.error("getWeeklyReviewRow: insert failed", insertError);
       return { data: null, error: "Weekly Review konnte nicht angelegt werden." };
     }
 
     return { data: inserted as WeeklyReviewRow, error: null };
   } catch (e) {
-    console.error("getOrCreateWeeklyReview failed", e);
+    console.error("getWeeklyReviewRow failed", e);
     return { data: null, error: "Weekly Review konnte nicht geladen werden." };
   }
 }
 
 export async function getWeeklyReviewData(
   weekStart: string,
-  weekEnd: string
-): Promise<{ data: WeeklyReviewData; error: null } | { data: null; error: string }> {
-  const reviewResult = await getOrCreateWeeklyReview(weekStart, weekEnd);
-  if (reviewResult.error || !reviewResult.data) {
-    return { data: null, error: reviewResult.error ?? "Weekly Review konnte nicht geladen werden." };
-  }
+  weekEnd: string,
+  createIfMissing = true,
+): Promise<{ data: WeeklyReviewData; error: null } | { data: null; error: string | null }> {
+  const reviewResult = await getWeeklyReviewRow(weekStart, weekEnd, createIfMissing);
+  if (!reviewResult.data) return { data: null, error: reviewResult.error };
   const review = reviewResult.data;
 
   try {

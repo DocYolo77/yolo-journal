@@ -20,11 +20,7 @@ const iconProps = {
 // v2 rewrite (Umbau-Anweisung v2): the Pre-Market Commitment workflow
 // and the IBKR/Broker import path are both gone — Daily Review is now
 // the first-class home workflow ("/" redirects to it, see app/page.tsx).
-// Weekly Review, Archiv, and Lessons Learned are unaffected — the v2
-// rewrite is deliberately scoped to Daily Review + Shadowlist only.
-// Monthly Review, Rules & Timeline, and Google Drive Export remain P1
-// (post-Beta) — their routes still exist as placeholders but are
-// intentionally not linked from nav.
+// The stock Weekly and Monthly Reviews are reached from the calendar.
 export const NAV_ITEMS: NavItem[] = [
   {
     href: "/daily-review",
@@ -38,24 +34,21 @@ export const NAV_ITEMS: NavItem[] = [
     ),
   },
   {
+    href: "/analyse",
+    label: "KI-Analysemodus",
+    icon: (
+      <svg {...iconProps} aria-hidden="true">
+        <path d="M4 19V5m0 14h16M8 15v-3m4 3V8m4 7v-5m4 5V6" />
+      </svg>
+    ),
+  },
+  {
     href: "/shadowlist",
     label: "Shadowlist",
     icon: (
       <svg {...iconProps} aria-hidden="true">
         <path d="M2 12c2.5-4.5 6-6.5 10-6.5s7.5 2 10 6.5c-2.5 4.5-6 6.5-10 6.5S4.5 16.5 2 12Z" />
         <circle cx="12" cy="12" r="3" />
-      </svg>
-    ),
-  },
-  {
-    href: "/weekly-review",
-    label: "Weekly Review",
-    icon: (
-      <svg {...iconProps} aria-hidden="true">
-        <rect x="3" y="4" width="18" height="17" rx="2" />
-        <path d="M3 9h18" />
-        <path d="M8 3v3M16 3v3" />
-        <path d="M7 14h3M14 14h3M7 17h3" />
       </svg>
     ),
   },
@@ -95,7 +88,7 @@ export const NAV_ITEMS: NavItem[] = [
 // P1 — not linked in the Beta nav, routes still exist as placeholders.
 // href kept here (not in NAV_ITEMS) so a future phase can re-add them
 // without redesigning this file.
-export const COMING_LATER_ROUTES = ["/monthly-review", "/rules-timeline", "/drive-export"];
+export const COMING_LATER_ROUTES = ["/rules-timeline", "/drive-export"];
 
 // Crypto journal — a deliberately separate, much lighter section (no
 // daily Pre-Market Commitment/Lock/Shadowlist workflow applies here, see
