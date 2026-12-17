@@ -71,6 +71,15 @@ export const NAV_ITEMS: NavItem[] = [
     ),
   },
   {
+    href: "/model-books",
+    label: "Model Books",
+    icon: (
+      <svg {...iconProps} aria-hidden="true">
+        <path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15" />
+      </svg>
+    ),
+  },
+  {
     href: "/lessons-learned",
     label: "Lessons Learned",
     icon: (
