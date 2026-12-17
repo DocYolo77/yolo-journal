@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
+import { getDailyReviewStatus } from "@/lib/daily-review-status";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getIsoWeek, getTradingWeekBounds, shiftTradeDate } from "@/lib/trade-date";
 
@@ -9,6 +10,13 @@ const dayFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-d
 const navItem = "rounded-md border px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const inactive = "border-border bg-surface hover:bg-surface-hover";
 const active = "border-accent bg-accent/10 text-accent";
+const statusStyles = {
+  complete: { label: "Fertig", color: "bg-positive/10 text-positive" },
+  partial: { label: "Lückenhaft", color: "bg-accent/10 text-accent" },
+  missing: { label: "Fehlt", color: "bg-negative/10 text-negative" },
+  upcoming: { label: "Bevorstehend", color: "bg-surface-hover text-muted-foreground" },
+  unknown: { label: "Status unbekannt", color: "bg-surface-hover text-muted-foreground" },
+};
 
 function formatWeek(monday: string) {
   const friday = shiftTradeDate(monday, 4);
@@ -24,11 +32,16 @@ export async function DailyReviewOverview({ today, year, month, week }: {
   const [currentYear, currentMonth] = today.split("-");
   const currentWeek = getTradingWeekBounds(today).weekStart;
   const db = getSupabaseAdmin();
-  const [oldest, newest] = await Promise.all([
+  const [oldest, newest, oldestLegacy] = await Promise.all([
     db.from("daily_reviews").select("trade_date").order("trade_date").limit(1).maybeSingle(),
     db.from("daily_reviews").select("trade_date").order("trade_date", { ascending: false }).limit(1).maybeSingle(),
+    db.from("daily_reviews_legacy").select("trade_date").order("trade_date").limit(1).maybeSingle(),
   ]);
-  const firstYear = Math.min(Number(currentYear), Number(oldest.data?.trade_date.slice(0, 4) ?? currentYear));
+  const firstYear = Math.min(
+    Number(currentYear),
+    Number(oldest.data?.trade_date.slice(0, 4) ?? currentYear),
+    Number(oldestLegacy.data?.trade_date.slice(0, 4) ?? currentYear),
+  );
   const lastYear = Math.max(Number(currentYear), Number(newest.data?.trade_date.slice(0, 4) ?? currentYear));
   const years = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => String(lastYear - index));
   const selectedYear = year && years.includes(year) ? year : currentYear;
@@ -42,10 +55,22 @@ export async function DailyReviewOverview({ today, year, month, week }: {
   }
   const selectedWeek = week && weeks.includes(week) ? week : weeks.includes(currentWeek) ? currentWeek : firstMonday;
   const sunday = shiftTradeDate(selectedWeek, 6);
-  const { data, error } = await db.from("daily_reviews").select("trade_date").gte("trade_date", selectedWeek).lte("trade_date", sunday);
-  const existing = new Set(data?.map((row) => row.trade_date));
+  const [currentReviews, legacyReviews] = await Promise.all([
+    db.from("daily_reviews").select(`
+      trade_date, risk_pct, r_value_usd, nlv_close, self_grade, traction_recent_trades,
+      personal_state, focus_level, session_plan, opportunity_spike, portfolio_management,
+      trades_notes, what_went_well, what_went_wrong, what_to_improve, guardrails_note,
+      post_session_review, market_context, reminders, primary_goal, intraday_note,
+      plays, doing, being, coach, daily_review_watchlist(id), daily_review_trades(id),
+      daily_review_guardrails(id)
+    `).gte("trade_date", selectedWeek).lte("trade_date", sunday),
+    db.from("daily_reviews_legacy").select("trade_date, status").gte("trade_date", selectedWeek).lte("trade_date", sunday),
+  ]);
+  const currentByDate = new Map(currentReviews.data?.map((row) => [row.trade_date, getDailyReviewStatus(row, row.trade_date)]));
+  const legacyByDate = new Map(legacyReviews.data?.map((row) => [row.trade_date, row.status]));
   const days = Array.from({ length: 7 }, (_, index) => shiftTradeDate(selectedWeek, index))
-    .filter((date, index) => index < 5 || date === today || existing.has(date));
+    .filter((date, index) => index < 5 || date === today || currentByDate.has(date) || legacyByDate.has(date));
+  const statusUnavailable = Boolean(currentReviews.error || legacyReviews.error);
 
   return (
     <div>
@@ -80,24 +105,40 @@ export async function DailyReviewOverview({ today, year, month, week }: {
         </nav>
         <section aria-labelledby="review-week" className="overflow-hidden rounded-lg border border-border bg-surface">
           <h2 id="review-week" className="px-4 py-3 font-semibold">KW {getIsoWeek(selectedWeek).isoWeek} · {formatWeek(selectedWeek)}</h2>
-          {(oldest.error || newest.error || error) && (
+          {(oldest.error || newest.error || oldestLegacy.error || statusUnavailable) && (
             <p className="border-t border-border px-4 py-3 text-sm text-negative">Der Status gespeicherter Reviews konnte nicht vollständig geladen werden.</p>
           )}
           <ul className="divide-y divide-border border-t border-border">
-            {days.map((date) => (
-              <li key={date}>
-                <Link prefetch={false} href={`/daily-review?date=${date}`}
-                  className="flex items-center justify-between gap-3 px-4 py-4 hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
-                  <span className="font-medium">
-                    {weekdayFormat.format(new Date(date))}, {dayFormat.format(new Date(date))}
-                    {date === today && <span className="ml-2 text-xs font-semibold text-accent">Heute</span>}
-                  </span>
-                  <span className="text-right text-sm text-muted-foreground">
-                    {error || existing.has(date) ? "Öffnen" : "Anlegen"} →
-                  </span>
-                </Link>
-              </li>
-            ))}
+            {days.map((date) => {
+              const review = currentByDate.get(date);
+              const legacy = legacyByDate.get(date);
+              const archived = Boolean(legacy && (!review || review.status === "missing"));
+              let status: keyof typeof statusStyles = review?.status ?? "missing";
+              if (statusUnavailable) status = "unknown";
+              else if (archived) status = legacy === "COMPLETED" ? "complete" : "partial";
+              else if (status === "missing" && date > today) status = "upcoming";
+              const badge = statusStyles[status];
+              return (
+                <li key={date}>
+                  <Link prefetch={false} href={archived ? "/archive" : `/daily-review?date=${date}`}
+                    className="flex items-center justify-between gap-3 px-4 py-4 hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+                    <span className="min-w-0">
+                      <span className="font-medium">
+                        {weekdayFormat.format(new Date(date))}, {dayFormat.format(new Date(date))}
+                        {date === today && <span className="ml-2 text-xs font-semibold text-accent">Heute</span>}
+                      </span>
+                      {status === "partial" && !archived && review?.missing.length ? (
+                        <span className="mt-1 block text-xs text-muted-foreground">Offen · {review.missing.join(", ")}</span>
+                      ) : null}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge.color}`}>{badge.label}</span>
+                      <span aria-hidden="true">{archived ? "Archiv →" : "→"}</span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </section>
       </div>
