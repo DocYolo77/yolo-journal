@@ -24,13 +24,13 @@ import {
 
 export async function updateWeeklyReviewFieldsAction(reviewId: string, patch: WeeklyReviewFieldPatch): Promise<{ error: string | null }> {
   const result = await updateWeeklyReviewFields(reviewId, patch);
-  if (!result.error) revalidatePath("/weekly-review");
+  if (!result.error) revalidatePath("/daily-review");
   return result;
 }
 
 export async function addWeeklyTradeCardAction(reviewId: string) {
   const result = await addWeeklyTradeCard(reviewId);
-  if (!result.error) revalidatePath("/weekly-review");
+  if (!result.error) revalidatePath("/daily-review");
   return result;
 }
 
@@ -50,37 +50,37 @@ export async function updateWeeklyTradeCardAction(
   }>
 ) {
   const result = await updateWeeklyTradeCard(id, patch);
-  if (!result.error) revalidatePath("/weekly-review");
+  if (!result.error) revalidatePath("/daily-review");
   return result;
 }
 
 export async function removeWeeklyTradeCardAction(id: string) {
   const result = await removeWeeklyTradeCard(id);
-  if (!result.error) revalidatePath("/weekly-review");
+  if (!result.error) revalidatePath("/daily-review");
   return result;
 }
 
 export async function addMissedCardAction(reviewId: string) {
   const result = await addMissedCard(reviewId);
-  if (!result.error) revalidatePath("/weekly-review");
+  if (!result.error) revalidatePath("/daily-review");
   return result;
 }
 
 export async function updateMissedCardAction(id: string, patch: Partial<{ ticker: string; chart_url: string | null; text: string | null }>) {
   const result = await updateMissedCard(id, patch);
-  if (!result.error) revalidatePath("/weekly-review");
+  if (!result.error) revalidatePath("/daily-review");
   return result;
 }
 
 export async function removeMissedCardAction(id: string) {
   const result = await removeMissedCard(id);
-  if (!result.error) revalidatePath("/weekly-review");
+  if (!result.error) revalidatePath("/daily-review");
   return result;
 }
 
 export async function setDemonStateAction(reviewId: string, demonKey: string, aktiv: boolean, text: string | null) {
   const result = await setDemonState(reviewId, demonKey, aktiv, text);
-  if (!result.error) revalidatePath("/weekly-review");
+  if (!result.error) revalidatePath("/daily-review");
   return result;
 }
 
@@ -90,7 +90,7 @@ export async function syncShadowlistTickerFromWatchlistAction(
   weekEnd: string
 ): Promise<{ data: string[]; error: string | null }> {
   const result = await syncShadowlistTickerFromWatchlist(reviewId, weekStart, weekEnd);
-  if (!result.error) revalidatePath("/weekly-review");
+  if (!result.error) revalidatePath("/daily-review");
   return result;
 }
 

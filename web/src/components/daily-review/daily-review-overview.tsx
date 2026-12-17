@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
+import { WeeklyReviewSection } from "@/components/weekly-review/weekly-review-section";
 import { getDailyReviewStatus } from "@/lib/daily-review-status";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getIsoWeek, getTradingWeekBounds, shiftTradeDate } from "@/lib/trade-date";
@@ -23,11 +25,12 @@ function formatWeek(monday: string) {
   return `${dayFormat.format(new Date(monday))}–${dayFormat.format(new Date(friday))}`;
 }
 
-export async function DailyReviewOverview({ today, year, month, week }: {
+export async function DailyReviewOverview({ today, year, month, week, startWeekly }: {
   today: string;
   year?: string;
   month?: string;
   week?: string;
+  startWeekly: boolean;
 }) {
   const [currentYear, currentMonth] = today.split("-");
   const currentWeek = getTradingWeekBounds(today).weekStart;
@@ -54,6 +57,7 @@ export async function DailyReviewOverview({ today, year, month, week }: {
     weeks.push(monday);
   }
   const selectedWeek = week && weeks.includes(week) ? week : weeks.includes(currentWeek) ? currentWeek : firstMonday;
+  const overviewHref = `/daily-review?year=${selectedYear}&month=${selectedMonth}&week=${selectedWeek}`;
   const sunday = shiftTradeDate(selectedWeek, 6);
   const [currentReviews, legacyReviews] = await Promise.all([
     db.from("daily_reviews").select(`
@@ -94,7 +98,7 @@ export async function DailyReviewOverview({ today, year, month, week }: {
             </Link>
           ))}
         </nav>
-        <nav aria-label="Kalenderwoche" className="flex flex-wrap gap-2 border-t border-border pt-5">
+        <nav aria-label="Kalenderwoche" className="flex flex-wrap items-start gap-2 border-t border-border pt-5">
           {weeks.map((monday) => (
             <Link key={monday} href={`/daily-review?year=${selectedYear}&month=${selectedMonth}&week=${monday}`}
               aria-current={monday === selectedWeek ? "true" : undefined}
@@ -102,6 +106,10 @@ export async function DailyReviewOverview({ today, year, month, week }: {
               KW {getIsoWeek(monday).isoWeek} · {formatWeek(monday)}
             </Link>
           ))}
+          <Link href={`/monthly-review?month=${selectedYear}-${selectedMonth}&week=${selectedWeek}`}
+            className={`${navItem} ${inactive} ml-auto`}>
+            Monthly Review
+          </Link>
         </nav>
         <section aria-labelledby="review-week" className="overflow-hidden rounded-lg border border-border bg-surface">
           <h2 id="review-week" className="px-4 py-3 font-semibold">KW {getIsoWeek(selectedWeek).isoWeek} · {formatWeek(selectedWeek)}</h2>
@@ -140,6 +148,12 @@ export async function DailyReviewOverview({ today, year, month, week }: {
               );
             })}
           </ul>
+        </section>
+        <section id="weekly-review" aria-labelledby="weekly-review-title" className="scroll-mt-4 space-y-4 rounded-lg border border-border bg-surface p-4">
+          <h2 id="weekly-review-title" className="font-semibold">Weekly Review</h2>
+          <Suspense key={selectedWeek} fallback={<p className="text-sm text-muted-foreground">Weekly Review wird geladen …</p>}>
+            <WeeklyReviewSection key={selectedWeek} monday={selectedWeek} overviewHref={overviewHref} startReview={startWeekly && week === selectedWeek} />
+          </Suspense>
         </section>
       </div>
     </div>
