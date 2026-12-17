@@ -1,5 +1,33 @@
 import { eastern, type Fill } from "./review-engine";
 import type { MassiveAggBar as Bar } from "./market-data/massive-client";
+export type EquitySeries = { points: { day: string; value: number }[] };
+
+export function parseEquity(
+  input: unknown,
+  day: string,
+): EquitySeries | undefined {
+  if (!input || typeof input !== "object" || !("points" in input)) return;
+  const { points } = input;
+  if (!Array.isArray(points) || points.length < 2 || points.length > 366)
+    return;
+  const parsed: EquitySeries["points"] = [];
+  for (const point of points) {
+    if (
+      !point ||
+      typeof point.day !== "string" ||
+      !/^\d{4}-\d\d-\d\d$/.test(point.day) ||
+      !point.day.startsWith(day.slice(0, 4) + "-") ||
+      point.day >= day ||
+      !Number.isFinite(point.value) ||
+      point.value <= 0 ||
+      (parsed.length && parsed[parsed.length - 1].day >= point.day)
+    )
+      return;
+    parsed.push({ day: point.day, value: point.value });
+  }
+  return { points: parsed };
+}
+
 export type Pack = {
   version: 1;
   day: string;
@@ -7,6 +35,7 @@ export type Pack = {
   fills: Fill[];
   positions: { symbol: string; qty: number }[] | null;
   charts: Record<string, { daily: Bar[]; m5: Bar[]; stop?: number }>;
+  equity?: EquitySeries;
 };
 export const maxBytes = 800000;
 export function parsePack(raw: string, day: string): Pack {
@@ -112,5 +141,7 @@ export function parsePack(raw: string, day: string): Pack {
       if (!x || !symbol(x.symbol) || !Number.isFinite(x.qty)) return bad();
       return { symbol: x.symbol, qty: x.qty };
     }) ?? null;
-  return { version: 1, day, asOf: p.asOf, fills, charts, positions };
+  const equity = parseEquity(p.equity, day);
+  if (p.equity !== undefined && !equity) return bad();
+  return { version: 1, day, asOf: p.asOf, fills, charts, positions, equity };
 }

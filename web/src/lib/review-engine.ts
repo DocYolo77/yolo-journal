@@ -138,6 +138,7 @@ export function compute(input: Fill[], day: string) {
 export type Snapshot = ReturnType<typeof compute> & {
   notice: string;
   local?: import("./review-package").Pack;
+  equity?: import("./review-package").EquitySeries;
 };
 
 export function summaries(s: Snapshot) {
