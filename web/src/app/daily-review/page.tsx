@@ -1,33 +1,46 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { DailyReviewForm } from "@/components/daily-review/daily-review-form";
+import { DailyReviewOverview } from "@/components/daily-review/daily-review-overview";
 import { getDailyReviewData, getFieldSuggestions } from "@/lib/data/daily-review";
-import { getCurrentTradeDateET, isValidTradeDate, shiftTradeDate } from "@/lib/trade-date";
+import { getCurrentTradeDateET, getTradingWeekBounds, isValidTradeDate, shiftTradeDate } from "@/lib/trade-date";
 
 // Always reflects the live state of the selected date's review — a
 // pure capture tool, no draft/final distinction, never a build-time snapshot.
 export const dynamic = "force-dynamic";
 
-export default async function DailyReviewPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
-  const { date } = await searchParams;
+export default async function DailyReviewPage({ searchParams }: {
+  searchParams: Promise<{ date?: string; year?: string; month?: string; week?: string }>;
+}) {
+  const { date, year, month, week } = await searchParams;
   const today = getCurrentTradeDateET();
-  const tradeDate = date && isValidTradeDate(date) ? date : today;
+  if (!date || typeof date !== "string" || !isValidTradeDate(date) || shiftTradeDate(date, 0) !== date) {
+    return <DailyReviewOverview today={today} year={year} month={month} week={week} />;
+  }
+  const tradeDate = date;
+  const [reviewYear, reviewMonth] = tradeDate.split("-");
+  const { weekStart } = getTradingWeekBounds(tradeDate);
 
   const dateNav = (
-    <div className="mb-4 flex items-center justify-between text-sm">
-      <Link href={`/daily-review?date=${shiftTradeDate(tradeDate, -1)}`} className="text-muted-foreground hover:text-foreground">
-        ← Vorheriger Tag
+    <div className="mb-4 space-y-3 text-sm">
+      <Link href={`/daily-review?year=${reviewYear}&month=${reviewMonth}&week=${weekStart}`} className="font-medium text-accent hover:underline">
+        ← Zur Wochenübersicht
       </Link>
-      <span className="text-foreground">{tradeDate}</span>
-      {tradeDate !== today ? (
-        <Link href="/daily-review" className="text-muted-foreground hover:text-foreground">
-          Heute →
+      <div className="flex items-center justify-between gap-2">
+        <Link prefetch={false} href={`/daily-review?date=${shiftTradeDate(tradeDate, -1)}`} className="text-muted-foreground hover:text-foreground">
+          ← Vorheriger Tag
         </Link>
-      ) : (
-        <Link href={`/daily-review?date=${shiftTradeDate(tradeDate, 1)}`} className="text-muted-foreground hover:text-foreground">
-          Nächster Tag →
-        </Link>
-      )}
+        <span className="text-foreground">{tradeDate}</span>
+        {tradeDate !== today ? (
+          <Link prefetch={false} href={`/daily-review?date=${today}`} className="text-muted-foreground hover:text-foreground">
+            Heute →
+          </Link>
+        ) : (
+          <Link prefetch={false} href={`/daily-review?date=${shiftTradeDate(tradeDate, 1)}`} className="text-muted-foreground hover:text-foreground">
+            Nächster Tag →
+          </Link>
+        )}
+      </div>
     </div>
   );
 
