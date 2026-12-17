@@ -76,12 +76,20 @@ function NavLinks({
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, initialTheme }: { children: ReactNode; initialTheme: "sand" | "dark" }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [theme, setTheme] = useState(initialTheme);
   const pathname = usePathname();
   const activeLabel =
     [...NAV_ITEMS, ...CRYPTO_NAV_ITEMS].find((item) => isActive(pathname, item.href))?.label ??
     "yolo-journal";
+
+  function toggleTheme() {
+    const next = theme === "dark" ? "sand" : "dark";
+    setTheme(next);
+    document.body.dataset.theme = next;
+    document.cookie = `journal-theme=${next}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+  }
 
   return (
     <div className="flex min-h-screen">
@@ -139,7 +147,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <div className="flex min-h-screen flex-1 flex-col">
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 md:px-6">
           <button
             type="button"
@@ -163,6 +171,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span className="text-sm font-medium text-foreground">
             {activeLabel}
           </span>
+          <button
+            type="button"
+            aria-pressed={theme === "dark"}
+            className="ml-auto shrink-0 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
+            onClick={toggleTheme}
+          >
+            Dunkler Modus
+          </button>
         </header>
         <main className="flex-1 px-4 py-6 md:px-6">{children}</main>
       </div>

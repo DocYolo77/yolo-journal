@@ -1,16 +1,39 @@
-main:has(.sand-review),
 .sand-review {
-  background: #f5ede1;
-  color: #221e18;
-  --color-foreground: #221e18;
-  --color-muted-foreground: #665747;
-  --color-surface: #fffcf6;
-  --color-border: #cbbb9f;
-  --color-accent: #945d11;
-  --color-background: #f5ede1;
-  --color-positive: #186648;
-  --color-negative: #a02920;
+  --review-panel: #fcf7ef;
+  --review-win: #d7efe0;
+  --review-loss: #f9ded8;
+  --review-open: #e5e5e4;
+  --review-be: #ffe3bf;
+  --review-chart: #f5ede1;
+  --review-chart-grid: #dfd5c7;
+  --review-equity: #584434;
+  --review-ema10: #a46a24;
+  --review-ema20: #3c746a;
+  --review-wick: #30261e;
+  --review-candle-up: #fffcf6;
+  --review-candle-down: #30261e;
+  --review-volume-up: #c5bcae;
+  --review-volume-down: #84796a;
 }
+[data-theme="dark"] .sand-review {
+  --review-panel: #17171b;
+  --review-win: #19372b;
+  --review-loss: #412628;
+  --review-open: #252b34;
+  --review-be: #403223;
+  --review-chart: #121316;
+  --review-chart-grid: #303238;
+  --review-equity: #f1e4d1;
+  --review-ema10: #eab073;
+  --review-ema20: #72c4b8;
+  --review-wick: #d8d6d2;
+  --review-candle-up: #191c21;
+  --review-candle-down: #d8d6d2;
+  --review-volume-up: #6b7778;
+  --review-volume-down: #a68e7a;
+}
+.sand-review svg[role="img"] text { fill: var(--muted-foreground); }
+.sand-review svg[role="img"] text[data-fill] { fill: var(--review-marker); }
 .sand-review {
   font: 550 15px/1.55 system-ui;
   max-width: 1600px;
@@ -19,9 +42,9 @@ main:has(.sand-review),
 .sand-review section {
   padding: 21px;
   margin: 18px 0;
-  background: #fcf7ef;
-  border: 1px solid #b6a48b;
-  border-top: 4px solid #947044;
+  background: var(--review-panel);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--accent);
   border-radius: 8px;
 }
 .sand-review section h2,
@@ -29,14 +52,14 @@ main:has(.sand-review),
   font-weight: 750;
   font-size: 18px;
   padding-bottom: 10px;
-  border-bottom: 1px solid #d5c6b1;
+  border-bottom: 1px solid var(--border);
 }
 .sand-review :is(input:not([type="range"]), textarea, select) {
-  background: #fffcf6;
-  border: 1px solid #ad9c84;
+  background: var(--surface);
+  border: 1px solid var(--border);
   padding: 10px;
   border-radius: 6px;
-  color: #221e18;
+  color: var(--foreground);
   font-size: 15px;
   line-height: 1.55;
 }
@@ -47,17 +70,17 @@ main:has(.sand-review),
 .sand-review button,
 .sand-review a {
   cursor: pointer;
-  border: 1px solid #cbbb9f;
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 7px 12px;
-  color: #30220d;
-  background: #fffcf6;
+  color: var(--foreground);
+  background: var(--surface);
 }
 .sand-review button:hover,
 .sand-review button[aria-pressed="true"],
 .sand-review button.bg-accent {
-  background: #ffdc91;
-  border-color: #ae7626;
+  background: var(--surface-hover);
+  border-color: var(--accent);
 }
 .sand-review .controls,
 .sand-review .justify-end {
@@ -68,7 +91,7 @@ main:has(.sand-review),
   margin: 10px 0;
 }
 .sand-review nav.controls {
-  border-bottom: 2px solid #bba78c;
+  border-bottom: 2px solid var(--border);
   padding-bottom: 12px;
 }
 .sand-review .pulses {
@@ -84,21 +107,21 @@ main:has(.sand-review),
   border-radius: 50%;
   aspect-ratio: 1;
   padding: 0;
-  background: #d7efe0;
-  border: 2px solid #347e55;
+  background: var(--review-win);
+  border: 2px solid var(--positive);
   font-size: clamp(11px, 1vw, 15px);
 }
 .sand-review .bubble[data-result="Verlust"] {
-  background: #f9ded8;
-  border-color: #b34e42;
+  background: var(--review-loss);
+  border-color: var(--negative);
 }
 .sand-review .bubble[data-result="Offen"] {
-  background: #e5e5e4;
-  border-color: #79818b;
+  background: var(--review-open);
+  border-color: var(--muted-foreground);
 }
 .sand-review .bubble[data-result="BE"] {
-  background: #ffe3bf;
-  border-color: #b96817;
+  background: var(--review-be);
+  border-color: var(--accent);
 }
 .sand-review .execution {
   width: 100%;
@@ -107,7 +130,7 @@ main:has(.sand-review),
   text-align: left;
 }
 .sand-review input[type="range"] {
-  accent-color: #96611c;
+  accent-color: var(--accent);
   flex: 1;
 }
 .sand-review svg[role="img"] {
