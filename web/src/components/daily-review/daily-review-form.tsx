@@ -6,6 +6,7 @@ import { exportDaily } from "@/app/daily-review/actions";
 import { fields, eastern, type Snapshot } from "@/lib/review-engine";
 import { PackageImport } from "./package-import";
 import { Replay } from "./replay";
+import { EquityCurve } from "./equity-curve";
 import "./sand.css";
 import {
   createContext,
@@ -972,6 +973,7 @@ export function DailyReviewForm({
                 </button>
               ))}
             </div>
+            {snapshot.equity && <EquityCurve series={snapshot.equity} />}
             {review.traction_recent_trades && (
               <>
                 <Field label="Traktion in den letzten 3, 6, 12 Trades?">

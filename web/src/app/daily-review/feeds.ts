@@ -1,7 +1,7 @@
 "use server";
 import { getSupabaseAuthServerClient } from "@/lib/supabase/auth-server";
 import { compute, eastern, type Snapshot } from "@/lib/review-engine";
-import { parsePack, type Pack } from "@/lib/review-package";
+import { parseEquity, parsePack, type Pack } from "@/lib/review-package";
 import { createHash } from "node:crypto";
 async function latest(day: string) {
   const db = await getSupabaseAuthServerClient();
@@ -46,9 +46,25 @@ export async function uploadPackage(day: string, raw: string) {
 }
 export async function broker(day: string): Promise<Snapshot> {
   const current = await latest(day);
+  let equity = current?.pack.equity;
+  if (!equity) {
+    const db = await getSupabaseAuthServerClient();
+    const { data } = await db
+      .from("review_packages")
+      .select("equity:payload->equity")
+      .gte("day", day.slice(0, 4) + "-01-01")
+      .lte("day", day)
+      .not("payload->equity", "is", "null")
+      .order("day", { ascending: false })
+      .order("imported_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    equity = parseEquity(data?.equity, day);
+  }
   if (!current)
     return {
       ...compute([], day),
+      equity,
       notice: "Noch kein lokaler Import für diesen Tag.",
     };
   const { pack } = current;
@@ -58,6 +74,7 @@ export async function broker(day: string): Promise<Snapshot> {
   );
   return {
     ...result,
+    equity,
     local: pack,
     notice:
       "IBKR · lokaler Import · Stand " +
