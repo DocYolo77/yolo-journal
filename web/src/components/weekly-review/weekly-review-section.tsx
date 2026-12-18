@@ -3,6 +3,7 @@ import Link from "next/link";
 import { broker } from "@/app/daily-review/feeds";
 import { getWeeklyReviewData, getWeeklyTickerSuggestions } from "@/lib/data/weekly-review";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { buildWeeklyStatistics } from "@/lib/weekly-statistics";
 import { dailyTradeBlock } from "@/lib/weekly-trade-notes";
 import type { WeeklyReviewTradeRow } from "@/lib/supabase/types";
 import { shiftTradeDate } from "@/lib/trade-date";
@@ -25,7 +26,7 @@ export async function WeeklyReviewSection({ monday, startReview }: {
     );
   }
 
-  const [tickerSuggestions, charts] = await Promise.all([
+  const [tickerSuggestions, chartDays] = await Promise.all([
     getWeeklyTickerSuggestions(),
     monday < "2026-12-14" ? null : Promise.all(Array.from({ length: 5 }, async (_, offset) => {
       const day = shiftTradeDate(monday, offset);
@@ -33,12 +34,18 @@ export async function WeeklyReviewSection({ monday, startReview }: {
       const snapshot = await broker(day).catch(() => null);
       const events = snapshot?.events ?? [];
       const tickers = new Set([...studies.map((study) => study.ticker), ...events.map((event) => event.symbol)]);
-      return Array.from(tickers, (ticker): WeeklyChart => ({
+      const charts = Array.from(tickers, (ticker): WeeklyChart => ({
         day, ticker, chart: snapshot?.local?.charts[ticker],
         events: events.filter((event) => event.symbol === ticker),
       }));
-    })).then((days) => days.flat()),
+      return { charts, snapshot };
+    })),
   ]);
+
+  const charts = chartDays?.flatMap((day) => day.charts) ?? null;
+  const packs = chartDays?.flatMap(({ snapshot }) => snapshot?.local ? [snapshot.local] : []) ?? [];
+  const equity = chartDays?.flatMap(({ snapshot }) => snapshot?.equity ? [snapshot.equity] : []).at(-1);
+  const statistics = chartDays ? buildWeeklyStatistics(packs, monday, shiftTradeDate(monday, 4), equity) : null;
 
   const entries: WeeklyEntry[] = (charts ?? []).flatMap((chart) => chart.events.flatMap((fill) => {
     if (fill.ignored || !/^(Entry |Add |Exit → )/.test(fill.action)) return [];
@@ -106,6 +113,6 @@ export async function WeeklyReviewSection({ monday, startReview }: {
 
   return <>
     {entryError && <p className="text-sm text-negative">Einige Eingabefelder für automatische Trade-Karten konnten nicht geladen werden.</p>}
-    <WeeklyReviewForm {...data} charts={charts} entries={entries} tickerSuggestions={tickerSuggestions} />
+    <WeeklyReviewForm {...data} charts={charts} entries={entries} statistics={statistics} tickerSuggestions={tickerSuggestions} />
   </>;
 }

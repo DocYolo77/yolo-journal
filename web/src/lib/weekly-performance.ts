@@ -30,3 +30,19 @@ export const DECEMBER_THIRD_WEEK = {
 };
 export const DECEMBER_PERFORMANCE_HEADERS = ["Tag", "IBKR realisiert (USD)", "Diese Woche eröffnet (USD)", "Vorwochenbestand (USD)", "Kern-Treiber"];
 export const DECEMBER_PERFORMANCE_NOTE = "Frisch zählt nach Einstiegswoche. Teilverkäufe und Exits aus dieser Woche eröffneten Positionen bleiben dieser Gruppe zugeordnet. Zuordnung nach chronologischen Einstiegslosen. Provisionen werden nicht erneut vom gemeldeten IBKR-Ergebnis abgezogen. Offene Gewinne oder Verluste sind nicht enthalten.";
+export const DECEMBER_BROKER_SNAPSHOT = {
+  cashBalance: -98.168667,
+  gains: 17.641119,
+  losses: -115.809786,
+  unrealized: 37.15213832,
+  fills: 56,
+  orders: 43,
+  portfolioR: 35,
+  equity: [
+    { day: "2026-12-11", value: 3423.054595 },
+    { day: "2026-12-14", value: 3455.217432 },
+    { day: "2026-12-15", value: 3424.375171 },
+    { day: "2026-12-16", value: 3356.286957 },
+    { day: "2026-12-17", value: 3331.407618 },
+  ],
+};

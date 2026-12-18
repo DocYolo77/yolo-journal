@@ -7,6 +7,7 @@ import type {
   WeeklyReviewTradeRow,
 } from "@/lib/supabase/types";
 import { splitWeeklyTradeNotes } from "@/lib/weekly-trade-notes";
+import { splitWeeklyArchive } from "@/lib/weekly-archive";
 import { getIsoWeek } from "@/lib/trade-date";
 import { WEEKLY_DEMON_ITEMS, WEEKLY_HANDOVER_MARKDOWN } from "@/lib/validation/weekly-review";
 
@@ -21,7 +22,7 @@ export type WeeklyStudy = { day: string; ticker: string; note: string };
 
 export type WeeklyReviewData = {
   studies: WeeklyStudy[];
-  dailyPerformance: { day: string; nlv: number | null; grade: string | null }[];
+  dailyPerformance: { day: string; nlv: number | null; grade: string | null; portfolioR: number | null }[];
   dailyMental: { day: string; state: string | null; focus: number | null; being: string | null }[];
   review: WeeklyReviewRow;
   trades: WeeklyReviewTradeRow[];
@@ -158,7 +159,7 @@ export async function getWeeklyReviewData(
       supabase.from("weekly_review_missed").select("*").eq("review_id", review.id).order("sort_order"),
       supabase.from("weekly_review_demons").select("*").eq("review_id", review.id),
       supabase.from("daily_reviews")
-        .select("trade_date,plays,personal_state,focus_level,being,nlv_close,self_grade").gte("trade_date", weekStart)
+        .select("trade_date,plays,personal_state,focus_level,being,nlv_close,self_grade,r_value_usd").gte("trade_date", weekStart)
         .lte("trade_date", weekEnd).order("trade_date"),
     ]);
 
@@ -185,8 +186,8 @@ export async function getWeeklyReviewData(
       data: {
         review,
         studies,
-        dailyPerformance: (daily.data ?? []).filter((row) => row.nlv_close != null || row.self_grade)
-          .map((row) => ({ day: row.trade_date, nlv: row.nlv_close, grade: row.self_grade })),
+        dailyPerformance: (daily.data ?? []).filter((row) => row.nlv_close != null || row.self_grade || row.r_value_usd != null)
+          .map((row) => ({ day: row.trade_date, nlv: row.nlv_close, grade: row.self_grade, portfolioR: row.r_value_usd })),
         dailyMental: (daily.data ?? []).filter((row) => row.personal_state?.trim() || row.being?.trim() || row.focus_level != null)
           .map((row) => ({ day: row.trade_date, state: row.personal_state, focus: row.focus_level, being: row.being })),
         trades: (trades ?? []) as WeeklyReviewTradeRow[],
@@ -506,7 +507,9 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
     lines.push("| Tag | NLV zum Close (USD) | Tagesnote |", "| --- | --- | --- |");
     for (const { day, nlv, grade } of data.dailyPerformance) lines.push(`| ${day} | ${nlv ?? "—"} | ${grade ?? "—"} |`);
   }
-  if (review.brueche) lines.push("", review.brueche);
+  const { editable: problems, archive } = splitWeeklyArchive(review.brueche ?? "");
+  if (archive.performance?.length) lines.push("", "### Kennzahlen aus dem Archiv", ...archive.performance);
+  if (archive.source?.length) lines.push("", "### Originalquelle und weitere Archivnotizen", ...archive.source);
 
   const marktLines: string[] = [];
   if (review.regime) marktLines.push(`- Regime: ${review.regime}`);
@@ -514,9 +517,12 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
   if (review.bias_flip_text) marktLines.push(`- Wann erkennbar: ${review.bias_flip_text}`);
   if (review.leadership) marktLines.push(`- Leadership: ${review.leadership}`);
   if (review.satz_der_woche) marktLines.push(`- Satz der Woche: ${review.satz_der_woche}`);
+  if (archive.market?.length) marktLines.push(...archive.market);
   if (marktLines.length > 0) lines.push("## 2 · Markt der Woche", ...marktLines);
 
   const mentalLines: string[] = [];
+  if (problems) mentalLines.push("### Größte Brüche und Probleme", problems);
+  if (archive.mental?.length) mentalLines.push(...archive.mental);
   if (review.mental_tags.length > 0) mentalLines.push(`- Tags: ${review.mental_tags.join(", ")}`);
   if (review.fokus !== null) mentalLines.push(`- Fokus: ${review.fokus}/5`);
   if (review.mental_text) mentalLines.push(review.mental_text);

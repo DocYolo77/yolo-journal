@@ -1,6 +1,7 @@
 "use client";
 
 import { splitWeeklyArchive, type ArchiveSection } from "@/lib/weekly-archive";
+import type { WeeklyStatistics } from "@/lib/weekly-statistics";
 import { WeeklyPerformance } from "./weekly-performance";
 import type { WeeklyStudy, WeeklyReviewData } from "@/lib/data/weekly-review";
 import { Replay } from "@/components/daily-review/replay";
@@ -570,7 +571,9 @@ export function WeeklyReviewForm({
   entries,
   dailyMental,
   dailyPerformance,
+  statistics,
 }: {
+  statistics: WeeklyStatistics | null;
   dailyPerformance: WeeklyReviewData["dailyPerformance"];
   dailyMental: WeeklyReviewData["dailyMental"];
   entries: WeeklyEntry[];
@@ -891,12 +894,9 @@ export function WeeklyReviewForm({
         </nav>
 
         <Block title="1. Performance, Kennzahlen und Statistik">
-          <WeeklyPerformance week={review.week_start} days={dailyPerformance} />
+          <WeeklyPerformance week={review.week_start} days={dailyPerformance} statistics={statistics} />
           {historical("performance", "Kennzahlen aus dem Archiv")}
           {historical("source", "Originalquelle und weitere Archivnotizen")}
-          <Field label="Wo habe ich selbst die größten Brüche und Probleme gesehen?">
-            <ShadowTextarea value={editableFields[0].editable} onChange={editableFields[0].change} placeholder={WEEKLY_SHADOW_TEXTS.bruecke} />
-          </Field>
         </Block>
 
         <Block title="2 · Markt der Woche">
@@ -934,6 +934,9 @@ export function WeeklyReviewForm({
 
         <Block title="3 · Mentaler Zustand & Demon Finder">
           {historical("mental", "Verhalten und Fehlermuster aus dem Archiv")}
+          <Field label="Wo habe ich selbst die größten Brüche und Probleme gesehen?">
+            <ShadowTextarea value={editableFields[0].editable} onChange={editableFields[0].change} placeholder={WEEKLY_SHADOW_TEXTS.bruecke} />
+          </Field>
           <Field label="Tags">
             <div className="flex flex-wrap gap-1.5">
               {WEEKLY_MENTAL_TAGS.map((tag) => (

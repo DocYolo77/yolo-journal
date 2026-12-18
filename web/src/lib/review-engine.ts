@@ -43,7 +43,7 @@ const clock = new Intl.DateTimeFormat("sv-SE", {
 });
 export const eastern = (stamp: string | number) =>
   clock.format(new Date(stamp));
-export function compute(input: Fill[], day: string) {
+export function compute(input: Fill[], day: string, pulseLimit = 12) {
   const grouped = new Map<string, Fill>();
   for (const f of [...new Map(input.map((f) => [f.id, f])).values()].sort(
     (a, b) => a.stamp.localeCompare(b.stamp),
@@ -119,7 +119,7 @@ export function compute(input: Fill[], day: string) {
   }
   const pulse = lots
     .filter((l) => !l.ignored)
-    .slice(-12)
+    .slice(-pulseLimit)
     .map((l) => ({
       ...l,
       status: l.partial
