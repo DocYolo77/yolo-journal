@@ -9,6 +9,7 @@ export type Fill = {
   realized?: number;
   ignored?: boolean;
   closing?: boolean;
+  order_type?: string;
 };
 export const fields = {
   market_context: "Marktkontext",
@@ -82,6 +83,7 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
     const close =
       open.length && open[0].qty * f.qty < 0 ? Math.min(size, total) : 0;
     const partial = close > 0 && total - close > 1e-8;
+    const closedEntries = close ? open.map((lot) => lot.id) : [];
     if (close)
       for (const l of open) {
         const q = (l.left * close) / total;
@@ -115,7 +117,7 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
         partial: false,
       });
     if (eastern(f.stamp).startsWith(day))
-      events.push({ ...f, action: orphan ? "Abbau · Einstieg fehlt" : action });
+      events.push({ ...f, closedEntries, action: orphan ? "Abbau · Einstieg fehlt" : action });
   }
   const pulse = lots
     .filter((l) => !l.ignored)

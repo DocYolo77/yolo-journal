@@ -1,3 +1,4 @@
+import type { DailyEntryChecks } from "@/lib/daily-entry-check";
 import { eastern, type Fill } from "./review-engine";
 import type { MassiveAggBar as Bar } from "./market-data/massive-client";
 export type EquitySeries = { points: { day: string; value: number }[] };
@@ -36,6 +37,7 @@ export type Pack = {
   positions: { symbol: string; qty: number }[] | null;
   charts: Record<string, { daily: Bar[]; m5: Bar[]; stop?: number }>;
   equity?: EquitySeries;
+  entryChecks?: DailyEntryChecks;
 };
 export const maxBytes = 800000;
 export function parsePack(raw: string, day: string): Pack {
@@ -101,6 +103,7 @@ export function parsePack(raw: string, day: string): Pack {
       realized: Number.isFinite(f.realized) ? f.realized : undefined,
       ignored: f.ignored === true,
       closing: f.closing === true,
+      order_type: typeof f.order_type === "string" && /^[A-Z _-]{1,24}$/.test(f.order_type) ? f.order_type : undefined,
     };
   });
   const charts: Pack["charts"] = {};

@@ -1,0 +1,102 @@
+import { compute, eastern } from "@/lib/review-engine";
+import { entryModels, type EntryCheck, type TickerCheck } from "@/lib/daily-entry-check";
+import type { Pack } from "@/lib/review-package";
+
+export const coverageStatuses = ["Gehandelt", "Verpasst", "Fehlsignal", "Guter Skip", "Schwach", "Offen"] as const;
+type Status = typeof coverageStatuses[number];
+export const missReasons = ["Nicht gesehen", "Entry zu spät / zu extended", "Nicht verfügbar (Kliniktag)", "Gezögert", "Risk-/Heat-Limit erreicht", "Sonstiges"];
+const labels: Record<string, Status> = { G: "Gehandelt", V: "Verpasst", F: "Fehlsignal", S: "Guter Skip", x: "Schwach", "?": "Offen" };
+const weekdays = ["Mo", "Di", "Mi", "Do", "Fr"];
+
+export type CoverageData = ReturnType<typeof collectCoverage>;
+export type CoverageEdit = { status?: Status; reason?: string; note?: string; ems?: boolean; week_pct?: number; rs_vs_qqq?: number };
+export type CoverageSettings = { gap: string; rows: Record<string, CoverageEdit> };
+const header = "\n\n--- Stock Selection v1 ---\n";
+
+export function readCoverage(value: string) {
+  const offset = value.indexOf(header);
+  if (offset >= 0) {
+    try {
+      return { notes: value.slice(0, offset), settings: JSON.parse(value.slice(offset + header.length)) as CoverageSettings };
+    } catch {}
+  }
+  return { notes: value, settings: { gap: "", rows: {} } as CoverageSettings };
+}
+export function writeCoverage(notes: string, settings: CoverageSettings) {
+  return notes + header + JSON.stringify(settings);
+}
+
+export function collectCoverage(days: { day: string; tickers: string[]; pack?: Pack }[], start: string, end: string) {
+  const watchlist = Array.from(new Set(days.flatMap((day) => day.tickers))).sort();
+  const snapshots = days.map(({ day, pack }) => {
+    const events = pack ? compute(pack.fills, day).events.filter((event) => !event.ignored && /^(Entry |Add |Exit → )/.test(event.action)) : [];
+    return { day, events, checks: new Map(pack?.entryChecks?.items.map((item) => [item.ticker, item])) };
+  });
+  const traded = Array.from(new Set(snapshots.flatMap((item) => item.events.map((event) => event.symbol)))).sort();
+  const shadowlist = watchlist.filter((ticker) => !traded.includes(ticker));
+  const pct = (ticker: string) => {
+    const pack = days.find((item) => item.day === end)?.pack;
+    if (!pack || eastern(pack.asOf) < end + " 16:00:00") return null;
+    const daily = pack.charts[ticker]?.daily ?? [];
+    const previous = daily.findLast((bar) => eastern(bar.t).slice(0, 10) < start);
+    const close = daily.find((bar) => eastern(bar.t).slice(0, 10) === end);
+    return previous && close ? (close.c / previous.c - 1) * 100 : null;
+  };
+  const benchmark = pct("QQQ");
+  let hits = 0, evaluatedDays = 0, tradingDays = 0, system = 0, evaluated = 0, total = 0;
+  const byModel = Object.fromEntries(entryModels.map((model) => [model, { triggered: 0, stopped: 0, missed: 0, ambiguous: 0 }]));
+  for (const { events, checks } of snapshots) {
+    if (events.length) {
+      tradingDays++;
+      if ([...checks.values()].some((check) => check.rank !== null)) {
+        evaluatedDays++;
+        if (events.some((event) => (checks.get(event.symbol)?.rank ?? Infinity) <= 3)) hits++;
+      }
+    }
+    const symbols = new Set(events.map((event) => event.symbol).filter((symbol) => events.find((event) => event.symbol === symbol)!.qty > 0));
+    for (const ticker of symbols) {
+      total++;
+      const fidelity = checks.get(ticker)?.fidelity;
+      if (fidelity) evaluated++;
+      if (fidelity === "system") system++;
+    }
+    for (const check of checks.values()) for (const entry of check.entries) {
+      const row = byModel[entry.model];
+      row.triggered++;
+      if (entry.stopped === true) row.stopped++;
+      if (entry.stopped === null) row.ambiguous++;
+      if (check.status === "V" && entry.stopped === false) row.missed++;
+    }
+  }
+  const leadership = watchlist.map((ticker) => {
+    const week_pct = pct(ticker);
+    const entries: (EntryCheck & { day: string })[] = [];
+    const daily = days.map(({ tickers }, i) => {
+      if (!tickers.includes(ticker)) return null;
+      const snapshot = snapshots[i];
+      const check: TickerCheck | undefined = snapshot.checks.get(ticker);
+      for (const entry of check?.entries ?? []) entries.push({ ...entry, day: weekdays[i] });
+      return snapshot.events.some((event) => event.symbol === ticker) ? "G" : check?.status ?? "?";
+    });
+    const status = traded.includes(ticker) ? "Gehandelt" : coverageStatuses.find((choice) =>
+      choice !== "Gehandelt" && choice !== "Offen" && !(choice === "Schwach" && daily.includes("?")) && daily.some((state) => state && labels[state] === choice)) ?? "Offen";
+    return { ticker, week_pct, rs_vs_qqq: benchmark !== null && week_pct !== null ? week_pct - benchmark : null, daily, status, entries };
+  });
+  return { watchlist, traded, shadowlist, leadership, selection_quality: { hits, trading_days: tradingDays, evaluated_days: evaluatedDays },
+    entry_fidelity: { system, total, evaluated }, by_model: byModel, imported_days: days.filter((day) => day.pack).length };
+}
+
+
+export function coverageMarkdown(data: CoverageData) {
+  const values = (items: string[]) => items.join(", ") || "—";
+  return [
+    "### Automatische Wochenübersicht",
+    `- Watchlist: ${values(data.watchlist)}`,
+    `- Gehandelt: ${values(data.traded)}`,
+    `- Shadowlist: ${values(data.shadowlist)}`,
+    `- Selection Quality: ${data.selection_quality.hits}/${data.selection_quality.evaluated_days} auswertbare Tage`,
+    `- Entry-Treue: ${data.entry_fidelity.system}/${data.entry_fidelity.evaluated} geprüft · ${data.entry_fidelity.total - data.entry_fidelity.evaluated} offen`,
+    ...Object.entries(data.by_model).map(([model, entry]) => `- ${model}: ${entry.triggered} ausgelöst · ${entry.stopped} ausgestoppt · ${entry.missed} verpasst · ${entry.ambiguous} offen`),
+    ...data.leadership.map((row) => `- ${row.ticker}: ${row.status} · ${row.daily.map((day) => day ?? "·").join(" ")}${row.entries.length ? " · " + row.entries.map((entry) => `${entry.model} (${entry.day} ${entry.time} ET bei ${entry.level.toFixed(2)} USD${entry.stopped === true ? ", gestoppt" : entry.stopped === null ? ", Stop offen" : ""})`).join(", ") : ""}`),
+  ].join("\n");
+}

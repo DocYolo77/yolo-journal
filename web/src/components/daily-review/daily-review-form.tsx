@@ -1146,6 +1146,23 @@ export function DailyReviewForm({
           </Block>
         </div>
         <div hidden={tab !== 2}>
+          <Block title="Long-Entry-Check · Watchlist">
+            {snapshot.local?.entryChecks ? (
+              <div className="space-y-2">
+                {snapshot.local.entryChecks.items.map(({ ticker, status, entries, fidelity, complete }) => (
+                  <details key={ticker} className="rounded border border-border p-2">
+                    <summary className="cursor-pointer font-semibold">{ticker} · {status}{fidelity ? ` · ${fidelity}` : ""}</summary>
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {["m5 ORB", "m15 ORB", "m30 ORB", "SVWAP Reclaim"].map((model) => {
+                        const entry = entries.find((item) => item.model === model);
+                        return <li key={model}>{model} · {entry ? `${entry.time} ET · ${entry.level.toFixed(2)} USD · ${entry.stops.map((stop) => `${stop.reference} ${stop.level.toFixed(2)}: ${stop.stopped === null ? "offen" : stop.stopped ? "gerissen" : "gehalten"}`).join(" / ")}` : !complete ? "Kursdaten unvollständig" : "kein Trigger im geprüften Datensatz"}</li>;
+                      })}
+                    </ul>
+                  </details>
+                ))}
+              </div>
+            ) : <p className="text-sm text-muted-foreground">Der Entry-Check wird mit dem Kurspaket nach dem regulären Handelsschluss gespeichert.</p>}
+          </Block>
           <Block title="Easiest Money · Move des Tages">
             <Extra openChart={jump} name="plays" review={review} />
           </Block>

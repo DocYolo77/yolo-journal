@@ -3,6 +3,7 @@ import Link from "next/link";
 import { broker } from "@/app/daily-review/feeds";
 import { getWeeklyReviewData, getWeeklyTickerSuggestions } from "@/lib/data/weekly-review";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { collectCoverage } from "@/lib/stock-coverage";
 import { buildWeeklyStatistics } from "@/lib/weekly-statistics";
 import { dailyTradeBlock } from "@/lib/weekly-trade-notes";
 import type { WeeklyReviewTradeRow } from "@/lib/supabase/types";
@@ -46,6 +47,11 @@ export async function WeeklyReviewSection({ monday, startReview }: {
   const packs = chartDays?.flatMap(({ snapshot }) => snapshot?.local ? [snapshot.local] : []) ?? [];
   const equity = chartDays?.flatMap(({ snapshot }) => snapshot?.equity ? [snapshot.equity] : []).at(-1);
   const statistics = chartDays ? buildWeeklyStatistics(packs, monday, shiftTradeDate(monday, 4), equity) : null;
+
+  const coverage = collectCoverage(Array.from({ length: 5 }, (_, i) => {
+    const day = shiftTradeDate(monday, i);
+    return { day, tickers: data.dailyWatchlists.find((row) => row.day === day)?.tickers ?? [], pack: packs.find((pack) => pack.day === day) };
+  }), monday, shiftTradeDate(monday, 4));
 
   const entries: WeeklyEntry[] = (charts ?? []).flatMap((chart) => chart.events.flatMap((fill) => {
     if (fill.ignored || !/^(Entry |Add |Exit → )/.test(fill.action)) return [];
@@ -113,6 +119,6 @@ export async function WeeklyReviewSection({ monday, startReview }: {
 
   return <>
     {entryError && <p className="text-sm text-negative">Einige Eingabefelder für automatische Trade-Karten konnten nicht geladen werden.</p>}
-    <WeeklyReviewForm {...data} charts={charts} entries={entries} statistics={statistics} tickerSuggestions={tickerSuggestions} />
+    <WeeklyReviewForm {...data} charts={charts} entries={entries} statistics={statistics} coverage={coverage} tickerSuggestions={tickerSuggestions} />
   </>;
 }

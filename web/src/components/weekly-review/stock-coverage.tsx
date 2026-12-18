@@ -1,0 +1,110 @@
+"use client";
+
+import { useState } from "react";
+import { coverageStatuses, missReasons, readCoverage, writeCoverage, type CoverageData, type CoverageEdit } from "@/lib/stock-coverage";
+
+const input = "w-full rounded border border-border bg-background px-2 py-1 text-sm";
+const percent = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2, signDisplay: "exceptZero" });
+const download = (name: string, text: string, type: string) => {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+const csv = (value: string | number | null | undefined) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+
+export function StockCoverage({ data, value, onChange, finding, research, discretion, filename }: {
+  data: CoverageData;
+  value: string;
+  onChange: (value: string) => void;
+  finding: string;
+  research: string;
+  discretion: string;
+  filename: string;
+}) {
+  const { notes, settings } = readCoverage(value);
+  const [validation, setValidation] = useState("");
+  const change = (ticker: string, patch: CoverageEdit) => onChange(writeCoverage(notes, {
+    ...settings, rows: { ...settings.rows, [ticker]: { ...settings.rows[ticker], ...patch } },
+  }));
+  const rows = data.leadership.map((original) => {
+    const saved = settings.rows[original.ticker] ?? {};
+    const status = original.status === "Gehandelt" ? original.status : saved.status ?? original.status;
+    return { ...original, ...saved, status, week_pct: original.week_pct ?? saved.week_pct ?? null,
+      rs_vs_qqq: original.rs_vs_qqq ?? saved.rs_vs_qqq ?? null, ems: saved.ems ?? status === "Verpasst" };
+  }).sort((a, b) => (b.week_pct ?? -Infinity) - (a.week_pct ?? -Infinity) || a.ticker.localeCompare(b.ticker)).map((row, i) => ({
+    ...row, rank: row.week_pct === null ? null : i + 1,
+  }));
+  const missed = rows.filter((row) => row.status === "Verpasst");
+  const gaps = Array.from(new Set(settings.gap.split(/[\s,;]+/).filter(Boolean).map((ticker) => ticker.toUpperCase())));
+  const already = gaps.filter((ticker) => data.watchlist.includes(ticker));
+  const statusCounts = Object.fromEntries(coverageStatuses.map((status) => [status, rows.filter((row) => row.status === status).length]));
+  const summary = { ...data, leadership: rows, status_counts: statusCounts, coverage_gap: gaps, key_finding: finding, research_question: research,
+    discretion_vs_random: discretion };
+  const assertCompletion = () => {
+    const missing = missed.filter((row) => !row.reason).map((row) => row.ticker);
+    setValidation([!finding.trim() ? "Hauptbefund fehlt." : "", missing.length ? `Grund fehlt bei ${missing.join(", ")}.` : ""].filter(Boolean).join(" ") || "Hauptbefund und Gründe sind vollständig.");
+  };
+
+  return <div className="space-y-4">
+    <dl className="space-y-2 rounded-md border border-border p-3 text-sm">
+      {[
+        ["Watchlist der Woche", data.watchlist.join(", ")],
+        ["Gehandelt", data.traded.join(", ")],
+        ["Shadowlist", data.shadowlist.join(", ")],
+        ["Selection Quality", data.selection_quality.evaluated_days ? `${data.selection_quality.hits} von ${data.selection_quality.evaluated_days} auswertbaren Handelstagen · ${data.selection_quality.trading_days} Handelstage mit Einstieg` : "Keine vollständigen Tagesrankings"],
+        ["Diskretion vs. Random", discretion || "Keine Vergleichsdaten"],
+        ["Entry-Treue", data.entry_fidelity.evaluated ? `${data.entry_fidelity.system} von ${data.entry_fidelity.evaluated} geprüften Long-Ersteinstiegen am Trigger · ${data.entry_fidelity.total - data.entry_fidelity.evaluated} offen` : "Keine auswertbaren Long-Ersteinstiege"],
+        ["Wochenstatus", coverageStatuses.map((status) => `${status} ${statusCounts[status]}`).join(" · ")],
+      ].map(([label, text]) => <div key={label} className="grid gap-1 sm:grid-cols-[12rem_1fr]"><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap">{text || "—"}</dd></div>)}
+      {data.imported_days < 5 && <p className="text-muted-foreground">IBKR-Import vorhanden für {data.imported_days} Tage. Die Traded-/Shadowlist-Zuordnung bleibt bei fehlenden Sessions vorläufig.</p>}
+    </dl>
+    {notes && <details className="rounded border border-border p-3 text-sm"><summary className="cursor-pointer font-semibold">Bisherige Leadership-Notizen</summary><p className="mt-2 whitespace-pre-wrap">{notes}</p></details>}
+    <label className="block text-sm font-semibold">Coverage-Lücke
+      <input className={input} value={settings.gap} onChange={(e) => onChange(writeCoverage(notes, { ...settings, gap: e.target.value }))}
+        placeholder="Leader der Woche außerhalb deiner Watchlist" />
+    </label>
+    {already.length > 0 && <p className="text-sm text-accent">Bereits auf der Wochen-Watchlist: {already.join(", ")}</p>}
+    <div className="overflow-x-auto rounded border border-border">
+      <table className="w-full min-w-[970px] text-left text-sm">
+        <thead className="bg-surface-hover"><tr>{["Rang", "Ticker", "Woche %", "RS vs. QQQ", "Mo–Fr", "Entry-Modelle", "Wochenstatus", "Grund", "Notiz", "EMS"].map((head) => <th scope="col" className="p-2" key={head}>{head}</th>)}</tr></thead>
+        <tbody>{rows.map((row) => (
+          <tr key={row.ticker} className={`border-t border-border ${row.rank && row.rank <= 10 ? "bg-accent/5" : ""}`}>
+            <td className="p-2">{row.rank ?? "—"}</td><th scope="row" className="p-2">{row.ticker}</th>
+            {(["week_pct", "rs_vs_qqq"] as const).map((key) => <td className="p-2" key={key}>
+              {data.leadership.find((entry) => entry.ticker === row.ticker)?.[key] != null ? percent.format(row[key]!) :
+                <input type="number" step="any" aria-label={`${row.ticker} ${key}`} className={input} value={row[key] ?? ""}
+                  onChange={(e) => change(row.ticker, { [key]: e.target.value === "" ? undefined : e.target.valueAsNumber })} />}
+            </td>)}
+            <td className="whitespace-nowrap p-2">{row.daily.map((day) => day ?? "·").join("  ")}</td>
+            <td className="p-2">{row.entries.map((entry) => `${entry.model} (${entry.day} ${entry.time}${entry.stopped === true ? ", gestoppt" : entry.stopped === null ? ", Stop offen" : ""})`).join(", ") || "—"}</td>
+            <td className="p-2"><select aria-label={`${row.ticker} Wochenstatus`} className={input} value={row.status} disabled={row.status === "Gehandelt"} onChange={(e) => change(row.ticker, { status: e.target.value as CoverageEdit["status"], ems: undefined })}>
+              {coverageStatuses.filter((status) => status !== "Gehandelt" || row.status === status).map((status) => <option key={status}>{status}</option>)}
+            </select></td>
+            <td className="p-2">{row.status === "Verpasst" && <select aria-label={`${row.ticker} Grund`} className={input} value={row.reason ?? ""} onChange={(e) => change(row.ticker, { reason: e.target.value })}>
+              <option value="">Grund wählen</option>{missReasons.map((reason) => <option key={reason}>{reason}</option>)}
+            </select>}</td>
+            <td className="p-2"><input aria-label={`${row.ticker} Notiz`} className={input} value={row.note ?? ""} onChange={(e) => change(row.ticker, { note: e.target.value })} /></td>
+            <td className="p-2"><input type="checkbox" aria-label={`${row.ticker} EMS`} checked={row.ems} onChange={(e) => change(row.ticker, { ems: e.target.checked })} /></td>
+          </tr>
+        ))}</tbody>
+      </table>
+      {!rows.length && <p className="p-3 text-sm">Keine datierten Daily-Watchlists verfügbar.</p>}
+    </div>
+    <p className="text-xs text-muted-foreground">G gehandelt · V verpasst · F Fehlsignal · S guter Skip · x schwach · ? offen · · außerhalb der Tages-Watchlist</p>
+    <div className="space-y-1 text-sm">
+      <h3 className="font-bold">Execution-Zusammenfassung</h3>
+      <p>{missed.map(({ rank, ticker, reason }) => `${rank ?? "–"}. ${ticker} (${reason || "Grund offen"})`).join(" · ") || "Keine bestätigten verpassten Chancen."}</p>
+      {missReasons.some((reason) => missed.some((row) => row.reason === reason)) && <p>{missReasons.map((reason) => [reason, missed.filter((row) => row.reason === reason).length] as const).filter(([, count]) => count > 0).map(([reason, count]) => `${reason} ${count}`).join(" · ")}</p>}
+      <ul>{Object.entries(data.by_model).map(([model, stat]) => <li key={model}>{model}: {stat.missed} verpasst · {stat.triggered ? `${percent.format(stat.stopped / stat.triggered * 100)} % Fehlsignale (${stat.stopped}/${stat.triggered})` : "keine Auswertung"}{stat.ambiguous ? ` · ${stat.ambiguous} offen` : ""}</li>)}</ul>
+    </div>
+    <div className="flex flex-wrap gap-2 text-sm">
+      <button type="button" className="rounded border border-border px-3 py-1" onClick={assertCompletion}>Abschluss prüfen</button>
+      <button type="button" className="rounded border border-border px-3 py-1" onClick={() => download(filename + "_stock_selection.json", JSON.stringify({ stock_selection: summary }, null, 2), "application/json")}>Stock Selection JSON</button>
+      <button type="button" className="rounded border border-border px-3 py-1" onClick={() => download(filename + "_ems_candidates.csv", ["Ticker,Woche,Rang,Woche %,Grund,Notiz", ...rows.filter((row) => row.ems).map((row) => [row.ticker,filename,row.rank,row.week_pct,row.reason,row.note].map(csv).join(","))].join("\r\n"), "text/csv;charset=utf-8")}>EMS-Kandidaten CSV</button>
+    </div>
+    {validation && <p role="status" className="text-sm">{validation}</p>}
+  </div>;
+}

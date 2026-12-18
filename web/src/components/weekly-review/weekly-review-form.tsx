@@ -2,8 +2,11 @@
 
 import { splitWeeklyArchive, type ArchiveSection } from "@/lib/weekly-archive";
 import type { WeeklyStatistics } from "@/lib/weekly-statistics";
+import { coverageMarkdown, type CoverageData } from "@/lib/stock-coverage";
+import { StockCoverage } from "./stock-coverage";
 import { WeeklyPerformance } from "./weekly-performance";
 import type { WeeklyStudy, WeeklyReviewData } from "@/lib/data/weekly-review";
+import { weeklyExitLabel } from "@/lib/weekly-execution";
 import { Replay } from "@/components/daily-review/replay";
 import { joinWeeklyTradeNotes, splitWeeklyTradeNotes } from "@/lib/weekly-trade-notes";
 import { eastern } from "@/lib/review-engine";
@@ -37,7 +40,6 @@ import {
   removeMissedCardAction,
   removeWeeklyTradeCardAction,
   setDemonStateAction,
-  syncShadowlistTickerFromWatchlistAction,
   updateMissedCardAction,
   updateWeeklyReviewFieldsAction,
   updateWeeklyTradeCardAction,
@@ -572,7 +574,9 @@ export function WeeklyReviewForm({
   dailyMental,
   dailyPerformance,
   statistics,
+  coverage,
 }: {
+  coverage: CoverageData;
   statistics: WeeklyStatistics | null;
   dailyPerformance: WeeklyReviewData["dailyPerformance"];
   dailyMental: WeeklyReviewData["dailyMental"];
@@ -593,6 +597,7 @@ export function WeeklyReviewForm({
 
   const [trades, setTrades] = useState(initialTrades);
   const [missed, setMissed] = useState(initialMissed);
+  const [studyTab, setStudyTab] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const [markdownState, setMarkdownState] = useState<{ status: "idle" | "loading" | "copied" | "error"; message?: string }>({
     status: "idle",
@@ -655,53 +660,14 @@ export function WeeklyReviewForm({
   const [mentalText, onMentalTextChange] = useAutosaveTextWithContext(review.mental_text ?? "", (v) => saveField({ mental_text: v || null }), contextValue);
   const [fokus, onFokusChange] = useAutosaveNumberWithContext(review.fokus, (v) => saveField({ fokus: v }), parseFocusLevel, contextValue);
 
-  const [staerksteNamen, onStaerksteNamenChange] = useAutosaveTextWithContext(
-    review.staerkste_namen ?? "",
-    (v) => saveField({ staerkste_namen: v || null }),
-    contextValue
-  );
-  const [gehandelt, onGehandeltChange] = useAutosaveTextWithContext(review.gehandelt ?? "", (v) => saveField({ gehandelt: v || null }), contextValue);
-  const [nichtGehandelt, onNichtGehandeltChange] = useAutosaveTextWithContext(
-    review.nicht_gehandelt ?? "",
-    (v) => saveField({ nicht_gehandelt: v || null }),
-    contextValue
-  );
-  const [verpasst, onVerpasstChange] = useAutosaveTextWithContext(review.verpasst ?? "", (v) => saveField({ verpasst: v || null }), contextValue);
-  const [guterSkip, onGuterSkipChange] = useAutosaveTextWithContext(review.guter_skip ?? "", (v) => saveField({ guter_skip: v || null }), contextValue);
-
-  const [shadowlistTicker, onShadowlistTickerChange] = useAutosaveTextWithContext(
-    review.shadowlist_ticker ?? "",
-    (v) => saveField({ shadowlist_ticker: v || null }),
-    contextValue
-  );
-  const [watchlistSyncState, setWatchlistSyncState] = useState<{ status: "idle" | "loading" | "error"; message?: string }>({
-    status: "idle",
-  });
-
-  async function handleSyncShadowlistTicker() {
-    setWatchlistSyncState({ status: "loading" });
-    const result = await syncShadowlistTickerFromWatchlistAction(review.id, review.week_start, review.week_end);
-    if (result.error) {
-      setWatchlistSyncState({ status: "error", message: result.error });
-      return;
-    }
-    onShadowlistTickerChange(result.data.join(", "));
-    setWatchlistSyncState({ status: "idle" });
-  }
-
-  const [dailySelection, onDailySelectionChange] = useAutosaveTextWithContext(
-    review.daily_selection ?? "",
-    (v) => saveField({ daily_selection: v || null }),
-    contextValue
-  );
+  const {
+    staerkste_namen: staerksteNamen, gehandelt, nicht_gehandelt: nichtGehandelt,
+    verpasst, guter_skip: guterSkip, shadowlist_ticker: shadowlistTicker, daily_selection: dailySelection,
+    diskretion_vs_random: diskretionVsRandom,
+  } = review;
   const [weeklyLeadership, onWeeklyLeadershipChange] = useAutosaveTextWithContext(
     review.weekly_leadership ?? "",
     (v) => saveField({ weekly_leadership: v || null }),
-    contextValue
-  );
-  const [diskretionVsRandom, onDiskretionVsRandomChange] = useAutosaveTextWithContext(
-    review.diskretion_vs_random ?? "",
-    (v) => saveField({ diskretion_vs_random: v || null }),
     contextValue
   );
   const [hauptbefund, onHauptbefundChange] = useAutosaveTextWithContext(
@@ -821,13 +787,17 @@ export function WeeklyReviewForm({
   function handleAddMissedCard() {
     startTransition(async () => {
       const result = await addMissedCardAction(review.id);
-      if (result.data) setMissed((prev) => [...prev, result.data]);
+      if (result.data) {
+        setMissed((prev) => [...prev, result.data]);
+        setStudyTab(result.data.id);
+      }
     });
   }
   function handleUpdateMissedCard(id: string, patch: Partial<WeeklyReviewMissedRow>) {
     setMissed((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
   }
   function handleRemoveMissedCard(id: string) {
+    if (studyTab === id) setStudyTab(null);
     setMissed((prev) => prev.filter((m) => m.id !== id));
     startTransition(async () => {
       await removeMissedCardAction(id);
@@ -842,7 +812,12 @@ export function WeeklyReviewForm({
       return;
     }
     try {
-      await navigator.clipboard.writeText(result.data);
+      const title = "## 5 · Stock Selection & Coverage";
+      const auto = coverageMarkdown(coverage);
+      const markdown = result.data.includes(title)
+        ? result.data.replace(title, `${title}\n\n${auto}`)
+        : result.data.replace(/(?=## [6-9] · |## 10 · )/, `${title}\n\n${auto}\n\n`);
+      await navigator.clipboard.writeText(markdown);
       setMarkdownState({ status: "copied" });
       setTimeout(() => setMarkdownState({ status: "idle" }), 2500);
     } catch {
@@ -888,7 +863,7 @@ export function WeeklyReviewForm({
         </div>
 
         <nav aria-label="Abschnitte im Weekly Review" className="flex flex-wrap gap-2 rounded-lg border-2 border-foreground/30 p-3 text-sm">
-          {["Performance", "Markt", "Mentales & Demon Finder", "Trade-Karten", "Universum", "Shadowlist", "Easiest Money Studies", "Bester Prozess", "Rollen & Note", "Regel"].map((label, index) => (
+          {["Performance", "Markt", "Mentales & Demon Finder", "Trade-Karten", "Stock Selection & Coverage", "Easiest Money Studies", "Bester Prozess", "Rollen & Note", "Regel"].map((label, index) => (
             <a key={label} href={`#weekly-block-${index + 1}`} className="rounded px-2 py-1 font-medium hover:bg-surface-hover hover:underline">{label}</a>
           ))}
         </nav>
@@ -927,7 +902,7 @@ export function WeeklyReviewForm({
           <Field label="Leadership">
             <input value={leadership} onChange={(e) => onLeadershipChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.leadership} className={inputClass} />
           </Field>
-          <Field label="Satz der Woche">
+          <Field label="Kommentar zum Wochenverlauf">
             <input value={satzDerWoche} onChange={(e) => onSatzDerWocheChange(e.target.value)} className={inputClass} />
           </Field>
         </Block>
@@ -1035,12 +1010,22 @@ export function WeeklyReviewForm({
                     {tickerEntries.map((entry) => {
                       const chart = tickerCharts.find((item) => item.day === entry.day);
                       const trade = trades.find((item) => item.id === entry.id);
+                      const exits = tickerCharts.flatMap((item) => item.events)
+                        .filter((event) => event.closedEntries.includes(entry.fill.id))
+                        .map((event) => ({ ...event, action: weeklyExitLabel(event) }));
+                      const sameSession = exits.filter((event) => eastern(event.stamp).startsWith(entry.day));
                       return (
                         <section key={entry.id} className="space-y-3">
                           <h3>{eastern(entry.fill.stamp)} ET · {entry.fill.action}</h3>
                           {chart?.chart?.m5.length ? <Replay day={entry.day} symbol={ticker} entryStamp={entry.fill.stamp}
-                            chart={chart.chart} events={[entry.fill]} />
+                            chart={chart.chart} events={[entry.fill, ...sameSession]} />
                             : <p className="text-sm">m5-Kursdaten fehlen im Import.</p>}
+                          {exits.length > 0 && <ul className="space-y-1 text-sm">
+                            {exits.map((exit) => <li key={exit.id} className={exit.action === "Stop-Out" ? "font-semibold text-negative" : ""}>
+                              {eastern(exit.stamp)} ET · {exit.action} · {exit.price.toFixed(3)} USD
+                              {!eastern(exit.stamp).startsWith(entry.day) && <> · <a className="underline" href={`/daily-review?date=${eastern(exit.stamp).slice(0, 10)}`}>Exit-Session öffnen</a></>}
+                            </li>)}
+                          </ul>}
                           {trade && <WeeklyTradeCard trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} />}
                         </section>
                       );
@@ -1065,49 +1050,19 @@ export function WeeklyReviewForm({
           </button>
         </Block>
 
-        <Block title="5 · Universum & Coverage">
-          <Field label="Stärkste Namen (nach Stärke geordnet)">
-            <input value={staerksteNamen} onChange={(e) => onStaerksteNamenChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.staerksteNamen} className={inputClass} />
-          </Field>
-          <Field label="Gehandelt">
-            <input value={gehandelt} onChange={(e) => onGehandeltChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.gehandelt} className={inputClass} />
-          </Field>
-          <Field label="Nicht gehandelt">
-            <input value={nichtGehandelt} onChange={(e) => onNichtGehandeltChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.nichtGehandelt} className={inputClass} />
-          </Field>
-          <Field label="Verpasst">
-            <input value={verpasst} onChange={(e) => onVerpasstChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.verpasst} className={inputClass} />
-          </Field>
-          <Field label="Guter Skip">
-            <input value={guterSkip} onChange={(e) => onGuterSkipChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.guterSkip} className={inputClass} />
-          </Field>
-        </Block>
-
-        <Block title="6 · Shadowlist-Auswertung der Woche">
+        <Block title="5 · Stock Selection & Coverage">
           {historical("shadow", "Shadowlist-Auswertung aus dem Archiv")}
-          <Field label="Ticker der Woche">
-            <ShadowTextarea value={shadowlistTicker} onChange={onShadowlistTickerChange} placeholder={WEEKLY_SHADOW_TEXTS.shadowlistTicker} rows={2} />
-            <div className="mt-1 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleSyncShadowlistTicker}
-                disabled={watchlistSyncState.status === "loading"}
-                className="text-xs text-muted-foreground hover:text-accent disabled:opacity-50"
-              >
-                {watchlistSyncState.status === "loading" ? "Übernehme…" : "Aus Watchlist übernehmen"}
-              </button>
-              {watchlistSyncState.status === "error" ? <span className="text-xs text-negative">{watchlistSyncState.message}</span> : null}
-            </div>
-          </Field>
-          <Field label="Daily Selection">
-            <ShadowTextarea value={dailySelection} onChange={onDailySelectionChange} placeholder={WEEKLY_SHADOW_TEXTS.dailySelection} />
-          </Field>
-          <Field label="Weekly Leadership">
-            <ShadowTextarea value={weeklyLeadership} onChange={onWeeklyLeadershipChange} placeholder={WEEKLY_SHADOW_TEXTS.weeklyLeadership} />
-          </Field>
-          <Field label="Diskretion vs. Random">
-            <ShadowTextarea value={diskretionVsRandom} onChange={onDiskretionVsRandomChange} placeholder={WEEKLY_SHADOW_TEXTS.diskretionVsRandom} rows={2} />
-          </Field>
+          <StockCoverage data={coverage} value={weeklyLeadership} onChange={onWeeklyLeadershipChange}
+            finding={hauptbefund} research={researchFragen} discretion={diskretionVsRandom ?? ""}
+            filename={`${review.iso_year}-W${String(review.iso_week).padStart(2, "0")}`} />
+          {[staerksteNamen, gehandelt, nichtGehandelt, verpasst, guterSkip, shadowlistTicker, dailySelection].some(Boolean) && (
+            <details className="rounded border border-border p-3 text-sm">
+              <summary className="cursor-pointer font-semibold">Bisherige Coverage-Notizen</summary>
+              <dl className="mt-2 space-y-2">
+                {[["Stärkste Namen", staerksteNamen], ["Gehandelt", gehandelt], ["Nicht gehandelt", nichtGehandelt], ["Verpasst", verpasst], ["Guter Skip", guterSkip], ["Ticker", shadowlistTicker], ["Daily Selection", dailySelection]].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap">{value}</dd></div>)}
+              </dl>
+            </details>
+          )}
           <Field label="Hauptbefund">
             <ShadowTextarea value={hauptbefund} onChange={onHauptbefundChange} placeholder={WEEKLY_SHADOW_TEXTS.hauptbefund} />
           </Field>
@@ -1116,30 +1071,34 @@ export function WeeklyReviewForm({
           </Field>
         </Block>
 
-        <Block title="7 · Easiest Money Studies">
+        <Block title="6 · Easiest Money Studies">
           {historical("missed", "Verpasste Chancen aus dem Archiv")}
-          {studies.map(({ day, ticker, note }, i) => (
-            <article key={`${day}-${ticker}-${i}`} className="space-y-2 rounded-md border-2 border-foreground/20 bg-background p-3">
-              <a href={`/daily-review?date=${day}`} className="font-semibold underline underline-offset-4">
-                {day} · {ticker}
-              </a>
+          <div className="flex flex-wrap gap-2" aria-label="Easiest Money Studies">
+            {studies.map(({ day, ticker }, index) => (
+              <button key={`${day}-${ticker}-${index}`} type="button" aria-pressed={(studyTab ?? (studies.length ? "daily-0" : missed[0]?.id)) === `daily-${index}`}
+                onClick={() => setStudyTab(`daily-${index}`)} className="rounded border border-border px-3 py-1 text-sm aria-pressed:border-accent aria-pressed:bg-accent/10">
+                {day.slice(8)}.{day.slice(5, 7)}. · {ticker}
+              </button>
+            ))}
+            {missed.map((card, index) => (
+              <button type="button" key={card.id} aria-pressed={(studyTab ?? (studies.length ? "daily-0" : missed[0]?.id)) === card.id}
+                onClick={() => setStudyTab(card.id)} className="rounded border border-border px-3 py-1 text-sm aria-pressed:border-accent aria-pressed:bg-accent/10">
+                {card.ticker || `Studie ${index + 1}`}
+              </button>
+            ))}
+            <button type="button" onClick={handleAddMissedCard} className="rounded border border-dashed border-border px-3 py-1 text-sm">+ Tab hinzufügen</button>
+          </div>
+          {studies.map(({ day, ticker, note }, index) => (studyTab ?? "daily-0") === `daily-${index}` && (
+            <article key={`${day}-${ticker}-${index}`} className="space-y-2 rounded-md border-2 border-foreground/20 bg-background p-3">
+              <a href={`/daily-review?date=${day}`} className="font-semibold underline underline-offset-4">{day} · {ticker}</a>
               <p className="whitespace-pre-wrap text-sm">{note}</p>
+              {charts && <WeeklyCharts charts={charts.filter((chart) => chart.day === day && chart.ticker === ticker)} />}
             </article>
           ))}
-          {charts && <WeeklyCharts charts={charts} />}
+          {missed.map((card) => (studyTab ?? (studies.length ? "daily-0" : missed[0]?.id)) === card.id && (
+            <MissedCard key={card.id} card={card} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateMissedCard} onRemove={handleRemoveMissedCard} />
+          ))}
           <p className="text-xs text-muted-foreground">{WEEKLY_MISSED_LEITFRAGEN}</p>
-          <div className="space-y-3">
-            {missed.map((card) => (
-              <MissedCard key={card.id} card={card} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateMissedCard} onRemove={handleRemoveMissedCard} />
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={handleAddMissedCard}
-            className="rounded-md border border-dashed border-border px-3 py-1.5 text-sm text-muted-foreground hover:border-accent hover:text-accent"
-          >
-            + Karte hinzufügen
-          </button>
           <Field label="Was will ich visuell internalisieren?">
             <ShadowTextarea
               value={editableFields[2].editable} onChange={editableFields[2].change}
@@ -1150,7 +1109,7 @@ export function WeeklyReviewForm({
 
 
 
-        <Block title="8 · Bester Prozess der Woche">
+        <Block title="7 · Bester Prozess der Woche">
           {historical("best", "Was funktioniert hat — Archiv")}
           <Field label="Ticker">
             <input
@@ -1170,7 +1129,7 @@ export function WeeklyReviewForm({
           </Field>
         </Block>
 
-        <Block title="9 · Rollen-Check & Self-Grade">
+        <Block title="8 · Rollen-Check & Self-Grade">
           <div className="space-y-2">
             <RoleRow
               label="Stock Picker (Selektion/Watchlist)"
@@ -1211,7 +1170,7 @@ export function WeeklyReviewForm({
           </div>
         </Block>
 
-        <Block title="10 · Die eine Regel für nächste Woche">
+        <Block title="9 · Die eine Regel für nächste Woche">
           {historical("next", "Nächste Schritte aus dem Archiv")}
           <Field label="Wenn nur EINE Sache besser wird">
             <ShadowTextarea value={editableFields[5].editable} onChange={editableFields[5].change} placeholder={WEEKLY_SHADOW_TEXTS.regel} rows={2} />

@@ -24,9 +24,9 @@ export function Replay({
     if (initialDaily) return chart?.daily.length ?? 0;
     const time = entryStamp ? Date.parse(entryStamp) : NaN;
     const index = chart?.m5.findIndex((bar) => time >= bar.t && time < bar.t + 300000) ?? -1;
-    return index < 0 ? chart?.m5.length ?? 0 : Math.min(chart!.m5.length, index + 13);
+    return index < 0 || events.length > 1 ? chart?.m5.length ?? 0 : Math.min(chart!.m5.length, index + 13);
   }),
-    [zoom, setZoom] = useState(entryStamp ? 35 : 80),
+    [zoom, setZoom] = useState(entryStamp ? events.length === 1 ? 35 : chart?.m5.length || 120 : 80),
     [play, run] = useState(false);
   useEffect(() => {
     if (!play || !rows) return;
@@ -212,7 +212,7 @@ export function Replay({
                 </g>
               )}
               {marks.map((e, j) => {
-                const c = e.qty > 0 ? "var(--positive)" : "var(--negative)",
+                const c = e.action === "Stop-Out" ? "var(--negative)" : e.qty > 0 ? "var(--positive)" : "var(--negative)",
                   a = x(e.i),
                   b = y(e.price);
                 return (
@@ -223,7 +223,9 @@ export function Replay({
                       fill="none"
                       strokeDasharray="4 4"
                     />
-                    <circle cx={a} cy={b} r="5" fill={c} />
+                    {e.action === "Stop-Out" ? (
+                      <path d={`M${a - 6} ${b - 6}l12 12m0 -12l-12 12`} stroke={c} strokeWidth={3} />
+                    ) : <circle cx={a} cy={b} r="5" fill={c} />}
                     <text x={15} y={21 * j + 19} data-fill style={{ fill: c }}>
                       {eastern(e.stamp).slice(11)} · {e.action} ·{" "}
                       {e.price.toFixed(3)} USD
@@ -242,7 +244,7 @@ export function Replay({
                 {l}
               </span>
             ))}{" "}
-            · Volumen · Kauf grün / Verkauf rot
+            · Volumen · Kauf grün / Verkauf rot · Stop-Out ×
           </div>
         </>
       )}

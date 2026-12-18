@@ -1,0 +1,94 @@
+import { compute, eastern } from "@/lib/review-engine";
+import type { Pack } from "@/lib/review-package";
+
+export const entryModels = ["m5 ORB", "m15 ORB", "m30 ORB", "SVWAP Reclaim"] as const;
+export type EntryModel = typeof entryModels[number];
+export type StopCheck = { reference: string; level: number; stopped: boolean | null };
+export type EntryCheck = {
+  model: EntryModel;
+  time: string;
+  level: number;
+  stopped: boolean | null;
+  stops: StopCheck[];
+};
+export type TickerCheck = {
+  ticker: string;
+  status: "G" | "V" | "F" | "S" | "x" | "?";
+  entries: EntryCheck[];
+  fidelity: "system" | "off-system" | null;
+  rank: number | null;
+  complete: boolean;
+};
+export type DailyEntryChecks = { day: string; items: TickerCheck[] };
+const barMs = 300_000;
+
+export function checkDailyEntries(pack: Pack, watchlist: string[]): DailyEntryChecks {
+  const events = compute(pack.fills, pack.day).events.filter((event) => !event.ignored && /^(Entry |Add |Exit → )/.test(event.action));
+  const closed = eastern(pack.asOf) >= pack.day + " 16:00:00";
+  const tickers = Array.from(new Set(watchlist.map((ticker) => ticker.trim().toUpperCase()).filter(Boolean)));
+  const prepared = tickers.map((ticker) => {
+    const chart = pack.charts[ticker];
+    const bars = chart?.m5.filter((bar) => {
+      const t = eastern(bar.t);
+      return t.slice(0, 10) === pack.day && t.slice(11, 16) >= "09:30" && t.slice(11, 16) < "16:00";
+    }) ?? [];
+    const previous = chart?.daily.findLast((bar) => eastern(bar.t).slice(0, 10) < pack.day);
+    const complete = closed && bars.length === 78 && bars.every((bar, i) => !i || bar.t === bars[i - 1].t + barMs) && eastern(bars[0].t).endsWith("09:30:00");
+    return { ticker, bars, complete, change: complete && previous ? bars[77].c / previous.c - 1 : null };
+  });
+  const ranked = prepared.filter((item) => item.change !== null)
+    .sort((a, b) => b.change! - a.change! || a.ticker.localeCompare(b.ticker));
+  const fullRank = ranked.length === tickers.length;
+
+  return { day: pack.day, items: prepared.map(({ ticker, bars, complete }) => {
+    const fill = events.find((event) => event.symbol === ticker);
+    const position = ranked.findIndex((item) => item.ticker === ticker);
+    const rank = fullRank && position >= 0 ? position + 1 : null;
+    const entries: EntryCheck[] = [];
+    const times: number[] = [];
+    if (complete) {
+      function record(model: EntryModel, index: number, level: number, refs: [string, number][], reclaim = false) {
+        const bar = bars[index];
+        const stamp = bar.t + (reclaim ? barMs : 0);
+        const stops = refs.map(([reference, price]): StopCheck => {
+          const later = bars.slice(index + 1).some((next) => next.l <= price);
+          return { reference, level: price, stopped: later ? true : !reclaim && bar.l <= price ? null : false };
+        });
+        const stopped = stops.every((stop) => stop.stopped === true) ? true : stops.every((stop) => stop.stopped === false) ? false : null;
+        entries.push({ model, time: eastern(stamp).slice(11, 16), level, stopped, stops });
+        times.push(stamp);
+      }
+      for (const [model, num] of [["m5 ORB", 1], ["m15 ORB", 3], ["m30 ORB", 6]] as const) {
+        const opening = bars.slice(0, num);
+        const level = Math.max(...opening.map((bar) => bar.h));
+        const i = bars.findIndex((bar, j) => j >= num && bar.h > level);
+        if (i >= 0) record(model, i, level, [
+          ["ORL", Math.min(...opening.map((bar) => bar.l))],
+          ["LoD vor Triggerkerze", Math.min(...bars.slice(0, i).map((bar) => bar.l))],
+        ]);
+      }
+      let volume = 0, dollars = 0, prior: number | null = null, swing: number | null = null;
+      for (const [i, bar] of bars.entries()) {
+        volume += bar.v;
+        dollars += bar.v * (bar.vw || (bar.h + bar.l + bar.c) / 3);
+        if (!volume) continue;
+        if (i >= 3 && bars[i - 2].l < bars[i - 3].l && bars[i - 2].l < bars[i - 1].l) swing = bars[i - 2].l;
+        const vwap = dollars / volume;
+        if (prior !== null && prior < 0 && bar.c > vwap && i < bars.length - 1) {
+          const refs: [string, number][] = [["LoD zum Reclaim", Math.min(...bars.slice(0, i + 1).map((b) => b.l))], ["Reclaim-Kerze", bar.l]];
+          if (swing !== null) refs.push(["Bestätigtes Swing-Low", swing]);
+          record("SVWAP Reclaim", i, bar.c, refs, true);
+          break;
+        }
+        prior = bar.c - vwap;
+      }
+    }
+    const match = fill && fill.qty > 0 && entries.some((entry, i) =>
+      Date.parse(fill.stamp) >= times[i] && Date.parse(fill.stamp) - times[i] <= 300_000 &&
+      fill.price >= entry.level && fill.price <= entry.level * 1.0025);
+    const status = fill ? "G" : !complete ? "?" : entries.some((entry) => entry.stopped === false) ? "V"
+      : entries.length ? entries.every((entry) => entry.stopped === true) ? "F" : "?"
+      : rank === null ? "?" : rank <= 3 ? "S" : "x";
+    return { ticker, status, entries, complete, fidelity: fill && fill.qty > 0 && complete ? match ? "system" : "off-system" : null, rank };
+  }) };
+}

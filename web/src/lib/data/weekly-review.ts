@@ -7,6 +7,7 @@ import type {
   WeeklyReviewTradeRow,
 } from "@/lib/supabase/types";
 import { splitWeeklyTradeNotes } from "@/lib/weekly-trade-notes";
+import { readCoverage } from "@/lib/stock-coverage";
 import { splitWeeklyArchive } from "@/lib/weekly-archive";
 import { getIsoWeek } from "@/lib/trade-date";
 import { WEEKLY_DEMON_ITEMS, WEEKLY_HANDOVER_MARKDOWN } from "@/lib/validation/weekly-review";
@@ -22,6 +23,7 @@ export type WeeklyStudy = { day: string; ticker: string; note: string };
 
 export type WeeklyReviewData = {
   studies: WeeklyStudy[];
+  dailyWatchlists: { day: string; tickers: string[] }[];
   dailyPerformance: { day: string; nlv: number | null; grade: string | null; portfolioR: number | null }[];
   dailyMental: { day: string; state: string | null; focus: number | null; being: string | null }[];
   review: WeeklyReviewRow;
@@ -159,7 +161,7 @@ export async function getWeeklyReviewData(
       supabase.from("weekly_review_missed").select("*").eq("review_id", review.id).order("sort_order"),
       supabase.from("weekly_review_demons").select("*").eq("review_id", review.id),
       supabase.from("daily_reviews")
-        .select("trade_date,plays,personal_state,focus_level,being,nlv_close,self_grade,r_value_usd").gte("trade_date", weekStart)
+        .select("trade_date,plays,personal_state,focus_level,being,nlv_close,self_grade,r_value_usd,daily_review_watchlist(ticker)").gte("trade_date", weekStart)
         .lte("trade_date", weekEnd).order("trade_date"),
     ]);
 
@@ -186,6 +188,7 @@ export async function getWeeklyReviewData(
       data: {
         review,
         studies,
+        dailyWatchlists: (daily.data ?? []).map((row) => ({ day: row.trade_date, tickers: (row.daily_review_watchlist ?? []).map(({ ticker }) => ticker) })),
         dailyPerformance: (daily.data ?? []).filter((row) => row.nlv_close != null || row.self_grade || row.r_value_usd != null)
           .map((row) => ({ day: row.trade_date, nlv: row.nlv_close, grade: row.self_grade, portfolioR: row.r_value_usd })),
         dailyMental: (daily.data ?? []).filter((row) => row.personal_state?.trim() || row.being?.trim() || row.focus_level != null)
@@ -516,7 +519,7 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
   if (review.bias_flip !== null) marktLines.push(`- Bias-Flip: ${review.bias_flip ? "Ja" : "Nein"}`);
   if (review.bias_flip_text) marktLines.push(`- Wann erkennbar: ${review.bias_flip_text}`);
   if (review.leadership) marktLines.push(`- Leadership: ${review.leadership}`);
-  if (review.satz_der_woche) marktLines.push(`- Satz der Woche: ${review.satz_der_woche}`);
+  if (review.satz_der_woche) marktLines.push(`- Kommentar zum Wochenverlauf: ${review.satz_der_woche}`);
   if (archive.market?.length) marktLines.push(...archive.market);
   if (marktLines.length > 0) lines.push("## 2 · Markt der Woche", ...marktLines);
 
@@ -573,16 +576,23 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
   if (review.nicht_gehandelt) universumLines.push(`- Nicht gehandelt: ${review.nicht_gehandelt}`);
   if (review.verpasst) universumLines.push(`- Verpasst: ${review.verpasst}`);
   if (review.guter_skip) universumLines.push(`- Guter Skip: ${review.guter_skip}`);
-  if (universumLines.length > 0) lines.push("## 5 · Universum & Coverage", ...universumLines);
+
 
   const shadowLogLines: string[] = [];
   if (review.shadowlist_ticker) shadowLogLines.push(`- Ticker der Woche: ${review.shadowlist_ticker}`);
   if (review.daily_selection) shadowLogLines.push(`- Daily Selection: ${review.daily_selection}`);
-  if (review.weekly_leadership) shadowLogLines.push(`- Weekly Leadership: ${review.weekly_leadership}`);
+  if (review.weekly_leadership) {
+    const coverage = readCoverage(review.weekly_leadership);
+    if (coverage.notes) shadowLogLines.push(`- Weekly Leadership: ${coverage.notes}`);
+    if (coverage.settings.gap) shadowLogLines.push(`- Coverage-Lücke: ${coverage.settings.gap}`);
+    for (const [ticker, row] of Object.entries(coverage.settings.rows)) {
+      shadowLogLines.push(`- ${ticker}: ${[row.status, row.reason, row.note, row.ems ? "EMS" : null].filter(Boolean).join(" · ")}`);
+    }
+  }
   if (review.diskretion_vs_random) shadowLogLines.push(`- Diskretion vs. Random: ${review.diskretion_vs_random}`);
   if (review.hauptbefund) shadowLogLines.push(`- Hauptbefund: ${review.hauptbefund}`);
   if (review.research_fragen) shadowLogLines.push(`- Research-Frage für die nächsten Wochen: ${review.research_fragen}`);
-  if (shadowLogLines.length > 0) lines.push("## 6 · Shadowlist-Auswertung der Woche", ...shadowLogLines);
+  if (universumLines.length || shadowLogLines.length) lines.push("## 5 · Stock Selection & Coverage", ...universumLines, ...shadowLogLines);
 
   const missedWithTicker = missed.filter((m) => m.ticker.trim() !== "");
   const missedLines: string[] = [];
@@ -595,7 +605,7 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
     missedLines.push(`### ${study.day} · ${study.ticker}`, `[Daily Review](/daily-review?date=${study.day})`, study.note);
   }
   if (missedLines.length > 0 || review.gemeinsame_eigenschaften) {
-    lines.push("## 7 · Easiest Money Studies", ...missedLines);
+    lines.push("## 6 · Easiest Money Studies", ...missedLines);
     if (review.gemeinsame_eigenschaften) lines.push(`**Gemeinsame Eigenschaften:** ${review.gemeinsame_eigenschaften}`);
   }
 
@@ -604,7 +614,7 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
   const goodLines: string[] = [];
   if (review.good_trade_ticker) goodLines.push(`- Ticker: ${review.good_trade_ticker}`);
   if (review.good_trade_text) goodLines.push(review.good_trade_text);
-  if (goodLines.length > 0) lines.push("## 8 · Bester Prozess der Woche", ...goodLines);
+  if (goodLines.length > 0) lines.push("## 7 · Bester Prozess der Woche", ...goodLines);
 
   const rollenLines: string[] = [];
   const roles: { key: keyof typeof ROLE_LABELS; jaNein: boolean | null; text: string | null }[] = [
@@ -619,14 +629,14 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
     rollenLines.push(`- ${ROLE_LABELS[role.key]}: ${jaNeinLabel}${suffix}`);
   }
   if (review.self_grade) rollenLines.push(`- Self Grade: ${review.self_grade}${review.self_grade_begruendung ? ` — ${review.self_grade_begruendung}` : ""}`);
-  if (rollenLines.length > 0) lines.push("## 9 · Rollen-Check & Self-Grade", ...rollenLines);
+  if (rollenLines.length > 0) lines.push("## 8 · Rollen-Check & Self-Grade", ...rollenLines);
 
   const regelLines: string[] = [];
   if (review.regel) regelLines.push(`- Regel: ${review.regel}`);
   if (review.regel_konkret) regelLines.push(`- Konkret: ${review.regel_konkret}`);
   if (review.regel_pruefung) regelLines.push(`- Prüfung: ${review.regel_pruefung}`);
   if (review.idea_capture) regelLines.push(`- Idea Capture: ${review.idea_capture}`);
-  if (regelLines.length > 0) lines.push("## 10 · Die eine Regel für nächste Woche", ...regelLines);
+  if (regelLines.length > 0) lines.push("## 9 · Die eine Regel für nächste Woche", ...regelLines);
 
   lines.push(WEEKLY_HANDOVER_MARKDOWN);
 
