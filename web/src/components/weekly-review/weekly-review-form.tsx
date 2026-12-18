@@ -2,6 +2,7 @@
 
 import type { WeeklyStudy } from "@/lib/data/weekly-review";
 import { Replay } from "@/components/daily-review/replay";
+import { joinWeeklyTradeNotes, splitWeeklyTradeNotes } from "@/lib/weekly-trade-notes";
 import { eastern } from "@/lib/review-engine";
 import type { WeeklyChart, WeeklyEntry } from "./weekly-charts";
 import { WeeklyCharts } from "./weekly-charts";
@@ -286,6 +287,8 @@ function WeeklyTradeCard({
     [trade.id, onUpdate, reportSaving, reportDone]
   );
 
+  const { recap, assessment } = splitWeeklyTradeNotes(trade.verlauf);
+
   return (
     <div className="space-y-3 rounded-md border-2 border-foreground/20 bg-background p-3">
       <div className="flex items-center justify-between gap-2">
@@ -305,6 +308,21 @@ function WeeklyTradeCard({
           Karte entfernen
         </button>}
       </div>
+
+      {onRemove && (
+        <div>
+          <Field label="Chart-Link">
+            <input
+              type="url"
+              defaultValue={trade.chart_url ?? ""}
+              onChange={(e) => handleFieldChange("chart_url", e.target.value)}
+              placeholder="https://www.tradingview.com/x/..."
+              className={inputClass}
+            />
+          </Field>
+          <ChartLinkPreview url={trade.chart_url ?? ""} />
+        </div>
+      )}
 
       <Field label="Seite">
         <select defaultValue={trade.seite ?? ""} onChange={(e) => handleFieldChange("seite", e.target.value)} className={inputClass}>
@@ -330,79 +348,76 @@ function WeeklyTradeCard({
       </Field>
 
       <Field label="Was ist passiert (Entry, Adds, Management, Exit)">
-        <ShadowTextarea value={trade.verlauf ?? ""} onChange={(v) => handleFieldChange("verlauf", v)} placeholder="" />
+        <ShadowTextarea value={recap} onChange={(v) => handleFieldChange("verlauf", joinWeeklyTradeNotes(v, assessment))} placeholder="" />
       </Field>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Field label="Grade Selektion">
+      <section className="space-y-3 border-t-2 border-foreground/30 pt-4">
+        <h4 className="text-base font-bold">Beurteilung mit Abstand</h4>
+        <Field label="Mein Rückblick zum Wochenschluss">
+          <ShadowTextarea value={assessment} onChange={(v) => handleFieldChange("verlauf", joinWeeklyTradeNotes(recap, v))} placeholder="" />
+        </Field>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Field label="Grade Selektion">
+            <select
+              defaultValue={trade.grade_selektion ?? ""}
+              onChange={(e) => handleFieldChange("grade_selektion", e.target.value)}
+              className={inputClass}
+            >
+              <option value="">—</option>
+              {WEEKLY_TRADE_GRADE_OPTIONS.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Grade Entry">
+            <select
+              defaultValue={trade.grade_entry ?? ""}
+              onChange={(e) => handleFieldChange("grade_entry", e.target.value)}
+              className={inputClass}
+            >
+              <option value="">—</option>
+              {WEEKLY_TRADE_GRADE_OPTIONS.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Grade Management">
+            <select
+              defaultValue={trade.grade_management ?? ""}
+              onChange={(e) => handleFieldChange("grade_management", e.target.value)}
+              className={inputClass}
+            >
+              <option value="">—</option>
+              {WEEKLY_TRADE_GRADE_OPTIONS.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+
+        <Field label="Prozess vs. Ergebnis">
           <select
-            defaultValue={trade.grade_selektion ?? ""}
-            onChange={(e) => handleFieldChange("grade_selektion", e.target.value)}
+            defaultValue={trade.prozess_vs_ergebnis ?? ""}
+            onChange={(e) => handleFieldChange("prozess_vs_ergebnis", e.target.value)}
             className={inputClass}
           >
             <option value="">—</option>
-            {WEEKLY_TRADE_GRADE_OPTIONS.map((g) => (
-              <option key={g} value={g}>
-                {g}
+            {WEEKLY_PROZESS_VS_ERGEBNIS_OPTIONS.map((p) => (
+              <option key={p} value={p}>
+                {p}
               </option>
             ))}
           </select>
         </Field>
-        <Field label="Grade Entry">
-          <select
-            defaultValue={trade.grade_entry ?? ""}
-            onChange={(e) => handleFieldChange("grade_entry", e.target.value)}
-            className={inputClass}
-          >
-            <option value="">—</option>
-            {WEEKLY_TRADE_GRADE_OPTIONS.map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Grade Management">
-          <select
-            defaultValue={trade.grade_management ?? ""}
-            onChange={(e) => handleFieldChange("grade_management", e.target.value)}
-            className={inputClass}
-          >
-            <option value="">—</option>
-            {WEEKLY_TRADE_GRADE_OPTIONS.map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
 
-      <Field label="Prozess vs. Ergebnis">
-        <select
-          defaultValue={trade.prozess_vs_ergebnis ?? ""}
-          onChange={(e) => handleFieldChange("prozess_vs_ergebnis", e.target.value)}
-          className={inputClass}
-        >
-          <option value="">—</option>
-          {WEEKLY_PROZESS_VS_ERGEBNIS_OPTIONS.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
-      </Field>
+      </section>
 
-      <Field label="Chart-Link">
-        <input
-          type="url"
-          defaultValue={trade.chart_url ?? ""}
-          onChange={(e) => handleFieldChange("chart_url", e.target.value)}
-          placeholder="https://www.tradingview.com/x/..."
-          className={inputClass}
-        />
-      </Field>
-      <ChartLinkPreview url={trade.chart_url ?? ""} />
     </div>
   );
 }

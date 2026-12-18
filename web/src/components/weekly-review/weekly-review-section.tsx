@@ -3,6 +3,7 @@ import Link from "next/link";
 import { broker } from "@/app/daily-review/feeds";
 import { getWeeklyReviewData, getWeeklyTickerSuggestions } from "@/lib/data/weekly-review";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { dailyTradeBlock } from "@/lib/weekly-trade-notes";
 import type { WeeklyReviewTradeRow } from "@/lib/supabase/types";
 import { shiftTradeDate } from "@/lib/trade-date";
 import type { WeeklyChart, WeeklyEntry } from "./weekly-charts";
@@ -46,18 +47,61 @@ export async function WeeklyReviewSection({ monday, startReview }: {
     return [{ id, day: chart.day, ticker: chart.ticker, fill }];
   }));
 
-  const existing = new Set(data.trades.map((trade) => trade.id));
-  const missing = entries.filter((entry) => !existing.has(entry.id));
+  const existing = new Map(data.trades.map((trade) => [trade.id, trade]));
+  const candidates = entries.filter(({ id }) => {
+    const row = existing.get(id);
+    return !row || (!row.setup && !row.trigger_tactic && !row.verlauf && row.updated_at === row.created_at);
+  });
   let entryError = false;
-  if (missing.length) {
+  if (candidates.length) {
     const db = getSupabaseAdmin();
-    const { error: saveError } = await db.from("weekly_review_trades").upsert(missing.map(({ id, ticker, fill }) => ({
-      id, review_id: data.review.id, ticker, seite: fill.qty > 0 ? "Long" : "Short",
-    })), { onConflict: "id", ignoreDuplicates: true });
+    const { data: daily, error: dailyError } = await db.from("daily_reviews")
+      .select("id,trade_date,trades_notes,risk_pct,r_value_usd").in("trade_date", Array.from(new Set(candidates.map((entry) => entry.day))));
+    const dailyIds = (daily ?? []).map((row) => row.id);
+    const structured = dailyIds.length ? await db.from("daily_review_trades")
+      .select("review_id,ticker,setup,trigger_tactic,stop_logic,setup_taktik_stop,what_happened,weitere_these").in("review_id", dailyIds) : null;
+    const seeds = candidates.map(({ id, day, ticker, fill }) => {
+      const session = daily?.find((row) => row.trade_date === day);
+      const tickers = new Set([ticker, ...(charts ?? []).filter((chart) => chart.day === day).map((chart) => chart.ticker)]);
+      const matches = (structured?.data ?? []).filter((trade) => trade.review_id === session?.id && trade.ticker.trim().toUpperCase() === ticker);
+      const singleEntry = entries.filter((entry) => entry.day === day && entry.ticker === ticker).length === 1;
+      const fields = matches.length === 1 && singleEntry ? matches[0] : undefined;
+      const note = dailyTradeBlock(session?.trades_notes ?? null, ticker, tickers);
+      const risk = [
+        session?.risk_pct != null && `Tagesvorgabe: ${session.risk_pct} % Risiko`,
+        session?.r_value_usd != null && `1 Portfolio-R = ${session.r_value_usd} USD`,
+      ].filter(Boolean).join(" · ");
+      const recap = [
+        risk,
+        fields?.stop_logic,
+        fields?.what_happened,
+        fields?.weitere_these,
+        note && `${singleEntry ? "Trade-Kommentar" : "Tageskommentar zum Ticker (mehrere Einstiege)"} · ${day}\n${note}`,
+      ].filter(Boolean).join("\n\n");
+      return {
+        id, review_id: data.review.id, ticker, seite: fill.qty > 0 ? "Long" : "Short",
+        setup: fields?.setup_taktik_stop ?? fields?.setup ??
+          (singleEntry ? note.match(/^(?:[-*]\s*)?(?:Struktur(?: \/ Setup)?|Setup)\s*:\s*(.+)$/im)?.[1] : undefined) ?? null,
+        trigger_tactic: fields?.trigger_tactic ??
+          (singleEntry ? note.match(/^(?:[-*]\s*)?(?:Trigger(?: \/ Taktik)?|Taktik)\s*:\s*(.+)$/im)?.[1] : undefined) ?? null,
+        verlauf: recap || null,
+      };
+    });
+    const newRows = seeds.filter((row) => !existing.has(row.id));
+    const previousRows = seeds.filter((row) => existing.has(row.id) && (row.setup || row.trigger_tactic || row.verlauf));
+    const writes = [
+      ...(newRows.length ? [db.from("weekly_review_trades").upsert(newRows, { onConflict: "id", ignoreDuplicates: true })] : []),
+      ...previousRows.map(({ id, setup, trigger_tactic, verlauf }) => db.from("weekly_review_trades")
+        .update({ setup, trigger_tactic, verlauf }).eq("id", id).eq("updated_at", existing.get(id)!.updated_at)
+        .is("setup", null).is("trigger_tactic", null).is("verlauf", null)),
+    ];
+    const savedResults = await Promise.all(writes);
     const { data: saved, error: loadError } = await db.from("weekly_review_trades")
-      .select("*").eq("review_id", data.review.id).in("id", missing.map((entry) => entry.id));
-    if (saveError || loadError) entryError = true;
-    data.trades.push(...((saved ?? []) as WeeklyReviewTradeRow[]));
+      .select("*").eq("review_id", data.review.id).in("id", candidates.map((entry) => entry.id));
+    if (savedResults.some((result) => result.error) || loadError || dailyError || structured?.error) entryError = true;
+    const refreshed = (saved ?? []) as WeeklyReviewTradeRow[];
+    for (const trade of refreshed) existing.set(trade.id, trade);
+    data.trades = [...existing.values()];
   }
 
   return <>

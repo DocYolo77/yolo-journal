@@ -5,6 +5,7 @@ import type {
   WeeklyReviewRow,
   WeeklyReviewTradeRow,
 } from "@/lib/supabase/types";
+import { splitWeeklyTradeNotes } from "@/lib/weekly-trade-notes";
 import { getIsoWeek } from "@/lib/trade-date";
 import { WEEKLY_DEMON_ITEMS, WEEKLY_HANDOVER_MARKDOWN } from "@/lib/validation/weekly-review";
 
@@ -508,7 +509,9 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
       if (t.seite) lines.push(`- Seite: ${t.seite}`);
       if (t.setup) lines.push(`- Setup: ${t.setup}`);
       if (t.trigger_tactic) lines.push(`- Trigger: ${t.trigger_tactic}`);
-      if (t.verlauf) lines.push(`- Verlauf: ${t.verlauf}`);
+      const { recap, assessment } = splitWeeklyTradeNotes(t.verlauf);
+      if (recap) lines.push(`- Verlauf: ${recap}`);
+      if (assessment) lines.push(`- Beurteilung mit Abstand: ${assessment}`);
       if (t.grade_selektion) lines.push(`- Grade Selektion: ${t.grade_selektion}`);
       if (t.grade_entry) lines.push(`- Grade Entry: ${t.grade_entry}`);
       if (t.grade_management) lines.push(`- Grade Management: ${t.grade_management}`);
