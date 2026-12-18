@@ -1,5 +1,6 @@
 "use client";
 
+import { WeeklyPerformance } from "./weekly-performance";
 import type { WeeklyStudy, WeeklyReviewData } from "@/lib/data/weekly-review";
 import { Replay } from "@/components/daily-review/replay";
 import { joinWeeklyTradeNotes, splitWeeklyTradeNotes } from "@/lib/weekly-trade-notes";
@@ -128,7 +129,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section id={`weekly-block-${title.split(" ")[0]}`} className="scroll-mt-4 rounded-lg border-2 border-foreground/30 bg-surface/40 p-4">
+    <section id={`weekly-block-${title.split(" ")[0].replace(".", "")}`} className="scroll-mt-4 rounded-lg border-2 border-foreground/30 bg-surface/40 p-4">
       <h2 className="mb-4 border-b border-foreground/15 pb-2 text-base font-bold text-foreground">{title}</h2>
       <div className="space-y-4">{children}</div>
     </section>
@@ -567,7 +568,9 @@ export function WeeklyReviewForm({
   charts,
   entries,
   dailyMental,
+  dailyPerformance,
 }: {
+  dailyPerformance: WeeklyReviewData["dailyPerformance"];
   dailyMental: WeeklyReviewData["dailyMental"];
   entries: WeeklyEntry[];
   studies: WeeklyStudy[];
@@ -851,12 +854,13 @@ export function WeeklyReviewForm({
         </div>
 
         <nav aria-label="Abschnitte im Weekly Review" className="flex flex-wrap gap-2 rounded-lg border-2 border-foreground/30 p-3 text-sm">
-          {["Zahlen", "Markt", "Mentales & Demon Finder", "Trade-Karten", "Universum", "Shadowlist", "Easiest Money Studies", "Bester Prozess", "Rollen & Note", "Regel"].map((label, index) => (
+          {["Performance", "Markt", "Mentales & Demon Finder", "Trade-Karten", "Universum", "Shadowlist", "Easiest Money Studies", "Bester Prozess", "Rollen & Note", "Regel"].map((label, index) => (
             <a key={label} href={`#weekly-block-${index + 1}`} className="rounded px-2 py-1 font-medium hover:bg-surface-hover hover:underline">{label}</a>
           ))}
         </nav>
 
-        <Block title="1 · Zahlen & Guardrails">
+        <Block title="1. Performance, Kennzahlen und Statistik">
+          <WeeklyPerformance week={review.week_start} days={dailyPerformance} />
           <Field label="Wo habe ich selbst die größten Brüche und Probleme gesehen?">
             <ShadowTextarea value={brueche} onChange={onBruecheChange} placeholder={WEEKLY_SHADOW_TEXTS.bruecke} />
           </Field>

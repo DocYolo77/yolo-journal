@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { JUNE_FIRST_WEEK } from "@/lib/weekly-performance";
 import type {
   WeeklyReviewDemonRow,
   WeeklyReviewMissedRow,
@@ -20,6 +21,7 @@ export type WeeklyStudy = { day: string; ticker: string; note: string };
 
 export type WeeklyReviewData = {
   studies: WeeklyStudy[];
+  dailyPerformance: { day: string; nlv: number | null; grade: string | null }[];
   dailyMental: { day: string; state: string | null; focus: number | null; being: string | null }[];
   review: WeeklyReviewRow;
   trades: WeeklyReviewTradeRow[];
@@ -156,7 +158,7 @@ export async function getWeeklyReviewData(
       supabase.from("weekly_review_missed").select("*").eq("review_id", review.id).order("sort_order"),
       supabase.from("weekly_review_demons").select("*").eq("review_id", review.id),
       supabase.from("daily_reviews")
-        .select("trade_date,plays,personal_state,focus_level,being").gte("trade_date", weekStart)
+        .select("trade_date,plays,personal_state,focus_level,being,nlv_close,self_grade").gte("trade_date", weekStart)
         .lte("trade_date", weekEnd).order("trade_date"),
     ]);
 
@@ -183,6 +185,8 @@ export async function getWeeklyReviewData(
       data: {
         review,
         studies,
+        dailyPerformance: (daily.data ?? []).filter((row) => row.nlv_close != null || row.self_grade)
+          .map((row) => ({ day: row.trade_date, nlv: row.nlv_close, grade: row.self_grade })),
         dailyMental: (daily.data ?? []).filter((row) => row.personal_state?.trim() || row.being?.trim() || row.focus_level != null)
           .map((row) => ({ day: row.trade_date, state: row.personal_state, focus: row.focus_level, being: row.being })),
         trades: (trades ?? []) as WeeklyReviewTradeRow[],
@@ -488,7 +492,17 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
     `# WEEKLY REVIEW — KW${kw} ${jahr} (${formatGermanDate(review.week_start)}–${formatGermanDate(review.week_end)})`,
   ];
 
-  if (review.brueche) lines.push("## 1 · Zahlen & Guardrails", review.brueche);
+  lines.push("## 1. Performance, Kennzahlen und Statistik");
+  if (review.week_start === "2026-06-01") {
+    lines.push("| Tag | IBKR USD | Daily-Review-Angabe | Kern-Treiber |", "| --- | --- | --- | --- |");
+    for (const row of JUNE_FIRST_WEEK.days) lines.push(`| ${row.join(" | ")} |`);
+    lines.push("", "| Metrik | Wert | Bemerkung |", "| --- | --- | --- |");
+    for (const row of JUNE_FIRST_WEEK.metrics) lines.push(`| ${row.join(" | ")} |`);
+  } else if (data.dailyPerformance.length) {
+    lines.push("| Tag | NLV zum Close (USD) | Tagesnote |", "| --- | --- | --- |");
+    for (const { day, nlv, grade } of data.dailyPerformance) lines.push(`| ${day} | ${nlv ?? "—"} | ${grade ?? "—"} |`);
+  }
+  if (review.brueche) lines.push("", review.brueche);
 
   const marktLines: string[] = [];
   if (review.regime) marktLines.push(`- Regime: ${review.regime}`);
