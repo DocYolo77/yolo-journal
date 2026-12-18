@@ -147,9 +147,9 @@ export async function DailyReviewOverview({ today, year, month, week }: {
         </section>
         <section id="weekly-review" aria-labelledby="weekly-review-title" className="scroll-mt-4 space-y-4 rounded-lg border-2 border-foreground/30 bg-surface p-4">
           <h2 id="weekly-review-title" className="text-lg font-bold">Weekly Review</h2>
-          <Link href={`/weekly-review?week=${selectedWeek}`} target="_blank" rel="noopener noreferrer" prefetch={false}
+          <Link href={`/weekly-review?week=${selectedWeek}`} prefetch={false}
             className="inline-flex rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-surface-hover">
-            Weekly Review öffnen ↗
+            Weekly Review öffnen →
           </Link>
         </section>
       </div>

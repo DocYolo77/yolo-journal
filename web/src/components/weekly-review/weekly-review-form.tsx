@@ -1,6 +1,6 @@
 "use client";
 
-import type { WeeklyStudy } from "@/lib/data/weekly-review";
+import type { WeeklyStudy, WeeklyReviewData } from "@/lib/data/weekly-review";
 import { Replay } from "@/components/daily-review/replay";
 import { joinWeeklyTradeNotes, splitWeeklyTradeNotes } from "@/lib/weekly-trade-notes";
 import { eastern } from "@/lib/review-engine";
@@ -566,7 +566,9 @@ export function WeeklyReviewForm({
   studies,
   charts,
   entries,
+  dailyMental,
 }: {
+  dailyMental: WeeklyReviewData["dailyMental"];
   entries: WeeklyEntry[];
   studies: WeeklyStudy[];
   charts: WeeklyChart[] | null;
@@ -849,7 +851,7 @@ export function WeeklyReviewForm({
         </div>
 
         <nav aria-label="Abschnitte im Weekly Review" className="flex flex-wrap gap-2 rounded-lg border-2 border-foreground/30 p-3 text-sm">
-          {["Zahlen", "Markt", "Mentales", "Trade-Karten", "Universum", "Shadowlist", "Easiest Money Studies", "Demon Finder", "Bester Prozess", "Rollen & Note", "Regel"].map((label, index) => (
+          {["Zahlen", "Markt", "Mentales & Demon Finder", "Trade-Karten", "Universum", "Shadowlist", "Easiest Money Studies", "Bester Prozess", "Rollen & Note", "Regel"].map((label, index) => (
             <a key={label} href={`#weekly-block-${index + 1}`} className="rounded px-2 py-1 font-medium hover:bg-surface-hover hover:underline">{label}</a>
           ))}
         </nav>
@@ -892,7 +894,7 @@ export function WeeklyReviewForm({
           </Field>
         </Block>
 
-        <Block title="3 · Mentaler Zustand">
+        <Block title="3 · Mentaler Zustand & Demon Finder">
           <Field label="Tags">
             <div className="flex flex-wrap gap-1.5">
               {WEEKLY_MENTAL_TAGS.map((tag) => (
@@ -917,6 +919,61 @@ export function WeeklyReviewForm({
           <Field label="Hat der Zustand Entscheidungen beeinflusst — wo konkret?">
             <ShadowTextarea value={mentalText} onChange={onMentalTextChange} placeholder={WEEKLY_SHADOW_TEXTS.mentalText} />
           </Field>
+          <section className="space-y-2 border-t-2 border-foreground/30 pt-3">
+            <h3 className="font-bold">Mentale Notizen aus den Daily Reviews</h3>
+            {dailyMental.length ? dailyMental.map((note) => (
+              <article key={note.day} className="space-y-1 rounded-md border border-border p-3 text-sm">
+                <a className="font-semibold underline" href={`/daily-review?date=${note.day}`}>{note.day}</a>
+                {note.focus !== null && <span className="ml-2">Fokus {note.focus}/5</span>}
+                {note.state && <p className="whitespace-pre-wrap">{note.state}</p>}
+                {note.being && <p className="whitespace-pre-wrap">Being · {note.being}</p>}
+              </article>
+            )) : <p className="text-sm text-muted-foreground">Für diese Woche sind keine mentalen Tagesnotizen eingetragen.</p>}
+          </section>
+          <section className="space-y-3 border-t-2 border-foreground/30 pt-3">
+            <h3 className="font-bold">Demon Finder</h3>
+          <div className="space-y-2">
+            {WEEKLY_DEMON_ITEMS.map((item) => (
+              <DemonRow
+                key={item.key}
+                reviewId={review.id}
+                demonKey={item.key}
+                label={item.label}
+                current={demonState[item.key]}
+                onChange={handleDemonChange}
+              />
+            ))}
+          </div>
+          <Field label="Worst Trade — Ticker">
+            <input
+              list="worst-trade-ticker-suggestions"
+              value={worstTradeTicker}
+              onChange={(e) => onWorstTradeTickerChange(normalizeTicker(e.target.value))}
+              className={inputClass}
+            />
+            <datalist id="worst-trade-ticker-suggestions">
+              {tickerSuggestions.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </Field>
+          <Field label="Was hätte stattdessen passieren müssen?">
+            <ShadowTextarea value={worstTradeText} onChange={onWorstTradeTextChange} placeholder={WEEKLY_SHADOW_TEXTS.worstTradeText} rows={2} />
+          </Field>
+          <div className="flex flex-wrap items-end gap-4">
+            <Field label="Wiederholung">
+              <ToggleYesNo value={wiederholung} onChange={onWiederholungChange} />
+            </Field>
+            <div className="min-w-48 flex-1">
+              <input
+                value={wiederholungText}
+                onChange={(e) => onWiederholungTextChange(e.target.value)}
+                placeholder={WEEKLY_SHADOW_TEXTS.wiederholungText}
+                className={inputClass}
+              />
+            </div>
+          </div>
+          </section>
         </Block>
 
         <Block title="4 · Trade-Karten">
@@ -1047,51 +1104,9 @@ export function WeeklyReviewForm({
           </Field>
         </Block>
 
-        <Block title="8 · Demon Finder">
-          <div className="space-y-2">
-            {WEEKLY_DEMON_ITEMS.map((item) => (
-              <DemonRow
-                key={item.key}
-                reviewId={review.id}
-                demonKey={item.key}
-                label={item.label}
-                current={demonState[item.key]}
-                onChange={handleDemonChange}
-              />
-            ))}
-          </div>
-          <Field label="Worst Trade — Ticker">
-            <input
-              list="worst-trade-ticker-suggestions"
-              value={worstTradeTicker}
-              onChange={(e) => onWorstTradeTickerChange(normalizeTicker(e.target.value))}
-              className={inputClass}
-            />
-            <datalist id="worst-trade-ticker-suggestions">
-              {tickerSuggestions.map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
-          </Field>
-          <Field label="Was hätte stattdessen passieren müssen?">
-            <ShadowTextarea value={worstTradeText} onChange={onWorstTradeTextChange} placeholder={WEEKLY_SHADOW_TEXTS.worstTradeText} rows={2} />
-          </Field>
-          <div className="flex flex-wrap items-end gap-4">
-            <Field label="Wiederholung">
-              <ToggleYesNo value={wiederholung} onChange={onWiederholungChange} />
-            </Field>
-            <div className="min-w-48 flex-1">
-              <input
-                value={wiederholungText}
-                onChange={(e) => onWiederholungTextChange(e.target.value)}
-                placeholder={WEEKLY_SHADOW_TEXTS.wiederholungText}
-                className={inputClass}
-              />
-            </div>
-          </div>
-        </Block>
 
-        <Block title="9 · Bester Prozess der Woche">
+
+        <Block title="8 · Bester Prozess der Woche">
           <Field label="Ticker">
             <input
               list="good-trade-ticker-suggestions"
@@ -1110,7 +1125,7 @@ export function WeeklyReviewForm({
           </Field>
         </Block>
 
-        <Block title="10 · Rollen-Check & Self-Grade">
+        <Block title="9 · Rollen-Check & Self-Grade">
           <div className="space-y-2">
             <RoleRow
               label="Stock Picker (Selektion/Watchlist)"
@@ -1151,7 +1166,7 @@ export function WeeklyReviewForm({
           </div>
         </Block>
 
-        <Block title="11 · Die eine Regel für nächste Woche">
+        <Block title="10 · Die eine Regel für nächste Woche">
           <Field label="Wenn nur EINE Sache besser wird">
             <ShadowTextarea value={regel} onChange={onRegelChange} placeholder={WEEKLY_SHADOW_TEXTS.regel} rows={2} />
           </Field>

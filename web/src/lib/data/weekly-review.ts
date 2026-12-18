@@ -20,6 +20,7 @@ export type WeeklyStudy = { day: string; ticker: string; note: string };
 
 export type WeeklyReviewData = {
   studies: WeeklyStudy[];
+  dailyMental: { day: string; state: string | null; focus: number | null; being: string | null }[];
   review: WeeklyReviewRow;
   trades: WeeklyReviewTradeRow[];
   missed: WeeklyReviewMissedRow[];
@@ -154,15 +155,15 @@ export async function getWeeklyReviewData(
       supabase.from("weekly_review_trades").select("*").eq("review_id", review.id).order("sort_order"),
       supabase.from("weekly_review_missed").select("*").eq("review_id", review.id).order("sort_order"),
       supabase.from("weekly_review_demons").select("*").eq("review_id", review.id),
-      weekEnd < "2026-12-18" ? null : supabase.from("daily_reviews")
-        .select("trade_date,plays").gte("trade_date", weekStart < "2026-12-18" ? "2026-12-18" : weekStart)
+      supabase.from("daily_reviews")
+        .select("trade_date,plays,personal_state,focus_level,being").gte("trade_date", weekStart)
         .lte("trade_date", weekEnd).order("trade_date"),
     ]);
 
     if (daily?.error) throw daily.error;
     const studies: WeeklyStudy[] = [];
     for (const row of daily?.data ?? []) {
-      if (!row.plays) continue;
+      if (row.trade_date < "2026-12-18" || !row.plays) continue;
       let entries: unknown;
       try {
         entries = JSON.parse(row.plays);
@@ -182,6 +183,8 @@ export async function getWeeklyReviewData(
       data: {
         review,
         studies,
+        dailyMental: (daily.data ?? []).filter((row) => row.personal_state?.trim() || row.being?.trim() || row.focus_level != null)
+          .map((row) => ({ day: row.trade_date, state: row.personal_state, focus: row.focus_level, being: row.being })),
         trades: (trades ?? []) as WeeklyReviewTradeRow[],
         missed: (missed ?? []) as WeeklyReviewMissedRow[],
         demons: (demons ?? []) as WeeklyReviewDemonRow[],
@@ -499,7 +502,27 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
   if (review.mental_tags.length > 0) mentalLines.push(`- Tags: ${review.mental_tags.join(", ")}`);
   if (review.fokus !== null) mentalLines.push(`- Fokus: ${review.fokus}/5`);
   if (review.mental_text) mentalLines.push(review.mental_text);
-  if (mentalLines.length > 0) lines.push("## 3 · Mentaler Zustand", ...mentalLines);
+  for (const note of data.dailyMental) {
+    mentalLines.push(`### ${note.day}`);
+    if (note.focus !== null) mentalLines.push(`- Fokus: ${note.focus}/5`);
+    if (note.state) mentalLines.push(note.state);
+    if (note.being) mentalLines.push(`Being: ${note.being}`);
+  }
+  const demonLines: string[] = [];
+  for (const item of WEEKLY_DEMON_ITEMS) {
+    const row = demons.find((d) => d.demon_key === item.key);
+    if (!row) continue;
+    const suffix = row.text ? ` — ${row.text}` : "";
+    demonLines.push(`- ${item.label}: ${row.aktiv ? "Ja" : "Nein"}${suffix}`);
+  }
+  if (review.worst_trade_ticker) demonLines.push(`- Worst Trade: ${review.worst_trade_ticker}`);
+  if (review.worst_trade_text) demonLines.push(`- Was hätte stattdessen passieren müssen: ${review.worst_trade_text}`);
+  if (review.wiederholung !== null) demonLines.push(`- Wiederholung: ${review.wiederholung ? "Ja" : "Nein"}`);
+  if (review.wiederholung_text) demonLines.push(`- Seit wann / wie oft: ${review.wiederholung_text}`);
+  if (mentalLines.length || demonLines.length) {
+    lines.push("## 3 · Mentaler Zustand & Demon Finder", ...mentalLines);
+    if (demonLines.length) lines.push("### Demon Finder", ...demonLines);
+  }
 
   const tradesWithTicker = trades.filter((t) => t.ticker.trim() !== "");
   if (tradesWithTicker.length > 0) {
@@ -552,23 +575,12 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
     if (review.gemeinsame_eigenschaften) lines.push(`**Gemeinsame Eigenschaften:** ${review.gemeinsame_eigenschaften}`);
   }
 
-  const demonLines: string[] = [];
-  for (const item of WEEKLY_DEMON_ITEMS) {
-    const row = demons.find((d) => d.demon_key === item.key);
-    if (!row) continue;
-    const suffix = row.text ? ` — ${row.text}` : "";
-    demonLines.push(`- ${item.label}: ${row.aktiv ? "Ja" : "Nein"}${suffix}`);
-  }
-  if (review.worst_trade_ticker) demonLines.push(`- Worst Trade: ${review.worst_trade_ticker}`);
-  if (review.worst_trade_text) demonLines.push(`- Was hätte stattdessen passieren müssen: ${review.worst_trade_text}`);
-  if (review.wiederholung !== null) demonLines.push(`- Wiederholung: ${review.wiederholung ? "Ja" : "Nein"}`);
-  if (review.wiederholung_text) demonLines.push(`- Seit wann / wie oft: ${review.wiederholung_text}`);
-  if (demonLines.length > 0) lines.push("## 8 · Demon Finder", ...demonLines);
+
 
   const goodLines: string[] = [];
   if (review.good_trade_ticker) goodLines.push(`- Ticker: ${review.good_trade_ticker}`);
   if (review.good_trade_text) goodLines.push(review.good_trade_text);
-  if (goodLines.length > 0) lines.push("## 9 · Bester Prozess der Woche", ...goodLines);
+  if (goodLines.length > 0) lines.push("## 8 · Bester Prozess der Woche", ...goodLines);
 
   const rollenLines: string[] = [];
   const roles: { key: keyof typeof ROLE_LABELS; jaNein: boolean | null; text: string | null }[] = [
@@ -583,14 +595,14 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
     rollenLines.push(`- ${ROLE_LABELS[role.key]}: ${jaNeinLabel}${suffix}`);
   }
   if (review.self_grade) rollenLines.push(`- Self Grade: ${review.self_grade}${review.self_grade_begruendung ? ` — ${review.self_grade_begruendung}` : ""}`);
-  if (rollenLines.length > 0) lines.push("## 10 · Rollen-Check & Self-Grade", ...rollenLines);
+  if (rollenLines.length > 0) lines.push("## 9 · Rollen-Check & Self-Grade", ...rollenLines);
 
   const regelLines: string[] = [];
   if (review.regel) regelLines.push(`- Regel: ${review.regel}`);
   if (review.regel_konkret) regelLines.push(`- Konkret: ${review.regel_konkret}`);
   if (review.regel_pruefung) regelLines.push(`- Prüfung: ${review.regel_pruefung}`);
   if (review.idea_capture) regelLines.push(`- Idea Capture: ${review.idea_capture}`);
-  if (regelLines.length > 0) lines.push("## 11 · Die eine Regel für nächste Woche", ...regelLines);
+  if (regelLines.length > 0) lines.push("## 10 · Die eine Regel für nächste Woche", ...regelLines);
 
   lines.push(WEEKLY_HANDOVER_MARKDOWN);
 
