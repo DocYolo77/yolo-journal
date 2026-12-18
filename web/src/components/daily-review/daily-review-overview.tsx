@@ -55,7 +55,8 @@ export async function DailyReviewOverview({ today, year, month, week }: {
   }
   const selectedWeek = week && weeks.includes(week) ? week : weeks.includes(currentWeek) ? currentWeek : firstMonday;
   const sunday = shiftTradeDate(selectedWeek, 6);
-  const [currentReviews, legacyReviews] = await Promise.all([
+  const { isoYear, isoWeek } = getIsoWeek(selectedWeek);
+  const [currentReviews, legacyReviews, weeklyReview] = await Promise.all([
     db.from("daily_reviews").select(`
       trade_date, risk_pct, r_value_usd, nlv_close, self_grade, traction_recent_trades,
       personal_state, focus_level, session_plan, opportunity_spike, portfolio_management,
@@ -65,7 +66,14 @@ export async function DailyReviewOverview({ today, year, month, week }: {
       daily_review_guardrails(id)
     `).gte("trade_date", selectedWeek).lte("trade_date", sunday),
     db.from("daily_reviews_legacy").select("trade_date, status").gte("trade_date", selectedWeek).lte("trade_date", sunday),
+    db.from("weekly_reviews").select("self_grade,regel,brueche,regime,satz_der_woche,mental_text,hauptbefund,good_trade_text,worst_trade_text,gemeinsame_eigenschaften,regel_konkret")
+      .eq("iso_year", isoYear).eq("iso_week", isoWeek).maybeSingle(),
   ]);
+  const weekly = weeklyReview.data;
+  const hasWeeklyReflection = weekly && Object.values(weekly).some((value) => typeof value === "string" && value.trim());
+  const weeklyBadge = weeklyReview.error ? statusStyles.unknown
+    : !hasWeeklyReflection ? statusStyles.missing
+    : weekly.self_grade && weekly.regel?.trim() ? statusStyles.complete : statusStyles.partial;
   const currentByDate = new Map(currentReviews.data?.map((row) => [row.trade_date, getDailyReviewStatus(row, row.trade_date)]));
   const legacyByDate = new Map(legacyReviews.data?.map((row) => [row.trade_date, row.status]));
   const days = Array.from({ length: 7 }, (_, index) => shiftTradeDate(selectedWeek, index))
@@ -146,7 +154,10 @@ export async function DailyReviewOverview({ today, year, month, week }: {
           </ul>
         </section>
         <section id="weekly-review" aria-labelledby="weekly-review-title" className="scroll-mt-4 space-y-4 rounded-lg border-2 border-foreground/30 bg-surface p-4">
-          <h2 id="weekly-review-title" className="text-lg font-bold">Weekly Review</h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 id="weekly-review-title" className="text-lg font-bold">Weekly Review</h2>
+            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${weeklyBadge.color}`}>{weeklyBadge.label}</span>
+          </div>
           <Link href={`/weekly-review?week=${selectedWeek}`} prefetch={false}
             className="inline-flex rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-surface-hover">
             Weekly Review öffnen →
