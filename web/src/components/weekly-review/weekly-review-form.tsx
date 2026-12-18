@@ -804,7 +804,7 @@ export function WeeklyReviewForm({
     });
   }
 
-  async function handleCopyMarkdown() {
+  async function handleCopyMarkdown(downloadFile = false) {
     setMarkdownState({ status: "loading" });
     const result = await getWeeklyMarkdownExportAction(review.week_start, review.week_end);
     if (result.error || !result.data) {
@@ -817,6 +817,16 @@ export function WeeklyReviewForm({
       const markdown = result.data.includes(title)
         ? result.data.replace(title, `${title}\n\n${auto}`)
         : result.data.replace(/(?=## [6-9] · |## 10 · )/, `${title}\n\n${auto}\n\n`);
+      if (downloadFile) {
+        const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `WeeklyReview_${review.week_start}.md`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setMarkdownState({ status: "idle" });
+        return;
+      }
       await navigator.clipboard.writeText(markdown);
       setMarkdownState({ status: "copied" });
       setTimeout(() => setMarkdownState({ status: "idle" }), 2500);
@@ -903,7 +913,7 @@ export function WeeklyReviewForm({
             <input value={leadership} onChange={(e) => onLeadershipChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.leadership} className={inputClass} />
           </Field>
           <Field label="Kommentar zum Wochenverlauf">
-            <input value={satzDerWoche} onChange={(e) => onSatzDerWocheChange(e.target.value)} className={inputClass} />
+            <ShadowTextarea value={satzDerWoche} onChange={onSatzDerWocheChange} placeholder="" rows={3} />
           </Field>
         </Block>
 
@@ -1189,9 +1199,13 @@ export function WeeklyReviewForm({
         <div className="flex items-center justify-end gap-3 pt-2">
           {markdownState.status === "error" ? <span className="text-xs text-negative">{markdownState.message}</span> : null}
           {markdownState.status === "copied" ? <span className="text-xs text-positive">In Zwischenablage kopiert</span> : null}
+          <button type="button" onClick={() => handleCopyMarkdown(true)} disabled={markdownState.status === "loading"}
+            className="rounded-md border border-border px-3 py-1.5 text-sm disabled:opacity-50">
+            Markdown herunterladen
+          </button>
           <button
             type="button"
-            onClick={handleCopyMarkdown}
+            onClick={() => handleCopyMarkdown()}
             disabled={markdownState.status === "loading"}
             className="rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:border-accent hover:text-accent disabled:opacity-50"
           >

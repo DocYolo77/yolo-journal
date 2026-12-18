@@ -13,6 +13,24 @@ const download = (name: string, text: string, type: string) => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
+type SavePicker = (options: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<{
+  createWritable(): Promise<{ write(file: Blob): Promise<void>; close(): Promise<void> }>;
+}>;
+async function saveCandidates(name: string, text: string) {
+  const picker = (window as Window & { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
+  if (!picker) {
+    download(name, text, "text/csv;charset=utf-8");
+    return;
+  }
+  try {
+    const file = await picker.call(window, { suggestedName: name, types: [{ description: "CSV", accept: { "text/csv": [".csv"] } }] });
+    const output = await file.createWritable();
+    await output.write(new Blob([text], { type: "text/csv;charset=utf-8" }));
+    await output.close();
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "AbortError")) download(name, text, "text/csv;charset=utf-8");
+  }
+}
 const csv = (value: string | number | null | undefined) => `"${String(value ?? "").replaceAll('"', '""')}"`;
 
 export function StockCoverage({ data, value, onChange, finding, research, discretion, filename }: {
@@ -103,7 +121,7 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
     <div className="flex flex-wrap gap-2 text-sm">
       <button type="button" className="rounded border border-border px-3 py-1" onClick={assertCompletion}>Abschluss prüfen</button>
       <button type="button" className="rounded border border-border px-3 py-1" onClick={() => download(filename + "_stock_selection.json", JSON.stringify({ stock_selection: summary }, null, 2), "application/json")}>Stock Selection JSON</button>
-      <button type="button" className="rounded border border-border px-3 py-1" onClick={() => download(filename + "_ems_candidates.csv", ["Ticker,Woche,Rang,Woche %,Grund,Notiz", ...rows.filter((row) => row.ems).map((row) => [row.ticker,filename,row.rank,row.week_pct,row.reason,row.note].map(csv).join(","))].join("\r\n"), "text/csv;charset=utf-8")}>EMS-Kandidaten CSV</button>
+      <button type="button" className="rounded border border-border px-3 py-1" onClick={() => void saveCandidates(filename + "_ems_candidates.csv", ["Ticker,Woche,Rang,Woche %,Grund,Notiz", ...rows.filter((row) => row.ems).map((row) => [row.ticker,filename,row.rank,row.week_pct,row.reason,row.note].map(csv).join(","))].join("\r\n"))}>EMS-Kandidaten CSV</button>
     </div>
     {validation && <p role="status" className="text-sm">{validation}</p>}
   </div>;
