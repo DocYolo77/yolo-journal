@@ -1,7 +1,13 @@
-import { JUNE_FIRST_WEEK } from "@/lib/weekly-performance";
+import { DECEMBER_PERFORMANCE_HEADERS, DECEMBER_PERFORMANCE_NOTE, DECEMBER_THIRD_WEEK, JUNE_FIRST_WEEK } from "@/lib/weekly-performance";
 import type { WeeklyReviewData } from "@/lib/data/weekly-review";
 
 export function WeeklyPerformance({ week, days }: { week: string; days: WeeklyReviewData["dailyPerformance"] }) {
+  if (week === "2026-12-14") {
+    return <div className="space-y-3">
+      <PerformanceTable heads={DECEMBER_PERFORMANCE_HEADERS} rows={DECEMBER_THIRD_WEEK.days} />
+      <p className="text-sm text-muted-foreground">IBKR · {DECEMBER_THIRD_WEEK.asOf}. {DECEMBER_PERFORMANCE_NOTE}</p>
+    </div>;
+  }
   const historical = week === "2026-06-01";
   const heads = historical ? ["Tag", "IBKR USD", "Deine Daily-Review-Angabe", "Kern-Treiber"] : ["Tag", "NLV zum Close (USD)", "Tagesnote"];
   const rows = historical ? JUNE_FIRST_WEEK.days : days.map(({ day, nlv, grade }) => [

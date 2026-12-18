@@ -17,3 +17,16 @@ export const JUNE_FIRST_WEEK = {
     ["CRWD-Gesamttrade", "+9,18R bei 26R MFE", "Rund 35 % der MFE realisiert"],
   ],
 };
+export const DECEMBER_THIRD_WEEK = {
+  asOf: "18.12.2026 · letzter Fill 11:11 ET",
+  days: [
+    ["14.12.", "−9,88", "−9,88", "0,00", "SNOW und PLTR; ALAB teilweise gegengewichtet"],
+    ["15.12.", "−16,24", "−16,24", "0,00", "NET, PANW, NTSK und PLTR; CRWD und SKHY federten ab"],
+    ["16.12.", "−44,51", "−44,51", "0,00", "NTSK, PANW und ANT; dazu Rückkäufe bei ALAB und SKHY"],
+    ["17.12.", "−18,02", "−5,68", "−12,34", "ANT aus der laufenden Woche; MRNA aus dem Vorwochenbestand"],
+    ["18.12.", "−9,51", "−9,51", "0,00", "Realisierter MU-Stop; der anschließende MU-Entry war noch offen"],
+    ["Woche", "−98,17", "−85,83", "−12,34", "Stand des Brokerabrufs, Freitag vorläufig"],
+  ],
+};
+export const DECEMBER_PERFORMANCE_HEADERS = ["Tag", "IBKR realisiert (USD)", "Diese Woche eröffnet (USD)", "Vorwochenbestand (USD)", "Kern-Treiber"];
+export const DECEMBER_PERFORMANCE_NOTE = "Frisch zählt nach Einstiegswoche. Teilverkäufe und Exits aus dieser Woche eröffneten Positionen bleiben dieser Gruppe zugeordnet. Zuordnung nach chronologischen Einstiegslosen. Provisionen werden nicht erneut vom gemeldeten IBKR-Ergebnis abgezogen. Offene Gewinne oder Verluste sind nicht enthalten.";

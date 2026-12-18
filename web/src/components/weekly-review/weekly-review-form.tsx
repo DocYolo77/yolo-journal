@@ -1,5 +1,6 @@
 "use client";
 
+import { splitWeeklyArchive, type ArchiveSection } from "@/lib/weekly-archive";
 import { WeeklyPerformance } from "./weekly-performance";
 import type { WeeklyStudy, WeeklyReviewData } from "@/lib/data/weekly-review";
 import { Replay } from "@/components/daily-review/replay";
@@ -846,6 +847,19 @@ export function WeeklyReviewForm({
     }
   }
 
+  const { editable, archive } = splitWeeklyArchive(brueche);
+  const historical = (section: ArchiveSection, title: string) => {
+    const content = archive[section]?.join("\n").trim();
+    return content ? <details className="rounded-md border border-border p-3 text-sm">
+      <summary className="cursor-pointer font-semibold">{title}</summary>
+      <p className="mt-2 whitespace-pre-wrap">{content}</p>
+    </details> : null;
+  };
+  const changeBrueche = (value: string) => {
+    const original = brueche.search(/^(?:Weekly Review aus Discord|PDF-Import) · \d{4}-\d{2}-\d{2}\s*$/m);
+    onBruecheChange(original < 0 ? value : [value.trimEnd(), brueche.slice(original)].filter(Boolean).join("\n\n"));
+  };
+
   return (
     <SaveStatusContext.Provider value={contextValue}>
       <div className="space-y-4">
@@ -861,12 +875,15 @@ export function WeeklyReviewForm({
 
         <Block title="1. Performance, Kennzahlen und Statistik">
           <WeeklyPerformance week={review.week_start} days={dailyPerformance} />
+          {historical("performance", "Kennzahlen aus dem Archiv")}
+          {historical("source", "Originalquelle und weitere Archivnotizen")}
           <Field label="Wo habe ich selbst die größten Brüche und Probleme gesehen?">
-            <ShadowTextarea value={brueche} onChange={onBruecheChange} placeholder={WEEKLY_SHADOW_TEXTS.bruecke} />
+            <ShadowTextarea value={editable} onChange={changeBrueche} placeholder={WEEKLY_SHADOW_TEXTS.bruecke} />
           </Field>
         </Block>
 
         <Block title="2 · Markt der Woche">
+          {historical("market", "Marktumfeld aus dem Archiv")}
           <Field label="Regime">
             <select value={regime ?? ""} onChange={(e) => handleRegimeChange(e.target.value)} className={inputClass}>
               <option value="">—</option>
@@ -899,6 +916,7 @@ export function WeeklyReviewForm({
         </Block>
 
         <Block title="3 · Mentaler Zustand & Demon Finder">
+          {historical("mental", "Verhalten und Fehlermuster aus dem Archiv")}
           <Field label="Tags">
             <div className="flex flex-wrap gap-1.5">
               {WEEKLY_MENTAL_TAGS.map((tag) => (
@@ -981,6 +999,7 @@ export function WeeklyReviewForm({
         </Block>
 
         <Block title="4 · Trade-Karten">
+          {historical("trades", "Trade-Auswertung aus dem Archiv")}
           <div className="space-y-3">
             {Array.from(new Set(entries.map((entry) => entry.ticker))).map((ticker) => {
               const tickerEntries = entries.filter((entry) => entry.ticker === ticker);
@@ -1045,6 +1064,7 @@ export function WeeklyReviewForm({
         </Block>
 
         <Block title="6 · Shadowlist-Auswertung der Woche">
+          {historical("shadow", "Shadowlist-Auswertung aus dem Archiv")}
           <Field label="Ticker der Woche">
             <ShadowTextarea value={shadowlistTicker} onChange={onShadowlistTickerChange} placeholder={WEEKLY_SHADOW_TEXTS.shadowlistTicker} rows={2} />
             <div className="mt-1 flex items-center gap-2">
@@ -1077,6 +1097,7 @@ export function WeeklyReviewForm({
         </Block>
 
         <Block title="7 · Easiest Money Studies">
+          {historical("missed", "Verpasste Chancen aus dem Archiv")}
           {studies.map(({ day, ticker, note }, i) => (
             <article key={`${day}-${ticker}-${i}`} className="space-y-2 rounded-md border-2 border-foreground/20 bg-background p-3">
               <a href={`/daily-review?date=${day}`} className="font-semibold underline underline-offset-4">
@@ -1111,6 +1132,7 @@ export function WeeklyReviewForm({
 
 
         <Block title="8 · Bester Prozess der Woche">
+          {historical("best", "Was funktioniert hat — Archiv")}
           <Field label="Ticker">
             <input
               list="good-trade-ticker-suggestions"
@@ -1171,6 +1193,7 @@ export function WeeklyReviewForm({
         </Block>
 
         <Block title="10 · Die eine Regel für nächste Woche">
+          {historical("next", "Nächste Schritte aus dem Archiv")}
           <Field label="Wenn nur EINE Sache besser wird">
             <ShadowTextarea value={regel} onChange={onRegelChange} placeholder={WEEKLY_SHADOW_TEXTS.regel} rows={2} />
           </Field>

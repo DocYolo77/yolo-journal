@@ -1,5 +1,5 @@
 import { getSupabaseAdmin } from "@/lib/supabase/server";
-import { JUNE_FIRST_WEEK } from "@/lib/weekly-performance";
+import { DECEMBER_PERFORMANCE_HEADERS, DECEMBER_PERFORMANCE_NOTE, DECEMBER_THIRD_WEEK, JUNE_FIRST_WEEK } from "@/lib/weekly-performance";
 import type {
   WeeklyReviewDemonRow,
   WeeklyReviewMissedRow,
@@ -493,7 +493,11 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
   ];
 
   lines.push("## 1. Performance, Kennzahlen und Statistik");
-  if (review.week_start === "2026-06-01") {
+  if (review.week_start === "2026-12-14") {
+    lines.push(`| ${DECEMBER_PERFORMANCE_HEADERS.join(" | ")} |`, "| --- | --- | --- | --- | --- |");
+    for (const row of DECEMBER_THIRD_WEEK.days) lines.push(`| ${row.join(" | ")} |`);
+    lines.push("", `IBKR · ${DECEMBER_THIRD_WEEK.asOf}. ${DECEMBER_PERFORMANCE_NOTE}`);
+  } else if (review.week_start === "2026-06-01") {
     lines.push("| Tag | IBKR USD | Daily-Review-Angabe | Kern-Treiber |", "| --- | --- | --- | --- |");
     for (const row of JUNE_FIRST_WEEK.days) lines.push(`| ${row.join(" | ")} |`);
     lines.push("", "| Metrik | Wert | Bemerkung |", "| --- | --- | --- |");
