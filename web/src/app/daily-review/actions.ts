@@ -1,5 +1,6 @@
 "use server";
 
+import { readDailyFocus, readIntraday } from "@/lib/daily-report-card";
 import {broker} from "./feeds"
 import {summaries} from "@/lib/review-engine"
 import { revalidatePath } from "next/cache";
@@ -103,7 +104,11 @@ export async function getFieldSuggestionsAction(field: TradeAutocompleteField): 
 export async function exportDaily(day:string){
  const result=await getDailyReviewData(day)
  if(!result.data)throw Error("Export fehlgeschlagen")
- return result.data
+ return {
+   ...result.data,
+   daily_focus: readDailyFocus(result.data.review.post_session_review).rows,
+   intraday_segments: readIntraday(result.data.review.intraday_note).rows,
+ }
 }
 export async function getMarkdownExportAction(tradeDate: string): Promise<{ data: string; error: null } | { data: null; error: string }> {
   const result = await getDailyReviewData(tradeDate);
