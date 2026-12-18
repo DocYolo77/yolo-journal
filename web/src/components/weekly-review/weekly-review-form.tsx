@@ -847,17 +847,34 @@ export function WeeklyReviewForm({
     }
   }
 
-  const { editable, archive } = splitWeeklyArchive(brueche);
+  const archivedFields = [
+    { field: brueche, write: onBruecheChange, section: "source" },
+    { field: mentalText, write: onMentalTextChange, section: "mental" },
+    { field: gemeinsameEigenschaften, write: onGemeinsameEigenschaftenChange, section: "missed" },
+    { field: worstTradeText, write: onWorstTradeTextChange, section: "mental" },
+    { field: goodTradeText, write: onGoodTradeTextChange, section: "best" },
+    { field: regel, write: onRegelChange, section: "next" },
+  ] as const;
+  const archive: Partial<Record<ArchiveSection, string[]>> = {};
+  const editableFields = archivedFields.map(({ field, write, section }) => {
+    const { editable, archive: parts } = splitWeeklyArchive(field, section);
+    for (const [section, content] of Object.entries(parts)) {
+      (archive[section as ArchiveSection] ??= []).push(...content, "");
+    }
+    return {
+      editable,
+      change(value: string) {
+        const original = field.search(/^(?:Weekly Review aus Discord|PDF-Import) · \d{4}-\d{2}-\d{2}\s*$/m);
+        write(original < 0 ? value : [value.trimEnd(), field.slice(original)].filter(Boolean).join("\n\n"));
+      },
+    };
+  });
   const historical = (section: ArchiveSection, title: string) => {
     const content = archive[section]?.join("\n").trim();
     return content ? <details className="rounded-md border border-border p-3 text-sm">
       <summary className="cursor-pointer font-semibold">{title}</summary>
       <p className="mt-2 whitespace-pre-wrap">{content}</p>
     </details> : null;
-  };
-  const changeBrueche = (value: string) => {
-    const original = brueche.search(/^(?:Weekly Review aus Discord|PDF-Import) · \d{4}-\d{2}-\d{2}\s*$/m);
-    onBruecheChange(original < 0 ? value : [value.trimEnd(), brueche.slice(original)].filter(Boolean).join("\n\n"));
   };
 
   return (
@@ -878,7 +895,7 @@ export function WeeklyReviewForm({
           {historical("performance", "Kennzahlen aus dem Archiv")}
           {historical("source", "Originalquelle und weitere Archivnotizen")}
           <Field label="Wo habe ich selbst die größten Brüche und Probleme gesehen?">
-            <ShadowTextarea value={editable} onChange={changeBrueche} placeholder={WEEKLY_SHADOW_TEXTS.bruecke} />
+            <ShadowTextarea value={editableFields[0].editable} onChange={editableFields[0].change} placeholder={WEEKLY_SHADOW_TEXTS.bruecke} />
           </Field>
         </Block>
 
@@ -939,7 +956,7 @@ export function WeeklyReviewForm({
             <input value={fokus} onChange={(e) => onFokusChange(e.target.value)} placeholder="1–5" inputMode="decimal" className="w-32 rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none" />
           </Field>
           <Field label="Hat der Zustand Entscheidungen beeinflusst — wo konkret?">
-            <ShadowTextarea value={mentalText} onChange={onMentalTextChange} placeholder={WEEKLY_SHADOW_TEXTS.mentalText} />
+            <ShadowTextarea value={editableFields[1].editable} onChange={editableFields[1].change} placeholder={WEEKLY_SHADOW_TEXTS.mentalText} />
           </Field>
           <section className="space-y-2 border-t-2 border-foreground/30 pt-3">
             <h3 className="font-bold">Mentale Notizen aus den Daily Reviews</h3>
@@ -980,7 +997,7 @@ export function WeeklyReviewForm({
             </datalist>
           </Field>
           <Field label="Was hätte stattdessen passieren müssen?">
-            <ShadowTextarea value={worstTradeText} onChange={onWorstTradeTextChange} placeholder={WEEKLY_SHADOW_TEXTS.worstTradeText} rows={2} />
+            <ShadowTextarea value={editableFields[3].editable} onChange={editableFields[3].change} placeholder={WEEKLY_SHADOW_TEXTS.worstTradeText} rows={2} />
           </Field>
           <div className="flex flex-wrap items-end gap-4">
             <Field label="Wiederholung">
@@ -1122,8 +1139,7 @@ export function WeeklyReviewForm({
           </button>
           <Field label="Was will ich visuell internalisieren?">
             <ShadowTextarea
-              value={gemeinsameEigenschaften}
-              onChange={onGemeinsameEigenschaftenChange}
+              value={editableFields[2].editable} onChange={editableFields[2].change}
               placeholder={WEEKLY_SHADOW_TEXTS.gemeinsameEigenschaften}
             />
           </Field>
@@ -1147,7 +1163,7 @@ export function WeeklyReviewForm({
             </datalist>
           </Field>
           <Field label="Was lief außergewöhnlich gut, wovon will ich mehr?">
-            <ShadowTextarea value={goodTradeText} onChange={onGoodTradeTextChange} placeholder={WEEKLY_SHADOW_TEXTS.goodTradeText} />
+            <ShadowTextarea value={editableFields[4].editable} onChange={editableFields[4].change} placeholder={WEEKLY_SHADOW_TEXTS.goodTradeText} />
           </Field>
         </Block>
 
@@ -1195,7 +1211,7 @@ export function WeeklyReviewForm({
         <Block title="10 · Die eine Regel für nächste Woche">
           {historical("next", "Nächste Schritte aus dem Archiv")}
           <Field label="Wenn nur EINE Sache besser wird">
-            <ShadowTextarea value={regel} onChange={onRegelChange} placeholder={WEEKLY_SHADOW_TEXTS.regel} rows={2} />
+            <ShadowTextarea value={editableFields[5].editable} onChange={editableFields[5].change} placeholder={WEEKLY_SHADOW_TEXTS.regel} rows={2} />
           </Field>
           <Field label="Bedingung → Handlung">
             <ShadowTextarea value={regelKonkret} onChange={onRegelKonkretChange} placeholder={WEEKLY_SHADOW_TEXTS.regelKonkret} rows={2} />
