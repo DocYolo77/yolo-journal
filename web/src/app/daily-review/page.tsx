@@ -3,6 +3,8 @@ import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { DailyReviewForm } from "@/components/daily-review/daily-review-form";
 import { DailyReviewOverview } from "@/components/daily-review/daily-review-overview";
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { initialFocus, readFocus } from "@/lib/weekly-focus";
 import { getDailyReviewData, getFieldSuggestions } from "@/lib/data/daily-review";
 import { getCurrentTradeDateET, getTradingWeekBounds, isValidTradeDate, shiftTradeDate } from "@/lib/trade-date";
 
@@ -46,11 +48,15 @@ export default async function DailyReviewPage({ searchParams }: {
     </div>
   );
 
-  const [dataResult, setupSuggestions, triggerSuggestions, stopLogicSuggestions] = await Promise.all([
+  const pastWeek = shiftTradeDate(weekStart, -7);
+  const olderWeek = shiftTradeDate(weekStart, -14);
+  const [dataResult, setupSuggestions, triggerSuggestions, stopLogicSuggestions, weeklyFocusRows] = await Promise.all([
     getDailyReviewData(tradeDate),
     getFieldSuggestions("setup"),
     getFieldSuggestions("trigger_tactic"),
     getFieldSuggestions("stop_logic"),
+    getSupabaseAdmin().from("weekly_reviews").select("week_start,idea_capture")
+      .in("week_start", [weekStart, pastWeek, olderWeek]),
   ]);
 
   if (dataResult.error || !dataResult.data) {
@@ -66,6 +72,9 @@ export default async function DailyReviewPage({ searchParams }: {
   }
 
   const { review, watchlist, trades, guardrails } = dataResult.data;
+  const focusAt = (week: string) => readFocus(weeklyFocusRows.data?.find((row) => row.week_start === week)?.idea_capture).focus;
+  const weeklyFocus = focusAt(weekStart) ?? initialFocus(focusAt(pastWeek), focusAt(olderWeek));
+  const habits = [...new Set(weeklyFocus.habits.map((habit) => habit.behavior.trim()).filter(Boolean))];
 
   return (
     <div className="sand-review">
@@ -77,6 +86,7 @@ export default async function DailyReviewPage({ searchParams }: {
       <DailyReviewForm
         key={tradeDate}
         tradeDate={tradeDate}
+        focusHabits={habits}
         review={review}
         watchlist={watchlist}
         trades={trades}

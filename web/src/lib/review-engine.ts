@@ -1,3 +1,4 @@
+import { intradayMarkdown } from "@/lib/daily-report-card";
 export type Fill = {
   id: string;
   order_key: string;
@@ -27,6 +28,7 @@ export function extras(
   return Object.entries(fields).flatMap(([key, label]) => {
     const text = row[key as keyof typeof fields];
     if (!text) return [];
+    if (key === "intraday_note") return intradayMarkdown(text) ? [[label, intradayMarkdown(text)]] : [];
     if (key === "plays")
       try {
         return (JSON.parse(text) as string[][]).map(([ticker, note]) => [

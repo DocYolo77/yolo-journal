@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { broker } from "@/app/daily-review/feeds";
 import { exportDaily } from "@/app/daily-review/actions";
 import { fields, eastern, type Snapshot } from "@/lib/review-engine";
+import { readDailyFocus, writeDailyFocus } from "@/lib/daily-report-card";
+import { DailyFocusFields, IntradaySegments } from "./daily-report-card";
 import { PackageImport } from "./package-import";
 import { Replay } from "./replay";
 import { EquityCurve } from "./equity-curve";
@@ -654,7 +656,9 @@ export function DailyReviewForm({
   trades: initialTrades,
   guardrails: initialGuardrails,
   tradeFieldSuggestions,
+  focusHabits = [],
 }: {
+  focusHabits?: string[];
   tradeDate: string;
   review: DailyReviewRow;
   watchlist: DailyReviewWatchlistRow[];
@@ -844,6 +848,14 @@ export function DailyReviewForm({
       contextValue,
     );
 
+  const [intradayNote, setIntradayNote] = useAutosaveTextWithContext(
+    review.intraday_note ?? "",
+    (value) => saveField({ intraday_note: value || null }),
+    contextValue,
+  );
+  const { note: overviewNote, rows: savedHabits } = readDailyFocus(postSessionReview);
+  const dailyHabits = savedHabits ?? focusHabits.map((behavior) => ({ behavior, grade: "", comment: "" }));
+
   function handleAddTradeCard() {
     startTransition(async () => {
       const result = await addTradeCardAction(review.id);
@@ -1024,7 +1036,7 @@ export function DailyReviewForm({
             )}
           </Block>
 
-          <Block title="3 · Morning Temperature">
+          <Block title="Morning Temperature">
             <Field label="Persönliche Lage / Mentales">
               <ShadowTextarea
                 value={personalState}
@@ -1056,11 +1068,11 @@ export function DailyReviewForm({
         <div hidden={tab !== 1}>
           <SectionDivider label="Trading Session" />
 
+          <Block title="3 · Intraday Report Card">
+            <IntradaySegments value={intradayNote} onChange={setIntradayNote} />
+          </Block>
+
           <Block title="4 · Trades">
-            <details>
-              <summary>Intraday Report Card · freiwillig</summary>
-              <Extra review={review} name="intraday_note" />
-            </details>
             <h3>Ausführungen · deutsche Zeit</h3>
             {snapshot.events.map((e) => (
               <button
@@ -1146,72 +1158,13 @@ export function DailyReviewForm({
           </Block>
         </div>
         <div hidden={tab !== 2}>
-          <Block title="Long-Entry-Check · Watchlist">
-            {snapshot.local?.entryChecks ? (
-              <div className="space-y-2">
-                {snapshot.local.entryChecks.items.map(({ ticker, status, entries, fidelity, complete }) => (
-                  <details key={ticker} className="rounded border border-border p-2">
-                    <summary className="cursor-pointer font-semibold">{ticker} · {status}{fidelity ? ` · ${fidelity}` : ""}</summary>
-                    <ul className="mt-2 space-y-1 text-sm">
-                      {["m5 ORB", "m15 ORB", "m30 ORB", "SVWAP Reclaim"].map((model) => {
-                        const entry = entries.find((item) => item.model === model);
-                        return <li key={model}>{model} · {entry ? `${entry.time} ET · ${entry.level.toFixed(2)} USD · ${entry.stops.map((stop) => `${stop.reference} ${stop.level.toFixed(2)}: ${stop.stopped === null ? "offen" : stop.stopped ? "gerissen" : "gehalten"}`).join(" / ")}` : !complete ? "Kursdaten unvollständig" : "kein Trigger im geprüften Datensatz"}</li>;
-                      })}
-                    </ul>
-                  </details>
-                ))}
-              </div>
-            ) : <p className="text-sm text-muted-foreground">Der Entry-Check wird mit dem Kurspaket nach dem regulären Handelsschluss gespeichert.</p>}
-          </Block>
-          <Block title="Easiest Money · Move des Tages">
-            <Extra openChart={jump} name="plays" review={review} />
-          </Block>
           <SectionDivider label="Postmarket" />
-
           <Block title="6 · Daily Report Card">
-            <Field label="Was ich heute gelernt / verbessert habe">
-              <ShadowTextarea
-                value={whatWentWell}
-                onChange={onWhatWentWellChange}
-                placeholder={SHADOW_TEXTS.whatWentWell}
-              />
-            </Field>
-            {review.what_went_wrong && (
-              <>
-                <Field label="Was lief nicht gut">
-                  <ShadowTextarea
-                    value={whatWentWrong}
-                    onChange={onWhatWentWrongChange}
-                    placeholder={SHADOW_TEXTS.whatWentWrong}
-                  />
-                </Field>
-              </>
-            )}
-            <Field label="Was ich ab heute ändern muss">
-              <ShadowTextarea
-                value={whatToImprove}
-                onChange={onWhatToImproveChange}
-                placeholder={SHADOW_TEXTS.whatToImprove}
-                rows={2}
-              />
-            </Field>
-            <Extra
-              name="doing"
-              review={review}
-              hint="Wie war die Entscheidung mit dem Wissen von damals?"
-            />
-            <Extra
-              name="being"
-              review={review}
-              hint="Wie ging es mir und was hat das verändert?"
-            />
-            <Field label="Gesamtüberblick">
-              <ShadowTextarea
-                value={postSessionReview}
-                onChange={onPostSessionReviewChange}
-                placeholder="Meine persönliche Zusammenfassung"
-              />
-            </Field>
+            <div className="space-y-2">
+              <h3 className="font-bold">Fokus</h3>
+              <DailyFocusFields habits={dailyHabits}
+                onChange={(habits) => onPostSessionReviewChange(writeDailyFocus(overviewNote, habits))} />
+            </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
                 Guardrails
@@ -1248,6 +1201,38 @@ export function DailyReviewForm({
                 />
               </div>
             </div>
+            <Field label="Was ich heute gelernt habe">
+              <ShadowTextarea
+                value={whatWentWell}
+                onChange={onWhatWentWellChange}
+                placeholder={SHADOW_TEXTS.whatWentWell}
+              />
+            </Field>
+            <Field label="Was ich ab heute ändern muss">
+              <ShadowTextarea
+                value={whatToImprove}
+                onChange={onWhatToImproveChange}
+                placeholder={SHADOW_TEXTS.whatToImprove}
+                rows={2}
+              />
+            </Field>
+            <Extra
+              name="doing"
+              review={review}
+              hint="Wie war die Entscheidung mit dem Wissen von damals?"
+            />
+            <Extra
+              name="being"
+              review={review}
+              hint="Wie ging es mir und was hat das verändert?"
+            />
+            <Field label="Gesamtüberblick">
+              <ShadowTextarea
+                value={overviewNote}
+                onChange={(value) => onPostSessionReviewChange(savedHabits ? writeDailyFocus(value, savedHabits) : value)}
+                placeholder="Meine persönliche Zusammenfassung"
+              />
+            </Field>
             <Field label="Self Grade">
               <input
                 value={selfGrade}
@@ -1256,6 +1241,38 @@ export function DailyReviewForm({
                 className="w-32 rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
               />
             </Field>
+          </Block>
+
+            {review.what_went_wrong && (
+              <>
+                <Field label="Was lief nicht gut">
+                  <ShadowTextarea
+                    value={whatWentWrong}
+                    onChange={onWhatWentWrongChange}
+                    placeholder={SHADOW_TEXTS.whatWentWrong}
+                  />
+                </Field>
+              </>
+            )}
+          <Block title="Long-Entry-Check · Watchlist">
+            {snapshot.local?.entryChecks ? (
+              <div className="space-y-2">
+                {snapshot.local.entryChecks.items.map(({ ticker, status, entries, fidelity, complete }) => (
+                  <details key={ticker} className="rounded border border-border p-2">
+                    <summary className="cursor-pointer font-semibold">{ticker} · {status}{fidelity ? ` · ${fidelity}` : ""}</summary>
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {["m5 ORB", "m15 ORB", "m30 ORB", "SVWAP Reclaim"].map((model) => {
+                        const entry = entries.find((item) => item.model === model);
+                        return <li key={model}>{model} · {entry ? `${entry.time} ET · ${entry.level.toFixed(2)} USD · ${entry.stops.map((stop) => `${stop.reference} ${stop.level.toFixed(2)}: ${stop.stopped === null ? "offen" : stop.stopped ? "gerissen" : "gehalten"}`).join(" / ")}` : !complete ? "Kursdaten unvollständig" : "kein Trigger im geprüften Datensatz"}</li>;
+                      })}
+                    </ul>
+                  </details>
+                ))}
+              </div>
+            ) : <p className="text-sm text-muted-foreground">Der Entry-Check wird mit dem Kurspaket nach dem regulären Handelsschluss gespeichert.</p>}
+          </Block>
+          <Block title="Easiest Money · Move des Tages">
+            <Extra openChart={jump} name="plays" review={review} />
           </Block>
 
           <Block title="AI-Coaching-Fazit">

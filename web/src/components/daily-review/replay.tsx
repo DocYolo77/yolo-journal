@@ -52,10 +52,16 @@ export function Replay({
     return i < 0 ? [] : [{ ...e, i }];
   });
   const stop = marks.length ? chart?.stop : undefined;
+  const slots = new Map<number, number>();
+  const placedMarks = marks.map((mark) => {
+    const slot = slots.get(mark.i) ?? 0;
+    slots.set(mark.i, slot + 1);
+    return { ...mark, slot };
+  });
+  const markerRows = Math.max(0, ...slots.values());
   const prices = [
     ...(stop ? [stop] : []),
     ...data.flatMap((b) => [b.l, b.h, ...b.lines.filter((v) => v !== null)]),
-    ...marks.map((e) => e.price),
   ];
   const low = Math.min(...prices),
     high = Math.max(...prices),
@@ -131,7 +137,7 @@ export function Replay({
           <div style={{ overflowX: "auto" }}>
             <svg
               style={{ minWidth: 740, background: "var(--review-chart)" }}
-              viewBox={"0 0 1160 " + (top + 425)}
+              viewBox={"0 0 1160 " + (top + 425 + markerRows * 15)}
               role="img"
               aria-label={symbol + " Candlesticks"}
             >
@@ -211,25 +217,23 @@ export function Replay({
                   </text>
                 </g>
               )}
-              {marks.map((e, j) => {
-                const c = e.action === "Stop-Out" ? "var(--negative)" : e.qty > 0 ? "var(--positive)" : "var(--negative)",
-                  a = x(e.i),
-                  b = y(e.price);
+              {placedMarks.map((e) => {
+                const stopOut = e.action === "Stop-Out";
+                const c = stopOut || e.qty < 0 ? "var(--negative)" : "var(--positive)";
+                const a = x(e.i);
+                const b = top + 423 + e.slot * 15;
+                const description = `${eastern(e.stamp)} ET · ${e.action} · ${e.price.toFixed(3)} USD`;
                 return (
-                  <g key={e.id}>
-                    <path
-                      d={"M" + a + " " + b + "V" + (21 * j + 16) + "H350"}
-                      stroke={c}
-                      fill="none"
-                      strokeDasharray="4 4"
-                    />
-                    {e.action === "Stop-Out" ? (
-                      <path d={`M${a - 6} ${b - 6}l12 12m0 -12l-12 12`} stroke={c} strokeWidth={3} />
-                    ) : <circle cx={a} cy={b} r="5" fill={c} />}
-                    <text x={15} y={21 * j + 19} data-fill style={{ fill: c }}>
-                      {eastern(e.stamp).slice(11)} · {e.action} ·{" "}
-                      {e.price.toFixed(3)} USD
-                    </text>
+                  <g key={e.id} tabIndex={0} role="img" aria-label={description}>
+                    <title>{description}</title>
+                    <rect x={a - 7} y={b - 7} width="14" height="14" fill="transparent" />
+                    {stopOut ? (
+                      <path d={`M${a - 4} ${b - 4}l8 8m0 -8l-8 8`} stroke={c} strokeWidth={2} />
+                    ) : (
+                      <path d={e.qty > 0
+                        ? `M${a} ${b - 5}l-4 8h8z`
+                        : `M${a - 4} ${b - 3}h8l-4 8z`} fill={c} />
+                    )}
                   </g>
                 );
               })}
@@ -246,6 +250,18 @@ export function Replay({
             ))}{" "}
             · Volumen · Kauf grün / Verkauf rot · Stop-Out ×
           </div>
+          {placedMarks.length > 0 && (
+            <details className="mt-2 text-sm">
+              <summary className="cursor-pointer">Ausführungen im sichtbaren Ausschnitt ({placedMarks.length})</summary>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {placedMarks.map((e) => (
+                  <li key={e.id} className="rounded border border-border px-2 py-1 font-mono text-xs">
+                    {eastern(e.stamp).slice(11)} ET · {e.action} · {e.price.toFixed(3)} USD
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </>
       )}
     </section>

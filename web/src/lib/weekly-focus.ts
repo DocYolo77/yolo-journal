@@ -16,7 +16,8 @@ export function emptyHabit(behavior = ""): FocusHabit {
   return { behavior, grade: "", reflection: "", decision: "", replacement: "" };
 }
 
-export function readFocus(value: string) {
+export function readFocus(input: string | null | undefined) {
+  const value = input ?? "";
   const offset = value.indexOf(divider);
   if (offset >= 0) {
     try {

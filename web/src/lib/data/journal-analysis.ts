@@ -1,3 +1,4 @@
+import { dailyFocusMarkdown, readDailyFocus } from "@/lib/daily-report-card";
 import { getDailyReviewStatus } from "@/lib/daily-review-status";
 import { eastern, extras, type Fill } from "@/lib/review-engine";
 import type { getSupabaseAuthServerClient } from "@/lib/supabase/auth-server";
@@ -59,7 +60,8 @@ function describeDay(row: JournalRow): JournalDay | null {
       ["Gelernt / verbessert", row.what_went_well],
       ["Was lief weniger gut", row.what_went_wrong],
       ["Was ich ändern muss", row.what_to_improve],
-      ["Gesamtüberblick", row.post_session_review],
+      ["Fokus-Gewohnheiten", dailyFocusMarkdown(row.post_session_review)],
+      ["Gesamtüberblick", readDailyFocus(row.post_session_review).note],
       ["Guardrails", [...guardrails, row.guardrails_note].filter(Boolean).join("\n")],
       ["Tagesnote", row.self_grade],
     ]),

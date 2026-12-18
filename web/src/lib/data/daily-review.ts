@@ -1,3 +1,4 @@
+import { dailyFocusMarkdown, readDailyFocus } from "@/lib/daily-report-card";
 import {extras} from "@/lib/review-engine";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import type {
@@ -424,7 +425,10 @@ export function buildMarkdownExport(data: DailyReviewData): string {
   if (review.portfolio_management) lines.push("## Portfolio Management", review.portfolio_management);
 
   const fazitLines: string[] = [];
-  if (review.post_session_review) fazitLines.push(review.post_session_review);
+  const focus = dailyFocusMarkdown(review.post_session_review);
+  if (focus) fazitLines.push("### Fokus", focus);
+  const overview = readDailyFocus(review.post_session_review).note;
+  if (overview) fazitLines.push(overview);
   if (review.what_went_well) fazitLines.push(`**Gut:** ${review.what_went_well}`);
   if (review.what_went_wrong) fazitLines.push(`**Nicht gut:** ${review.what_went_wrong}`);
   if (review.what_to_improve) fazitLines.push(`**Besser:** ${review.what_to_improve}`);
