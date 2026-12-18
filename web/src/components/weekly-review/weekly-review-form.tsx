@@ -4,6 +4,8 @@ import { splitWeeklyArchive, type ArchiveSection } from "@/lib/weekly-archive";
 import type { WeeklyStatistics } from "@/lib/weekly-statistics";
 import { coverageMarkdown, type CoverageData } from "@/lib/stock-coverage";
 import { StockCoverage } from "./stock-coverage";
+import { initialFocus, readFocus, writeFocus, type WeeklyFocus } from "@/lib/weekly-focus";
+import { WeeklyFocusEditor } from "./weekly-focus";
 import { WeeklyPerformance } from "./weekly-performance";
 import type { WeeklyStudy, WeeklyReviewData } from "@/lib/data/weekly-review";
 import { weeklyExitLabel } from "@/lib/weekly-execution";
@@ -575,7 +577,11 @@ export function WeeklyReviewForm({
   dailyPerformance,
   statistics,
   coverage,
+  previousFocus,
+  earlierFocus,
 }: {
+  previousFocus: WeeklyFocus | null;
+  earlierFocus: WeeklyFocus | null;
   coverage: CoverageData;
   statistics: WeeklyStatistics | null;
   dailyPerformance: WeeklyReviewData["dailyPerformance"];
@@ -767,6 +773,8 @@ export function WeeklyReviewForm({
     (v) => saveField({ idea_capture: v || null }),
     contextValue
   );
+  const { idea, focus: savedFocus } = readFocus(ideaCapture);
+  const focus = savedFocus ?? initialFocus(previousFocus, earlierFocus);
 
   function handleAddTradeCard() {
     startTransition(async () => {
@@ -873,7 +881,7 @@ export function WeeklyReviewForm({
         </div>
 
         <nav aria-label="Abschnitte im Weekly Review" className="flex flex-wrap gap-2 rounded-lg border-2 border-foreground/30 p-3 text-sm">
-          {["Performance", "Markt", "Mentales & Demon Finder", "Trade-Karten", "Stock Selection & Coverage", "Easiest Money Studies", "Bester Prozess", "Rollen & Note", "Regel"].map((label, index) => (
+          {["Performance", "Markt", "Mentales & Demon Finder", "Trade-Karten", "Stock Selection & Coverage", "Easiest Money Studies", "Bester Prozess", "Rollen & Note", "Regel", "Fokus"].map((label, index) => (
             <a key={label} href={`#weekly-block-${index + 1}`} className="rounded px-2 py-1 font-medium hover:bg-surface-hover hover:underline">{label}</a>
           ))}
         </nav>
@@ -1192,8 +1200,12 @@ export function WeeklyReviewForm({
             <ShadowTextarea value={regelPruefung} onChange={onRegelPruefungChange} placeholder={WEEKLY_SHADOW_TEXTS.regelPruefung} rows={2} />
           </Field>
           <Field label="Übergabe ins Idea Capture">
-            <ShadowTextarea value={ideaCapture} onChange={onIdeaCaptureChange} placeholder={WEEKLY_SHADOW_TEXTS.ideaCapture} rows={2} />
+            <ShadowTextarea value={idea} onChange={(value) => onIdeaCaptureChange(savedFocus ? writeFocus(value, savedFocus) : value)} placeholder={WEEKLY_SHADOW_TEXTS.ideaCapture} rows={2} />
           </Field>
+        </Block>
+
+        <Block title="10 · Fokus">
+          <WeeklyFocusEditor value={focus} previous={previousFocus} onChange={(value) => onIdeaCaptureChange(writeFocus(idea, value))} />
         </Block>
 
         <div className="flex items-center justify-end gap-3 pt-2">

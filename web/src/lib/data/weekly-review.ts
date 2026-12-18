@@ -9,7 +9,8 @@ import type {
 import { splitWeeklyTradeNotes } from "@/lib/weekly-trade-notes";
 import { readCoverage } from "@/lib/stock-coverage";
 import { splitWeeklyArchive } from "@/lib/weekly-archive";
-import { getIsoWeek } from "@/lib/trade-date";
+import { focusMarkdown, initialFocus, readFocus, type WeeklyFocus } from "@/lib/weekly-focus";
+import { getIsoWeek, shiftTradeDate } from "@/lib/trade-date";
 import { WEEKLY_DEMON_ITEMS, WEEKLY_HANDOVER_MARKDOWN } from "@/lib/validation/weekly-review";
 
 // Weekly Review v2 data layer — a pure capture tool, same shape as
@@ -23,6 +24,8 @@ export type WeeklyStudy = { day: string; ticker: string; note: string };
 
 export type WeeklyReviewData = {
   studies: WeeklyStudy[];
+  previousFocus: WeeklyFocus | null;
+  earlierFocus: WeeklyFocus | null;
   dailyWatchlists: { day: string; tickers: string[] }[];
   dailyPerformance: { day: string; nlv: number | null; grade: string | null; portfolioR: number | null }[];
   dailyMental: { day: string; state: string | null; focus: number | null; being: string | null }[];
@@ -152,17 +155,20 @@ export async function getWeeklyReviewData(
   const reviewResult = await getWeeklyReviewRow(weekStart, weekEnd, createIfMissing);
   if (!reviewResult.data) return { data: null, error: reviewResult.error };
   const review = reviewResult.data;
+  const previousMonday = shiftTradeDate(review.week_start, -7);
+  const earlierMonday = shiftTradeDate(review.week_start, -14);
 
   try {
     const supabase = getSupabaseAdmin();
 
-    const [{ data: trades }, { data: missed }, { data: demons }, daily] = await Promise.all([
+    const [{ data: trades }, { data: missed }, { data: demons }, daily, focusHistory] = await Promise.all([
       supabase.from("weekly_review_trades").select("*").eq("review_id", review.id).order("sort_order"),
       supabase.from("weekly_review_missed").select("*").eq("review_id", review.id).order("sort_order"),
       supabase.from("weekly_review_demons").select("*").eq("review_id", review.id),
       supabase.from("daily_reviews")
         .select("trade_date,plays,personal_state,focus_level,being,nlv_close,self_grade,r_value_usd,daily_review_watchlist(ticker)").gte("trade_date", weekStart)
         .lte("trade_date", weekEnd).order("trade_date"),
+      supabase.from("weekly_reviews").select("week_start,idea_capture").in("week_start", [previousMonday, earlierMonday]),
     ]);
 
     if (daily?.error) throw daily.error;
@@ -187,6 +193,8 @@ export async function getWeeklyReviewData(
     return {
       data: {
         review,
+        previousFocus: readFocus(focusHistory.data?.find((row) => row.week_start === previousMonday)?.idea_capture ?? "").focus,
+        earlierFocus: readFocus(focusHistory.data?.find((row) => row.week_start === earlierMonday)?.idea_capture ?? "").focus,
         studies,
         dailyWatchlists: (daily.data ?? []).map((row) => ({ day: row.trade_date, tickers: (row.daily_review_watchlist ?? []).map(({ ticker }) => ticker) })),
         dailyPerformance: (daily.data ?? []).filter((row) => row.nlv_close != null || row.self_grade || row.r_value_usd != null)
@@ -635,8 +643,11 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
   if (review.regel) regelLines.push(`- Regel: ${review.regel}`);
   if (review.regel_konkret) regelLines.push(`- Konkret: ${review.regel_konkret}`);
   if (review.regel_pruefung) regelLines.push(`- Prüfung: ${review.regel_pruefung}`);
-  if (review.idea_capture) regelLines.push(`- Idea Capture: ${review.idea_capture}`);
+  const { idea, focus } = readFocus(review.idea_capture ?? "");
+  if (idea) regelLines.push(`- Idea Capture: ${idea}`);
   if (regelLines.length > 0) lines.push("## 9 · Die eine Regel für nächste Woche", ...regelLines);
+  const focusLines = focusMarkdown(focus ?? initialFocus(data.previousFocus, data.earlierFocus));
+  if (focusLines.length) lines.push("## 10 · Fokus", ...focusLines);
 
   lines.push(WEEKLY_HANDOVER_MARKDOWN);
 
