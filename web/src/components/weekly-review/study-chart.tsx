@@ -3,11 +3,11 @@ import { loadWeeklyStudyChart } from "@/app/weekly-review/actions";
 import { shiftTradeDate } from "@/lib/trade-date";
 import { WeeklyCharts, type WeeklyChart } from "./weekly-charts";
 
-export function StudyChart({ ticker, monday, cached }: { ticker: string; monday: string; cached: WeeklyChart[] }) {
+export function StudyChart({ ticker, monday, cached, initialDay }: { ticker: string; monday: string; cached: WeeklyChart[]; initialDay?: string }) {
   const available = cached.filter((item) => item.ticker === ticker && (item.chart?.daily.length || item.chart?.m5.length));
   const friday = shiftTradeDate(monday, 4);
   const [picked, setPicked] = useState("");
-  const day = picked || available.at(-1)?.day || friday;
+  const day = picked || initialDay || available.at(-1)?.day || friday;
   const local = available.find((item) => item.day === day);
   const key = ticker + "/" + day;
   const [result, setResult] = useState<{ key: string; chart: WeeklyChart | null }>();

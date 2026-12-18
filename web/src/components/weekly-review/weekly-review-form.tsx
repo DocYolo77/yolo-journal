@@ -1115,7 +1115,7 @@ export function WeeklyReviewForm({
             <article key={`${day}-${ticker}-${index}`} className="space-y-2 rounded-md border-2 border-foreground/20 bg-background p-3">
               <a href={`/daily-review?date=${day}`} className="font-semibold underline underline-offset-4">{day} · {ticker}</a>
               <p className="whitespace-pre-wrap text-sm">{note}</p>
-              <StudyChart key={`${day}-${ticker}`} ticker={ticker} monday={review.week_start} cached={(charts ?? []).filter((chart) => chart.day === day && chart.ticker === ticker)} />
+              <StudyChart key={`${day}-${ticker}`} ticker={ticker} monday={review.week_start} initialDay={day} cached={(charts ?? []).filter((chart) => chart.day === day && chart.ticker === ticker)} />
             </article>
           ))}
           {missed.map((card) => (studyTab ?? (studies.length ? "daily-0" : missed[0]?.id)) === card.id && (

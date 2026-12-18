@@ -31,8 +31,9 @@ export function DailyFocusFields({ habits, onChange }: { habits: DailyHabit[]; o
 
 export function IntradaySegments({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const { note, rows: saved } = readIntraday(value);
-  const legacyTimes = new Set(["09:30–11:00", "11:00–12:00", "12:00–14:00", "14:00–16:00"]);
-  const existing = saved?.filter((row) => row.grade || row.comment.trim() || !legacyTimes.has(row.time));
+  const legacyTimes = ["09:30–11:00", "11:00–12:00", "12:00–14:00", "14:00–16:00"];
+  const usedLegacyTemplate = legacyTimes.every((time, index) => saved?.[index]?.time === time);
+  const existing = usedLegacyTemplate ? saved?.filter((row, index) => index >= legacyTimes.length || row.grade || row.comment.trim()) : saved;
   const rows = existing?.length ? existing : defaultIntraday();
   const write = (next: IntradayRow[]) => onChange(writeIntraday(note, next));
   return <div className="space-y-3">
