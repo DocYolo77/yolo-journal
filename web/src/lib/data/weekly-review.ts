@@ -15,7 +15,10 @@ import { WEEKLY_DEMON_ITEMS, WEEKLY_HANDOVER_MARKDOWN } from "@/lib/validation/w
 
 const POSTGRES_UNIQUE_VIOLATION = "23505";
 
+export type WeeklyStudy = { day: string; ticker: string; note: string };
+
 export type WeeklyReviewData = {
+  studies: WeeklyStudy[];
   review: WeeklyReviewRow;
   trades: WeeklyReviewTradeRow[];
   missed: WeeklyReviewMissedRow[];
@@ -146,15 +149,38 @@ export async function getWeeklyReviewData(
   try {
     const supabase = getSupabaseAdmin();
 
-    const [{ data: trades }, { data: missed }, { data: demons }] = await Promise.all([
+    const [{ data: trades }, { data: missed }, { data: demons }, daily] = await Promise.all([
       supabase.from("weekly_review_trades").select("*").eq("review_id", review.id).order("sort_order"),
       supabase.from("weekly_review_missed").select("*").eq("review_id", review.id).order("sort_order"),
       supabase.from("weekly_review_demons").select("*").eq("review_id", review.id),
+      weekEnd < "2026-12-18" ? null : supabase.from("daily_reviews")
+        .select("trade_date,plays").gte("trade_date", weekStart < "2026-12-18" ? "2026-12-18" : weekStart)
+        .lte("trade_date", weekEnd).order("trade_date"),
     ]);
+
+    if (daily?.error) throw daily.error;
+    const studies: WeeklyStudy[] = [];
+    for (const row of daily?.data ?? []) {
+      if (!row.plays) continue;
+      let entries: unknown;
+      try {
+        entries = JSON.parse(row.plays);
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(entries)) continue;
+      for (const entry of entries) {
+        if (!Array.isArray(entry) || typeof entry[0] !== "string" || typeof entry[1] !== "string") continue;
+        const ticker = entry[0].trim().toUpperCase();
+        const note = entry[1].trim();
+        if (ticker && note) studies.push({ day: row.trade_date, ticker, note });
+      }
+    }
 
     return {
       data: {
         review,
+        studies,
         trades: (trades ?? []) as WeeklyReviewTradeRow[],
         missed: (missed ?? []) as WeeklyReviewMissedRow[],
         demons: (demons ?? []) as WeeklyReviewDemonRow[],
@@ -515,8 +541,11 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
     if (m.chart_url) missedLines.push(`- Chart: ${m.chart_url}`);
     if (m.text) missedLines.push(m.text);
   }
+  for (const study of data.studies) {
+    missedLines.push(`### ${study.day} · ${study.ticker}`, `[Daily Review](/daily-review?date=${study.day})`, study.note);
+  }
   if (missedLines.length > 0 || review.gemeinsame_eigenschaften) {
-    lines.push("## 7 · Missed Reviews & A+ Pattern Recognition", ...missedLines);
+    lines.push("## 7 · Easiest Money Studies", ...missedLines);
     if (review.gemeinsame_eigenschaften) lines.push(`**Gemeinsame Eigenschaften:** ${review.gemeinsame_eigenschaften}`);
   }
 

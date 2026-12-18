@@ -1,5 +1,8 @@
 "use client";
 
+import type { WeeklyStudy } from "@/lib/data/weekly-review";
+import type { WeeklyChart } from "./weekly-charts";
+import { WeeklyCharts } from "./weekly-charts";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useTransition } from "react";
 import type {
   WeeklyRegime,
@@ -543,7 +546,11 @@ export function WeeklyReviewForm({
   missed: initialMissed,
   demons: initialDemons,
   tickerSuggestions,
+  studies,
+  charts,
 }: {
+  studies: WeeklyStudy[];
+  charts: WeeklyChart[] | null;
   review: WeeklyReviewRow;
   trades: WeeklyReviewTradeRow[];
   missed: WeeklyReviewMissedRow[];
@@ -952,7 +959,16 @@ export function WeeklyReviewForm({
           </Field>
         </Block>
 
-        <Block title="7 · Missed Reviews & A+ Pattern Recognition">
+        <Block title="7 · Easiest Money Studies">
+          {studies.map(({ day, ticker, note }, i) => (
+            <article key={`${day}-${ticker}-${i}`} className="space-y-2 rounded-md border-2 border-foreground/20 bg-background p-3">
+              <a href={`/daily-review?date=${day}`} className="font-semibold underline underline-offset-4">
+                {day} · {ticker}
+              </a>
+              <p className="whitespace-pre-wrap text-sm">{note}</p>
+            </article>
+          ))}
+          {charts && <WeeklyCharts charts={charts} />}
           <p className="text-xs text-muted-foreground">{WEEKLY_MISSED_LEITFRAGEN}</p>
           <div className="space-y-3">
             {missed.map((card) => (
