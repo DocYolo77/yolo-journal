@@ -1048,14 +1048,23 @@ export function DailyReviewForm({
                 placeholder={SHADOW_TEXTS.personalState}
               />
             </Field>
-            <Field label="Fokus (1 = Unfokussiert · 5 = Maximale Stärke, halbe Schritte erlaubt)">
-              <input
+            <Field label="Fokus">
+              <select
+                aria-label="Fokus"
                 value={focusLevel}
                 onChange={(e) => onFocusLevelChange(e.target.value)}
-                placeholder="1–5"
-                inputMode="decimal"
-                className="w-32 rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
-              />
+                className="w-full max-w-sm rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
+              >
+                <option value="">—</option>
+                {focusLevel && !["1", "2", "3", "4", "5"].includes(focusLevel) && (
+                  <option value={focusLevel}>{focusLevel} · bisheriger Wert</option>
+                )}
+                <option value="1">1 · Unfokussiert, gedanklich woanders</option>
+                <option value="2">2 · Deutlich eingeschränkt, etwa müde oder abgelenkt</option>
+                <option value="3">3 · Normal</option>
+                <option value="4">4 · Klar und präsent</option>
+                <option value="5">5 · Maximale Stärke</option>
+              </select>
             </Field>
             <Extra
               name="reminders"
