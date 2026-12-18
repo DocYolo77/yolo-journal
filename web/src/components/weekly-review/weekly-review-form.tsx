@@ -122,8 +122,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border border-border bg-surface/40 p-4">
-      <h2 className="mb-3 text-sm font-semibold text-foreground">{title}</h2>
+    <section className="rounded-lg border-2 border-foreground/30 bg-surface/40 p-4">
+      <h2 className="mb-4 border-b border-foreground/15 pb-2 text-base font-bold text-foreground">{title}</h2>
       <div className="space-y-4">{children}</div>
     </section>
   );
@@ -282,7 +282,7 @@ function WeeklyTradeCard({
   );
 
   return (
-    <div className="space-y-3 rounded-md border border-border bg-background p-3">
+    <div className="space-y-3 rounded-md border-2 border-foreground/20 bg-background p-3">
       <div className="flex items-center justify-between gap-2">
         <input
           list={`weekly-ticker-suggestions-${trade.id}`}
@@ -435,7 +435,7 @@ function MissedCard({
   );
 
   return (
-    <div className="space-y-3 rounded-md border border-border bg-background p-3">
+    <div className="space-y-3 rounded-md border-2 border-foreground/20 bg-background p-3">
       <div className="flex items-center justify-between gap-2">
         <input
           list={`missed-ticker-suggestions-${card.id}`}
@@ -503,7 +503,7 @@ function DemonRow({
   }
 
   return (
-    <div className="space-y-2 rounded-md border border-border bg-background p-2.5">
+    <div className="space-y-2 rounded-md border-2 border-foreground/20 bg-background p-2.5">
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input type="checkbox" checked={current.aktiv} onChange={toggleAktiv} className="h-4 w-4" />
         {label}
@@ -527,7 +527,7 @@ function RoleRow({
   onTextChange: (next: string) => void;
 }) {
   return (
-    <div className="space-y-2 rounded-md border border-border bg-background p-2.5">
+    <div className="space-y-2 rounded-md border-2 border-foreground/20 bg-background p-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm text-foreground">{label}</span>
         <ToggleYesNo value={value} onChange={onValueChange} />

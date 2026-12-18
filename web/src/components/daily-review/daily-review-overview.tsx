@@ -149,8 +149,8 @@ export async function DailyReviewOverview({ today, year, month, week, startWeekl
             })}
           </ul>
         </section>
-        <section id="weekly-review" aria-labelledby="weekly-review-title" className="scroll-mt-4 space-y-4 rounded-lg border border-border bg-surface p-4">
-          <h2 id="weekly-review-title" className="font-semibold">Weekly Review</h2>
+        <section id="weekly-review" aria-labelledby="weekly-review-title" className="scroll-mt-4 space-y-4 rounded-lg border-2 border-foreground/30 bg-surface p-4">
+          <h2 id="weekly-review-title" className="text-lg font-bold">Weekly Review</h2>
           <Suspense key={selectedWeek} fallback={<p className="text-sm text-muted-foreground">Weekly Review wird geladen …</p>}>
             <WeeklyReviewSection key={selectedWeek} monday={selectedWeek} overviewHref={overviewHref} startReview={startWeekly && week === selectedWeek} />
           </Suspense>
