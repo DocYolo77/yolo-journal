@@ -1016,7 +1016,7 @@ export function DailyReviewForm({
             </Field>
           </Block>
 
-          <Block title="2 · Plan, Gedankengänge & Marktumgebung">
+          <Block title="2 · Premarket Plan">
             <Field label="Plan, Gedankengänge & Marktumgebung">
               <ShadowTextarea
                 value={sessionPlan}
@@ -1040,7 +1040,7 @@ export function DailyReviewForm({
             )}
           </Block>
 
-          <Block title="2.1 · Morning Temperature">
+          <Block title="3 · Morning Temperature">
             <Field label="Persönliche Lage / Mentales">
               <ShadowTextarea
                 value={personalState}
@@ -1062,21 +1062,24 @@ export function DailyReviewForm({
               review={review}
               hint="Woran soll ich noch denken? Was will ich heute bewusst machen?"
             />
-            <Extra
-              name="primary_goal"
-              review={review}
-              hint="Eine Sache, die ich heute übe"
-            />
+            <div className="space-y-2">
+              <h3 className="font-bold">Fokus für heute</h3>
+              {dailyHabits.length ? (
+                <ul className="list-disc space-y-1 pl-5 text-sm">
+                  {dailyHabits.map(({ behavior }) => <li key={behavior}>{behavior}</li>)}
+                </ul>
+              ) : <p className="text-sm text-muted-foreground">Für diese Woche sind noch keine Fokus-Gewohnheiten eingetragen.</p>}
+            </div>
           </Block>
         </div>
         <div hidden={tab !== 1}>
           <SectionDivider label="Trading Session" />
 
-          <Block title="3 · Intraday Report Card">
+          <Block title="4 · Intraday Report Card">
             <IntradaySegments value={intradayNote} onChange={setIntradayNote} />
           </Block>
 
-          <Block title="4 · Trades">
+          <Block title="5 · Trades & Portfolio">
             <h3>Ausführungen · deutsche Zeit</h3>
             {snapshot.events.map((e) => (
               <button
@@ -1107,11 +1110,11 @@ export function DailyReviewForm({
               </button>
             ))}
             {tradeDate >= TRADES_FREITEXT_CUTOVER_DATE ? (
-              <Field label="Trade Kommentare">
+              <Field label="Trades und Portfolio Management">
                 <ShadowTextarea
                   value={tradesNotes}
                   onChange={onTradesNotesChange}
-                  placeholder={SHADOW_TEXTS.tradesNotes}
+                  placeholder="Trades, Entscheidungen und Änderungen an bestehenden Positionen"
                   rows={8}
                 />
               </Field>
@@ -1148,33 +1151,35 @@ export function DailyReviewForm({
                 </div>
               </>
             )}
-          </Block>
-
-          <Block title="5 · Portfolio Management">
-            <Field label="Portfolio Management">
-              <ShadowTextarea
-                value={portfolioManagement}
-                onChange={onPortfolioManagementChange}
-                placeholder={SHADOW_TEXTS.portfolioManagement}
-                rows={6}
-              />
-            </Field>
+            {(review.portfolio_management || tradeDate < TRADES_FREITEXT_CUTOVER_DATE) && (
+              <details className="rounded border border-border p-3 text-sm">
+                <summary className="cursor-pointer">Bisherige Portfolio-Notizen</summary>
+                <Field label="Portfolio Management">
+                  <ShadowTextarea
+                    value={portfolioManagement}
+                    onChange={onPortfolioManagementChange}
+                    placeholder={SHADOW_TEXTS.portfolioManagement}
+                    rows={4}
+                  />
+                </Field>
+              </details>
+            )}
           </Block>
         </div>
         <div hidden={tab !== 2}>
           <SectionDivider label="Postmarket" />
-          <Block title="1 · Easiest Money · Move des Tages">
+          <Block title="6 · Easiest Money · Move des Tages">
             <Extra openChart={jump} name="plays" review={review} />
           </Block>
           <Block title="Daily Report Card">
             <div className="space-y-2">
-              <h3 className="font-bold">2 · Fokus</h3>
+              <h3 className="font-bold">7 · Fokus</h3>
               <DailyFocusFields habits={dailyHabits}
                 onChange={(habits) => onPostSessionReviewChange(writeDailyFocus(overviewNote, habits))} />
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                3 · Guardrails
+                8 · Guardrails
               </label>
               <div className="space-y-1.5">
                 {DAILY_REVIEW_GUARDRAILS.filter(
@@ -1208,14 +1213,14 @@ export function DailyReviewForm({
                 />
               </div>
             </div>
-            <Field label="4 · Was ich heute gelernt habe">
+            <Field label="9 · Was ich heute gelernt habe">
               <ShadowTextarea
                 value={whatWentWell}
                 onChange={onWhatWentWellChange}
                 placeholder={SHADOW_TEXTS.whatWentWell}
               />
             </Field>
-            <Field label="5 · Was ich ab heute ändern muss">
+            <Field label="10 · Was ich ab heute ändern muss">
               <ShadowTextarea
                 value={whatToImprove}
                 onChange={onWhatToImproveChange}
@@ -1225,24 +1230,24 @@ export function DailyReviewForm({
             </Field>
             <Extra
               name="doing"
-              label="6 · Doing"
+              label="11 · Doing"
               review={review}
               hint="Wie war die Entscheidung mit dem Wissen von damals?"
             />
             <Extra
               name="being"
-              label="7 · Being"
+              label="12 · Being"
               review={review}
               hint="Wie ging es mir und was hat das verändert?"
             />
-            <Field label="8 · Gesamtüberblick">
+            <Field label="13 · Gesamtüberblick">
               <ShadowTextarea
                 value={overviewNote}
                 onChange={(value) => onPostSessionReviewChange(savedHabits ? writeDailyFocus(value, savedHabits) : value)}
                 placeholder="Meine persönliche Zusammenfassung"
               />
             </Field>
-            <Field label="9 · Self Grade">
+            <Field label="14 · Self Grade">
               <select value={selfGrade} onChange={(e) => onSelfGradeChange(e.target.value)}
                 className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground">
                 <option value="">—</option>
@@ -1264,7 +1269,7 @@ export function DailyReviewForm({
                 </Field>
               </>
             )}
-          <Block title="10 · Long-Entry-Check · Watchlist">
+          <Block title="15 · Long-Entry-Check · Watchlist">
             {snapshot.local?.entryChecks ? (
               <div className="space-y-2">
                 {snapshot.local.entryChecks.items.map(({ ticker, status, entries, fidelity, complete }) => (
@@ -1282,7 +1287,7 @@ export function DailyReviewForm({
             ) : <p className="text-sm text-muted-foreground">Der Entry-Check wird mit dem Kurspaket nach dem regulären Handelsschluss gespeichert.</p>}
           </Block>
 
-          <Block title="11 · AI-Coaching-Fazit">
+          <Block title="16 · AI-Coaching-Fazit">
             <Extra
               name="coach"
               review={review}
@@ -1291,6 +1296,7 @@ export function DailyReviewForm({
           </Block>
         </div>
         <div hidden={tab !== 3}>
+          <SectionDivider label="17 · Charts" />
           <div className="controls">
             {symbols.map((sym) => (
               <button
