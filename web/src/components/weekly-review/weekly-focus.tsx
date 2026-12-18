@@ -1,5 +1,6 @@
 "use client";
 
+import { gradeMeaning, reportGrades } from "@/lib/report-grades";
 import { emptyHabit, recurringChanges, type FocusDecision, type FocusGrade, type FocusHabit, type WeeklyFocus } from "@/lib/weekly-focus";
 
 const fieldClass = "w-full rounded-md border border-border bg-background px-3 py-2 text-sm";
@@ -35,7 +36,7 @@ export function WeeklyFocusEditor({ value, previous, onChange }: {
               <span className="block font-medium">Note diese Woche</span>
               <select className={fieldClass} value={habit.grade} onChange={(e) => changeHabit(index, { grade: e.target.value as FocusGrade })}>
                 <option value="">—</option>
-                {["A", "B", "C", "D"].map((grade) => <option key={grade}>{grade}</option>)}
+                {reportGrades.map((grade) => <option key={grade} value={grade}>{grade} · {gradeMeaning[grade]}</option>)}
               </select>
             </label>
           </div>

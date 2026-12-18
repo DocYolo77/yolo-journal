@@ -21,7 +21,7 @@ export const writeDailyFocus = (note: string, rows: DailyHabit[]) => note + focu
 export const writeIntraday = (note: string, rows: IntradayRow[]) => note + intradayTag + JSON.stringify(rows);
 
 export function defaultIntraday(): IntradayRow[] {
-  return ["09:30–11:00", "11:00–12:00", "12:00–14:00", "14:00–16:00"].map((time) => ({ time, grade: "", comment: "" }));
+  return [{ time: "", grade: "", comment: "" }];
 }
 
 export function intradayMarkdown(value: string | null | undefined) {

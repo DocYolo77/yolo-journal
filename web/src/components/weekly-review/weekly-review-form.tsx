@@ -4,6 +4,8 @@ import { splitWeeklyArchive, type ArchiveSection } from "@/lib/weekly-archive";
 import type { WeeklyStatistics } from "@/lib/weekly-statistics";
 import { coverageMarkdown, type CoverageData } from "@/lib/stock-coverage";
 import { StockCoverage } from "./stock-coverage";
+import { GradeLegend } from "@/components/daily-review/grade-legend";
+import { gradeMeaning, readWeeklyGrade, reportGrades, writeWeeklyGrade } from "@/lib/report-grades";
 import { initialFocus, readFocus, writeFocus, type WeeklyFocus } from "@/lib/weekly-focus";
 import { WeeklyFocusEditor } from "./weekly-focus";
 import { WeeklyPerformance } from "./weekly-performance";
@@ -13,7 +15,7 @@ import { Replay } from "@/components/daily-review/replay";
 import { joinWeeklyTradeNotes, splitWeeklyTradeNotes } from "@/lib/weekly-trade-notes";
 import { eastern } from "@/lib/review-engine";
 import type { WeeklyChart, WeeklyEntry } from "./weekly-charts";
-import { WeeklyCharts } from "./weekly-charts";
+import { StudyChart } from "./study-chart";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useTransition } from "react";
 import type {
   WeeklyRegime,
@@ -21,7 +23,6 @@ import type {
   WeeklyReviewMissedRow,
   WeeklyReviewRow,
   WeeklyReviewTradeRow,
-  WeeklySelfGrade,
 } from "@/lib/supabase/types";
 import { normalizeTicker, parseFocusLevel } from "@/lib/validation/daily-review";
 import {
@@ -30,7 +31,6 @@ import {
   WEEKLY_MISSED_LEITFRAGEN,
   WEEKLY_PROZESS_VS_ERGEBNIS_OPTIONS,
   WEEKLY_REGIME_OPTIONS,
-  WEEKLY_SELF_GRADE_OPTIONS,
   WEEKLY_SHADOW_TEXTS,
   WEEKLY_TRADE_GRADE_OPTIONS,
   WEEKLY_TRADE_SEITE_OPTIONS,
@@ -604,6 +604,8 @@ export function WeeklyReviewForm({
   const [trades, setTrades] = useState(initialTrades);
   const [missed, setMissed] = useState(initialMissed);
   const [studyTab, setStudyTab] = useState<string | null>(null);
+  const [studyTicker, setStudyTicker] = useState("");
+  const [studyError, setStudyError] = useState("");
   const [, startTransition] = useTransition();
   const [markdownState, setMarkdownState] = useState<{ status: "idle" | "loading" | "copied" | "error"; message?: string }>({
     status: "idle",
@@ -640,14 +642,6 @@ export function WeeklyReviewForm({
     setRegime(next);
     saveStatusState.reportSaving();
     void saveField({ regime: next }).then((result) => saveStatusState.reportDone(result.error));
-  }
-
-  const [selfGrade, setSelfGrade] = useState<WeeklySelfGrade | null>(review.self_grade);
-  function handleSelfGradeChange(value: string) {
-    const next = value === "" ? null : (value as WeeklySelfGrade);
-    setSelfGrade(next);
-    saveStatusState.reportSaving();
-    void saveField({ self_grade: next }).then((result) => saveStatusState.reportDone(result.error));
   }
 
   const [brueche, onBruecheChange] = useAutosaveTextWithContext(review.brueche ?? "", (v) => saveField({ brueche: v || null }), contextValue);
@@ -756,14 +750,15 @@ export function WeeklyReviewForm({
     (v) => saveField({ self_grade_begruendung: v || null }),
     contextValue
   );
+  const weeklyGrade = readWeeklyGrade(selfGradeBegruendung, review.self_grade);
 
   const [regel, onRegelChange] = useAutosaveTextWithContext(review.regel ?? "", (v) => saveField({ regel: v || null }), contextValue);
-  const [regelKonkret, onRegelKonkretChange] = useAutosaveTextWithContext(
+  const [regelKonkret] = useAutosaveTextWithContext(
     review.regel_konkret ?? "",
     (v) => saveField({ regel_konkret: v || null }),
     contextValue
   );
-  const [regelPruefung, onRegelPruefungChange] = useAutosaveTextWithContext(
+  const [regelPruefung] = useAutosaveTextWithContext(
     review.regel_pruefung ?? "",
     (v) => saveField({ regel_pruefung: v || null }),
     contextValue
@@ -793,11 +788,15 @@ export function WeeklyReviewForm({
   }
 
   function handleAddMissedCard() {
+    if (!studyTicker.trim()) return;
+    setStudyError("");
     startTransition(async () => {
-      const result = await addMissedCardAction(review.id);
+      const result = await addMissedCardAction(review.id, studyTicker);
+      if (result.error) setStudyError(result.error);
       if (result.data) {
         setMissed((prev) => [...prev, result.data]);
         setStudyTab(result.data.id);
+        setStudyTicker("");
       }
     });
   }
@@ -881,9 +880,10 @@ export function WeeklyReviewForm({
         </div>
 
         <nav aria-label="Abschnitte im Weekly Review" className="flex flex-wrap gap-2 rounded-lg border-2 border-foreground/30 p-3 text-sm">
-          {["Performance", "Markt", "Mentales & Demon Finder", "Trade-Karten", "Stock Selection & Coverage", "Easiest Money Studies", "Bester Prozess", "Rollen & Note", "Regel", "Fokus"].map((label, index) => (
+          {["Performance", "Markt", "Mentales & Demon Finder", "Trade-Karten", "Stock Selection & Coverage", "Easiest Money Studies", "Bester Prozess", "Rollen & Note"].map((label, index) => (
             <a key={label} href={`#weekly-block-${index + 1}`} className="rounded px-2 py-1 font-medium hover:bg-surface-hover hover:underline">{label}</a>
           ))}
+          <a href="#weekly-block-Fokus" className="rounded px-2 py-1 font-medium hover:bg-surface-hover hover:underline">Fokus</a>
         </nav>
 
         <Block title="1. Performance, Kennzahlen und Statistik">
@@ -892,7 +892,7 @@ export function WeeklyReviewForm({
           {historical("source", "Originalquelle und weitere Archivnotizen")}
         </Block>
 
-        <Block title="2 · Markt der Woche">
+        <Block title="2 · Marktumgebung">
           {historical("market", "Marktumfeld aus dem Archiv")}
           <Field label="Regime">
             <select value={regime ?? ""} onChange={(e) => handleRegimeChange(e.target.value)} className={inputClass}>
@@ -1098,23 +1098,31 @@ export function WeeklyReviewForm({
                 {day.slice(8)}.{day.slice(5, 7)}. · {ticker}
               </button>
             ))}
-            {missed.map((card, index) => (
+            {missed.map((card) => (
               <button type="button" key={card.id} aria-pressed={(studyTab ?? (studies.length ? "daily-0" : missed[0]?.id)) === card.id}
                 onClick={() => setStudyTab(card.id)} className="rounded border border-border px-3 py-1 text-sm aria-pressed:border-accent aria-pressed:bg-accent/10">
-                {card.ticker || `Studie ${index + 1}`}
+                {card.ticker || "Ticker eingeben"}
               </button>
             ))}
-            <button type="button" onClick={handleAddMissedCard} className="rounded border border-dashed border-border px-3 py-1 text-sm">+ Tab hinzufügen</button>
+            <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); handleAddMissedCard(); }}>
+              <input aria-label="Ticker für neue Studie" value={studyTicker} onChange={(event) => setStudyTicker(normalizeTicker(event.target.value))}
+                placeholder="Ticker" className="w-24 rounded border border-border bg-surface px-2 py-1 text-sm" />
+              <button type="submit" disabled={!studyTicker.trim()} className="rounded border border-dashed border-border px-3 py-1 text-sm disabled:opacity-50">+ Ticker hinzufügen</button>
+            </form>
+            {studyError && <p role="status" className="text-sm text-negative">{studyError}</p>}
           </div>
           {studies.map(({ day, ticker, note }, index) => (studyTab ?? "daily-0") === `daily-${index}` && (
             <article key={`${day}-${ticker}-${index}`} className="space-y-2 rounded-md border-2 border-foreground/20 bg-background p-3">
               <a href={`/daily-review?date=${day}`} className="font-semibold underline underline-offset-4">{day} · {ticker}</a>
               <p className="whitespace-pre-wrap text-sm">{note}</p>
-              {charts && <WeeklyCharts charts={charts.filter((chart) => chart.day === day && chart.ticker === ticker)} />}
+              <StudyChart key={`${day}-${ticker}`} ticker={ticker} monday={review.week_start} cached={(charts ?? []).filter((chart) => chart.day === day && chart.ticker === ticker)} />
             </article>
           ))}
           {missed.map((card) => (studyTab ?? (studies.length ? "daily-0" : missed[0]?.id)) === card.id && (
-            <MissedCard key={card.id} card={card} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateMissedCard} onRemove={handleRemoveMissedCard} />
+            <div key={card.id} className="space-y-3">
+              <MissedCard card={card} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateMissedCard} onRemove={handleRemoveMissedCard} />
+              {card.ticker && <StudyChart key={card.ticker} ticker={card.ticker} monday={review.week_start} cached={charts ?? []} />}
+            </div>
           ))}
           <p className="text-xs text-muted-foreground">{WEEKLY_MISSED_LEITFRAGEN}</p>
           <Field label="Was will ich visuell internalisieren?">
@@ -1147,6 +1155,17 @@ export function WeeklyReviewForm({
           </Field>
         </Block>
 
+        <Block title="Fokus">
+          <WeeklyFocusEditor value={focus} previous={previousFocus} onChange={(value) => onIdeaCaptureChange(writeFocus(idea, value))} />
+          {historical("next", "Nächste Schritte aus dem Archiv")}
+          {[editableFields[5].editable, regelKonkret, regelPruefung, idea].some(Boolean) && (
+            <details className="rounded border border-border p-3 text-sm">
+              <summary className="cursor-pointer">Frühere Regeln und Notizen</summary>
+              <p className="mt-2 whitespace-pre-wrap">{[editableFields[5].editable, regelKonkret, regelPruefung, idea].filter(Boolean).join("\n\n")}</p>
+            </details>
+          )}
+        </Block>
+
         <Block title="8 · Rollen-Check & Self-Grade">
           <div className="space-y-2">
             <RoleRow
@@ -1173,39 +1192,17 @@ export function WeeklyReviewForm({
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Self Grade">
-              <select value={selfGrade ?? ""} onChange={(e) => handleSelfGradeChange(e.target.value)} className={inputClass}>
+              <select value={weeklyGrade.grade} onChange={(e) => onSelfGradeBegruendungChange(writeWeeklyGrade(weeklyGrade.note, e.target.value))} className={inputClass}>
                 <option value="">—</option>
-                {WEEKLY_SELF_GRADE_OPTIONS.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
+                {reportGrades.map((grade) => <option key={grade} value={grade}>{grade} · {gradeMeaning[grade]}</option>)}
               </select>
+              {weeklyGrade.historical && <p className="text-xs text-muted-foreground">Archivnote: {weeklyGrade.historical}</p>}
             </Field>
             <Field label="Begründung">
-              <input value={selfGradeBegruendung} onChange={(e) => onSelfGradeBegruendungChange(e.target.value)} className={inputClass} />
+              <input value={weeklyGrade.note} onChange={(e) => onSelfGradeBegruendungChange(writeWeeklyGrade(e.target.value, weeklyGrade.grade))} className={inputClass} />
             </Field>
           </div>
-        </Block>
-
-        <Block title="9 · Die eine Regel für nächste Woche">
-          {historical("next", "Nächste Schritte aus dem Archiv")}
-          <Field label="Wenn nur EINE Sache besser wird">
-            <ShadowTextarea value={editableFields[5].editable} onChange={editableFields[5].change} placeholder={WEEKLY_SHADOW_TEXTS.regel} rows={2} />
-          </Field>
-          <Field label="Bedingung → Handlung">
-            <ShadowTextarea value={regelKonkret} onChange={onRegelKonkretChange} placeholder={WEEKLY_SHADOW_TEXTS.regelKonkret} rows={2} />
-          </Field>
-          <Field label="Woran erkenne ich nächsten Samstag, dass ich sie umgesetzt habe?">
-            <ShadowTextarea value={regelPruefung} onChange={onRegelPruefungChange} placeholder={WEEKLY_SHADOW_TEXTS.regelPruefung} rows={2} />
-          </Field>
-          <Field label="Übergabe ins Idea Capture">
-            <ShadowTextarea value={idea} onChange={(value) => onIdeaCaptureChange(savedFocus ? writeFocus(value, savedFocus) : value)} placeholder={WEEKLY_SHADOW_TEXTS.ideaCapture} rows={2} />
-          </Field>
-        </Block>
-
-        <Block title="10 · Fokus">
-          <WeeklyFocusEditor value={focus} previous={previousFocus} onChange={(value) => onIdeaCaptureChange(writeFocus(idea, value))} />
+          <GradeLegend />
         </Block>
 
         <div className="flex items-center justify-end gap-3 pt-2">

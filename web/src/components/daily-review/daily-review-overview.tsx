@@ -1,3 +1,4 @@
+import { readWeeklyGrade } from "@/lib/report-grades";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { getDailyReviewStatus } from "@/lib/daily-review-status";
@@ -66,14 +67,14 @@ export async function DailyReviewOverview({ today, year, month, week }: {
       daily_review_guardrails(id)
     `).gte("trade_date", selectedWeek).lte("trade_date", sunday),
     db.from("daily_reviews_legacy").select("trade_date, status").gte("trade_date", selectedWeek).lte("trade_date", sunday),
-    db.from("weekly_reviews").select("self_grade,regel,brueche,regime,satz_der_woche,mental_text,hauptbefund,good_trade_text,worst_trade_text,gemeinsame_eigenschaften,regel_konkret")
+    db.from("weekly_reviews").select("self_grade,self_grade_begruendung,regel,brueche,regime,satz_der_woche,mental_text,hauptbefund,good_trade_text,worst_trade_text,gemeinsame_eigenschaften,regel_konkret")
       .eq("iso_year", isoYear).eq("iso_week", isoWeek).maybeSingle(),
   ]);
   const weekly = weeklyReview.data;
   const hasWeeklyReflection = weekly && Object.values(weekly).some((value) => typeof value === "string" && value.trim());
   const weeklyBadge = weeklyReview.error ? statusStyles.unknown
     : !hasWeeklyReflection ? statusStyles.missing
-    : weekly.self_grade && weekly.regel?.trim() ? statusStyles.complete : statusStyles.partial;
+    : (readWeeklyGrade(weekly.self_grade_begruendung, weekly.self_grade).grade || weekly.self_grade) ? statusStyles.complete : statusStyles.partial;
   const currentByDate = new Map(currentReviews.data?.map((row) => [row.trade_date, getDailyReviewStatus(row, row.trade_date)]));
   const legacyByDate = new Map(legacyReviews.data?.map((row) => [row.trade_date, row.status]));
   const days = Array.from({ length: 7 }, (_, index) => shiftTradeDate(selectedWeek, index))

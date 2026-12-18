@@ -5,6 +5,8 @@ import { broker } from "@/app/daily-review/feeds";
 import { exportDaily } from "@/app/daily-review/actions";
 import { fields, eastern, type Snapshot } from "@/lib/review-engine";
 import { readDailyFocus, writeDailyFocus } from "@/lib/daily-report-card";
+import { GradeLegend } from "./grade-legend";
+import { gradeMeaning, reportGrades } from "@/lib/report-grades";
 import { DailyFocusFields, IntradaySegments } from "./daily-report-card";
 import { PackageImport } from "./package-import";
 import { Replay } from "./replay";
@@ -573,7 +575,9 @@ function Extra({
   review,
   hint = "",
   openChart,
+  label,
 }: {
+  label?: string;
   openChart?: (ticker: string) => void;
   name: ExtraKey;
   review: DailyReviewRow;
@@ -587,7 +591,7 @@ function Extra({
   );
   if (name !== "plays")
     return (
-      <Field label={fields[name]}>
+      <Field label={label ?? fields[name]}>
         <ShadowTextarea
           value={value}
           onChange={set}
@@ -1036,7 +1040,7 @@ export function DailyReviewForm({
             )}
           </Block>
 
-          <Block title="Morning Temperature">
+          <Block title="2.1 · Morning Temperature">
             <Field label="Persönliche Lage / Mentales">
               <ShadowTextarea
                 value={personalState}
@@ -1159,15 +1163,18 @@ export function DailyReviewForm({
         </div>
         <div hidden={tab !== 2}>
           <SectionDivider label="Postmarket" />
-          <Block title="6 · Daily Report Card">
+          <Block title="1 · Easiest Money · Move des Tages">
+            <Extra openChart={jump} name="plays" review={review} />
+          </Block>
+          <Block title="Daily Report Card">
             <div className="space-y-2">
-              <h3 className="font-bold">Fokus</h3>
+              <h3 className="font-bold">2 · Fokus</h3>
               <DailyFocusFields habits={dailyHabits}
                 onChange={(habits) => onPostSessionReviewChange(writeDailyFocus(overviewNote, habits))} />
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                Guardrails
+                3 · Guardrails
               </label>
               <div className="space-y-1.5">
                 {DAILY_REVIEW_GUARDRAILS.filter(
@@ -1201,14 +1208,14 @@ export function DailyReviewForm({
                 />
               </div>
             </div>
-            <Field label="Was ich heute gelernt habe">
+            <Field label="4 · Was ich heute gelernt habe">
               <ShadowTextarea
                 value={whatWentWell}
                 onChange={onWhatWentWellChange}
                 placeholder={SHADOW_TEXTS.whatWentWell}
               />
             </Field>
-            <Field label="Was ich ab heute ändern muss">
+            <Field label="5 · Was ich ab heute ändern muss">
               <ShadowTextarea
                 value={whatToImprove}
                 onChange={onWhatToImproveChange}
@@ -1218,29 +1225,32 @@ export function DailyReviewForm({
             </Field>
             <Extra
               name="doing"
+              label="6 · Doing"
               review={review}
               hint="Wie war die Entscheidung mit dem Wissen von damals?"
             />
             <Extra
               name="being"
+              label="7 · Being"
               review={review}
               hint="Wie ging es mir und was hat das verändert?"
             />
-            <Field label="Gesamtüberblick">
+            <Field label="8 · Gesamtüberblick">
               <ShadowTextarea
                 value={overviewNote}
                 onChange={(value) => onPostSessionReviewChange(savedHabits ? writeDailyFocus(value, savedHabits) : value)}
                 placeholder="Meine persönliche Zusammenfassung"
               />
             </Field>
-            <Field label="Self Grade">
-              <input
-                value={selfGrade}
-                onChange={(e) => onSelfGradeChange(e.target.value)}
-                placeholder={SHADOW_TEXTS.selfGrade}
-                className="w-32 rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
-              />
+            <Field label="9 · Self Grade">
+              <select value={selfGrade} onChange={(e) => onSelfGradeChange(e.target.value)}
+                className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground">
+                <option value="">—</option>
+                {selfGrade && !reportGrades.some((grade) => grade === selfGrade) && <option value={selfGrade}>Archiv · {selfGrade}</option>}
+                {reportGrades.map((grade) => <option key={grade} value={grade}>{grade} · {gradeMeaning[grade]}</option>)}
+              </select>
             </Field>
+            <GradeLegend />
           </Block>
 
             {review.what_went_wrong && (
@@ -1254,7 +1264,7 @@ export function DailyReviewForm({
                 </Field>
               </>
             )}
-          <Block title="Long-Entry-Check · Watchlist">
+          <Block title="10 · Long-Entry-Check · Watchlist">
             {snapshot.local?.entryChecks ? (
               <div className="space-y-2">
                 {snapshot.local.entryChecks.items.map(({ ticker, status, entries, fidelity, complete }) => (
@@ -1271,11 +1281,8 @@ export function DailyReviewForm({
               </div>
             ) : <p className="text-sm text-muted-foreground">Der Entry-Check wird mit dem Kurspaket nach dem regulären Handelsschluss gespeichert.</p>}
           </Block>
-          <Block title="Easiest Money · Move des Tages">
-            <Extra openChart={jump} name="plays" review={review} />
-          </Block>
 
-          <Block title="AI-Coaching-Fazit">
+          <Block title="11 · AI-Coaching-Fazit">
             <Extra
               name="coach"
               review={review}

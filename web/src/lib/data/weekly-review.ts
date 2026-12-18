@@ -1,3 +1,4 @@
+import { readWeeklyGrade } from "@/lib/report-grades";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { DECEMBER_PERFORMANCE_HEADERS, DECEMBER_PERFORMANCE_NOTE, DECEMBER_THIRD_WEEK, JUNE_FIRST_WEEK } from "@/lib/weekly-performance";
 import type {
@@ -360,7 +361,7 @@ export async function removeWeeklyTradeCard(id: string): Promise<{ error: string
 }
 
 export async function addMissedCard(
-  reviewId: string
+  reviewId: string, ticker = ""
 ): Promise<{ data: WeeklyReviewMissedRow; error: null } | { data: null; error: string }> {
   try {
     const supabase = getSupabaseAdmin();
@@ -374,7 +375,7 @@ export async function addMissedCard(
 
     const { data, error } = await supabase
       .from("weekly_review_missed")
-      .insert({ review_id: reviewId, ticker: "", sort_order: nextSortOrder })
+      .insert({ review_id: reviewId, ticker, sort_order: nextSortOrder })
       .select("*")
       .single();
 
@@ -529,7 +530,7 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
   if (review.leadership) marktLines.push(`- Leadership: ${review.leadership}`);
   if (review.satz_der_woche) marktLines.push(`- Kommentar zum Wochenverlauf: ${review.satz_der_woche}`);
   if (archive.market?.length) marktLines.push(...archive.market);
-  if (marktLines.length > 0) lines.push("## 2 · Markt der Woche", ...marktLines);
+  if (marktLines.length > 0) lines.push("## 2 · Marktumgebung", ...marktLines);
 
   const mentalLines: string[] = [];
   if (problems) mentalLines.push("### Größte Brüche und Probleme", problems);
@@ -636,8 +637,10 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
     const suffix = role.text ? ` — ${role.text}` : "";
     rollenLines.push(`- ${ROLE_LABELS[role.key]}: ${jaNeinLabel}${suffix}`);
   }
-  if (review.self_grade) rollenLines.push(`- Self Grade: ${review.self_grade}${review.self_grade_begruendung ? ` — ${review.self_grade_begruendung}` : ""}`);
-  if (rollenLines.length > 0) lines.push("## 8 · Rollen-Check & Self-Grade", ...rollenLines);
+  const grade = readWeeklyGrade(review.self_grade_begruendung, review.self_grade);
+  if (grade.grade || grade.historical || grade.note) {
+    rollenLines.push(`- Self Grade: ${grade.grade || (grade.historical ? "Archiv · " + grade.historical : "—")}${grade.note ? " — " + grade.note : ""}`);
+  }
 
   const regelLines: string[] = [];
   if (review.regel) regelLines.push(`- Regel: ${review.regel}`);
@@ -645,9 +648,11 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
   if (review.regel_pruefung) regelLines.push(`- Prüfung: ${review.regel_pruefung}`);
   const { idea, focus } = readFocus(review.idea_capture ?? "");
   if (idea) regelLines.push(`- Idea Capture: ${idea}`);
-  if (regelLines.length > 0) lines.push("## 9 · Die eine Regel für nächste Woche", ...regelLines);
+
   const focusLines = focusMarkdown(focus ?? initialFocus(data.previousFocus, data.earlierFocus));
-  if (focusLines.length) lines.push("## 10 · Fokus", ...focusLines);
+  if (focusLines.length || regelLines.length) lines.push("## Fokus", ...focusLines);
+  if (regelLines.length) lines.push("### Frühere Regeln und Notizen", ...regelLines);
+  if (rollenLines.length) lines.push("## 8 · Rollen-Check & Self-Grade", ...rollenLines);
 
   lines.push(WEEKLY_HANDOVER_MARKDOWN);
 

@@ -61,7 +61,7 @@ export const WEEKLY_MISSED_LEITFRAGEN =
   "Warum sah der Chart nach meinem A+ aus? · Was war es formal (Struktur, Trigger, Reife)? · Gab es einen regelkonformen Entry, und welcher Trigger hätte gehalten (m5/m15/m30/PDH-BO/PB-Entry)? · Warum habe ich ihn nicht genommen — oder war es kein Miss, sondern ein reines Musterbeispiel? · Was hätte ich in Echtzeit wissen können?";
 
 /** §12 — always goes into the export, even on an otherwise empty week. Not editable, not stored as a field. */
-export const WEEKLY_HANDOVER_MARKDOWN = `## 11 · ÜBERGABE AN DIE KI-INSTANZ
+export const WEEKLY_HANDOVER_MARKDOWN = `## Übergabe an die KI-Instanz AN DIE KI-INSTANZ
 
 Daily Reviews der Woche werden separat mitgeliefert — daraus entstehen Block 1 (Zahlen,
 Guardrail-Bilanz), Block 6 (Shadow Log inkl. Performance-Verlauf) sowie Datum und
