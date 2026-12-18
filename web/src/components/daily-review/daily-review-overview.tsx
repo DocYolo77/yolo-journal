@@ -1,7 +1,5 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
-import { WeeklyReviewSection } from "@/components/weekly-review/weekly-review-section";
 import { getDailyReviewStatus } from "@/lib/daily-review-status";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getIsoWeek, getTradingWeekBounds, shiftTradeDate } from "@/lib/trade-date";
@@ -25,12 +23,11 @@ function formatWeek(monday: string) {
   return `${dayFormat.format(new Date(monday))}–${dayFormat.format(new Date(friday))}`;
 }
 
-export async function DailyReviewOverview({ today, year, month, week, startWeekly }: {
+export async function DailyReviewOverview({ today, year, month, week }: {
   today: string;
   year?: string;
   month?: string;
   week?: string;
-  startWeekly: boolean;
 }) {
   const [currentYear, currentMonth] = today.split("-");
   const currentWeek = getTradingWeekBounds(today).weekStart;
@@ -57,7 +54,6 @@ export async function DailyReviewOverview({ today, year, month, week, startWeekl
     weeks.push(monday);
   }
   const selectedWeek = week && weeks.includes(week) ? week : weeks.includes(currentWeek) ? currentWeek : firstMonday;
-  const overviewHref = `/daily-review?year=${selectedYear}&month=${selectedMonth}&week=${selectedWeek}`;
   const sunday = shiftTradeDate(selectedWeek, 6);
   const [currentReviews, legacyReviews] = await Promise.all([
     db.from("daily_reviews").select(`
@@ -151,9 +147,10 @@ export async function DailyReviewOverview({ today, year, month, week, startWeekl
         </section>
         <section id="weekly-review" aria-labelledby="weekly-review-title" className="scroll-mt-4 space-y-4 rounded-lg border-2 border-foreground/30 bg-surface p-4">
           <h2 id="weekly-review-title" className="text-lg font-bold">Weekly Review</h2>
-          <Suspense key={selectedWeek} fallback={<p className="text-sm text-muted-foreground">Weekly Review wird geladen …</p>}>
-            <WeeklyReviewSection key={selectedWeek} monday={selectedWeek} overviewHref={overviewHref} startReview={startWeekly && week === selectedWeek} />
-          </Suspense>
+          <Link href={`/weekly-review?week=${selectedWeek}`} target="_blank" rel="noopener noreferrer" prefetch={false}
+            className="inline-flex rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-surface-hover">
+            Weekly Review öffnen ↗
+          </Link>
         </section>
       </div>
     </div>

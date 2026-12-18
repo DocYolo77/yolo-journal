@@ -1,7 +1,9 @@
 "use client";
 
 import type { WeeklyStudy } from "@/lib/data/weekly-review";
-import type { WeeklyChart } from "./weekly-charts";
+import { Replay } from "@/components/daily-review/replay";
+import { eastern } from "@/lib/review-engine";
+import type { WeeklyChart, WeeklyEntry } from "./weekly-charts";
 import { WeeklyCharts } from "./weekly-charts";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useTransition } from "react";
 import type {
@@ -125,7 +127,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border-2 border-foreground/30 bg-surface/40 p-4">
+    <section id={`weekly-block-${title.split(" ")[0]}`} className="scroll-mt-4 rounded-lg border-2 border-foreground/30 bg-surface/40 p-4">
       <h2 className="mb-4 border-b border-foreground/15 pb-2 text-base font-bold text-foreground">{title}</h2>
       <div className="space-y-4">{children}</div>
     </section>
@@ -260,7 +262,7 @@ function WeeklyTradeCard({
   trade: WeeklyReviewTradeRow;
   tickerSuggestions: string[];
   onUpdate: (id: string, patch: Partial<WeeklyReviewTradeRow>) => void;
-  onRemove: (id: string) => void;
+  onRemove?: (id: string) => void;
 }) {
   const { reportSaving, reportDone } = useReportSave();
   const timersRef = useRef<Partial<Record<string, ReturnType<typeof setTimeout>>>>({});
@@ -299,9 +301,9 @@ function WeeklyTradeCard({
             <option key={s} value={s} />
           ))}
         </datalist>
-        <button type="button" onClick={() => onRemove(trade.id)} className="text-xs text-muted-foreground hover:text-negative">
+        {onRemove && <button type="button" onClick={() => onRemove(trade.id)} className="text-xs text-muted-foreground hover:text-negative">
           Karte entfernen
-        </button>
+        </button>}
       </div>
 
       <Field label="Seite">
@@ -548,7 +550,9 @@ export function WeeklyReviewForm({
   tickerSuggestions,
   studies,
   charts,
+  entries,
 }: {
+  entries: WeeklyEntry[];
   studies: WeeklyStudy[];
   charts: WeeklyChart[] | null;
   review: WeeklyReviewRow;
@@ -829,6 +833,12 @@ export function WeeklyReviewForm({
           <SaveStatusIndicator status={saveStatusState.status} error={saveStatusState.error} />
         </div>
 
+        <nav aria-label="Abschnitte im Weekly Review" className="flex flex-wrap gap-2 rounded-lg border-2 border-foreground/30 p-3 text-sm">
+          {["Zahlen", "Markt", "Mentales", "Trade-Karten", "Universum", "Shadowlist", "Easiest Money Studies", "Demon Finder", "Bester Prozess", "Rollen & Note", "Regel"].map((label, index) => (
+            <a key={label} href={`#weekly-block-${index + 1}`} className="rounded px-2 py-1 font-medium hover:bg-surface-hover hover:underline">{label}</a>
+          ))}
+        </nav>
+
         <Block title="1 · Zahlen & Guardrails">
           <Field label="Wo habe ich selbst die größten Brüche und Probleme gesehen?">
             <ShadowTextarea value={brueche} onChange={onBruecheChange} placeholder={WEEKLY_SHADOW_TEXTS.bruecke} />
@@ -896,8 +906,39 @@ export function WeeklyReviewForm({
 
         <Block title="4 · Trade-Karten">
           <div className="space-y-3">
-            {trades.map((trade) => (
-              <WeeklyTradeCard key={trade.id} trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} onRemove={handleRemoveTradeCard} />
+            {Array.from(new Set(entries.map((entry) => entry.ticker))).map((ticker) => {
+              const tickerEntries = entries.filter((entry) => entry.ticker === ticker);
+              const tickerCharts = (charts ?? []).filter((chart) => chart.ticker === ticker);
+              const latest = tickerCharts.findLast((chart) => chart.chart?.daily.length);
+              return (
+                <details key={ticker} className="rounded-md border-2 border-foreground/20 bg-background p-3">
+                  <summary className="cursor-pointer font-bold">{ticker} · {tickerEntries.length} {tickerEntries.length === 1 ? "Einstieg" : "Einstiege"}</summary>
+                  <div className="sand-review mt-3 space-y-4">
+                    {latest ? <Replay day={latest.day} symbol={ticker} initialDaily chart={latest.chart}
+                      events={tickerCharts.flatMap((chart) => chart.events)} />
+                      : <p className="text-sm">Daily-Kursdaten fehlen im Import.</p>}
+                    {tickerEntries.map((entry) => {
+                      const chart = tickerCharts.find((item) => item.day === entry.day);
+                      const trade = trades.find((item) => item.id === entry.id);
+                      return (
+                        <section key={entry.id} className="space-y-3">
+                          <h3>{eastern(entry.fill.stamp)} ET · {entry.fill.action}</h3>
+                          {chart?.chart?.m5.length ? <Replay day={entry.day} symbol={ticker} entryStamp={entry.fill.stamp}
+                            chart={chart.chart} events={[entry.fill]} />
+                            : <p className="text-sm">m5-Kursdaten fehlen im Import.</p>}
+                          {trade && <WeeklyTradeCard trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} />}
+                        </section>
+                      );
+                    })}
+                  </div>
+                </details>
+              );
+            })}
+            {trades.filter((trade) => !entries.some((entry) => entry.id === trade.id)).map((trade) => (
+              <details key={trade.id} className="rounded-md border-2 border-foreground/20 bg-background p-3" open={!trade.ticker}>
+                <summary className="cursor-pointer font-bold">{trade.ticker || "Neue Trade-Karte"}</summary>
+                <WeeklyTradeCard trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} onRemove={handleRemoveTradeCard} />
+              </details>
             ))}
           </div>
           <button

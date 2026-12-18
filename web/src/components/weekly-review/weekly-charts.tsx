@@ -12,6 +12,13 @@ export type WeeklyChart = {
   events: Snapshot["events"];
 };
 
+export type WeeklyEntry = {
+  id: string;
+  day: string;
+  ticker: string;
+  fill: Snapshot["events"][number];
+};
+
 export function WeeklyCharts({ charts }: { charts: WeeklyChart[] }) {
   const [selected, setSelected] = useState(0);
   const entry = charts[selected];

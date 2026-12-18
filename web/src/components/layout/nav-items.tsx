@@ -24,7 +24,7 @@ const iconProps = {
 export const NAV_ITEMS: NavItem[] = [
   {
     href: "/daily-review",
-    label: "Daily Review",
+    label: "Reviews",
     icon: (
       <svg {...iconProps} aria-hidden="true">
         <rect x="3" y="4" width="18" height="17" rx="2" />

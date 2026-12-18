@@ -8,16 +8,25 @@ export function Replay({
   symbol,
   events,
   chart,
+  initialDaily = false,
+  entryStamp,
 }: {
+  initialDaily?: boolean;
+  entryStamp?: string;
   chart?: Pack["charts"][string];
   day: string;
   symbol: string;
   events: Snapshot["events"];
 }) {
-  const [daily, setDaily] = useState(false);
+  const [daily, setDaily] = useState(initialDaily);
   const rows = daily ? chart?.daily : chart?.m5;
-  const [cursor, seek] = useState(chart?.m5.length ?? 0),
-    [zoom, setZoom] = useState(80),
+  const [cursor, seek] = useState(() => {
+    if (initialDaily) return chart?.daily.length ?? 0;
+    const time = entryStamp ? Date.parse(entryStamp) : NaN;
+    const index = chart?.m5.findIndex((bar) => time >= bar.t && time < bar.t + 300000) ?? -1;
+    return index < 0 ? chart?.m5.length ?? 0 : Math.min(chart!.m5.length, index + 13);
+  }),
+    [zoom, setZoom] = useState(entryStamp ? 35 : 80),
     [play, run] = useState(false);
   useEffect(() => {
     if (!play || !rows) return;
@@ -38,7 +47,7 @@ export function Replay({
   const marks = events.flatMap((e) => {
     const t = Date.parse(e.stamp);
     const i = data.findIndex((b) =>
-      daily ? b.label === day : t >= b.t && t < b.t + 300000,
+      daily ? b.label === eastern(e.stamp).slice(0, 10) : t >= b.t && t < b.t + 300000,
     );
     return i < 0 ? [] : [{ ...e, i }];
   });
@@ -61,12 +70,14 @@ export function Replay({
     <section>
       <div className="controls">
         <b>{symbol}</b>
+        {entryStamp || initialDaily ? <span>{daily ? "Daily" : "m5"}</span> : <>
         <button aria-pressed={daily} onClick={() => frame(true)}>
           Daily
         </button>
         <button aria-pressed={!daily} onClick={() => frame(false)}>
           m5
         </button>
+        </>}
         <button onClick={() => setZoom(Math.max(10, zoom - 20))}>+ Zoom</button>
         <button onClick={() => setZoom(zoom + 20)}>− Zoom</button>
         <button onClick={() => setZoom(rows?.length || 80)}>Gesamt</button>

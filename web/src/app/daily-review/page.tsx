@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { DailyReviewForm } from "@/components/daily-review/daily-review-form";
@@ -15,7 +16,8 @@ export default async function DailyReviewPage({ searchParams }: {
   const { date, year, month, week, weekly } = await searchParams;
   const today = getCurrentTradeDateET();
   if (!date || typeof date !== "string" || !isValidTradeDate(date) || shiftTradeDate(date, 0) !== date) {
-    return <DailyReviewOverview today={today} year={year} month={month} week={week} startWeekly={weekly === "edit"} />;
+    if (weekly === "edit" && typeof week === "string" && isValidTradeDate(week)) redirect(`/weekly-review?week=${week}&edit=1`);
+    return <DailyReviewOverview today={today} year={year} month={month} week={week} />;
   }
   const tradeDate = date;
   const [reviewYear, reviewMonth] = tradeDate.split("-");
