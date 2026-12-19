@@ -3,8 +3,13 @@
 import { useEffect } from "react";
 import { broker } from "@/app/daily-review/feeds";
 import { exportDaily } from "@/app/daily-review/actions";
-import { compute, fields, eastern, floatingPerformance, type Snapshot } from "@/lib/review-engine";
-import { readDailyFocus, writeDailyFocus } from "@/lib/daily-report-card";
+import { compute, extras, fields, eastern, floatingPerformance, type Snapshot } from "@/lib/review-engine";
+import { intradayMarkdown, readDailyFocus, writeDailyFocus } from "@/lib/daily-report-card";
+import { getDailyReviewStatus } from "@/lib/daily-review-status";
+import { visualDailyStart } from "@/lib/review-visuals";
+import { useRouter } from "next/navigation";
+import { GradeChip, ReviewReading, type ReadingGroup } from "./review-reading";
+import { PerformanceHeader } from "./performance-header";
 import { GradeLegend } from "./grade-legend";
 import { gradeMeaning, reportGrades } from "@/lib/report-grades";
 import { DailyFocusFields, IntradaySegments } from "./daily-report-card";
@@ -743,6 +748,9 @@ export function DailyReviewForm({
   };
 }) {
   const saveStatusState = useSaveStatusState();
+  const visual = tradeDate >= visualDailyStart;
+  const router = useRouter();
+  const [reading, setReading] = useState(() => visual && getDailyReviewStatus(review, tradeDate).status === "complete");
   const [watchlist, setWatchlist] = useState(initialWatchlist);
   const [tab, select] = useState(0),
     [ticker, pick] = useState("");
@@ -929,6 +937,52 @@ export function DailyReviewForm({
   );
   const { note: overviewNote, rows: savedHabits } = readDailyFocus(postSessionReview);
   const dailyHabits = savedHabits ?? focusHabits.map((behavior) => ({ behavior, grade: "", comment: "" }));
+  const grade = selfGrade.trim();
+  const guardrailRules = DAILY_REVIEW_GUARDRAILS.filter((rule) => !["freq_stop", "stop_sacred"].includes(rule.key));
+  const guardrailStatus = new Map(initialGuardrails.map((row) => [row.guardrail_key, row]));
+  const held = guardrailRules.filter((rule) => {
+    const status = guardrailStatus.get(rule.key)?.status;
+    return status === "held" || status === "override";
+  }).length;
+  const reviewReading: ReadingGroup[][] = [
+    [
+      { title: "Risk Assessment", fields: [
+        ["Risiko", riskPct && riskPct + " %"], ["1% in USD", rValueUsd],
+        ["Watchlist", watchlist.map(({ ticker }) => ticker).join(", ")], ["Traktion", tractionRecentTrades],
+      ] },
+      { title: "Premarket Plan", fields: [["Gameplan", sessionPlan], ["Marktkontext", review.market_context], ["Opportunity Spike", opportunitySpike]] },
+      { title: "Morning Temperature", content: focusLevel ? <span className="review-pill">Fokus {focusLevel}/5</span> : undefined,
+        fields: [["Persönliche Lage", personalState], ["Reminders", review.reminders], ["Fokus für heute", focusHabits.join(" · ")]] },
+    ],
+    [
+      { title: "Intraday Report Card", fields: [["Verlauf", intradayMarkdown(intradayNote)]] },
+      { title: "Trades & Portfolio", fields: [["Trade-Kommentare", tradesNotes], ["Portfolio Management", portfolioManagement],
+        ...snapshot.events.map((event) => [event.symbol, `${eastern(event.stamp).slice(11)} ET · ${event.action} · ${event.price.toFixed(3)} USD`] as const)] },
+    ],
+    [
+      { title: "Easiest Money", fields: extras({ plays: review.plays }).map(([label, value]) => [label, value]) },
+      { title: "Fokus", fields: [], content: dailyHabits.some((row) => row.grade || row.comment) ?
+        <ul className="review-focus-read">{dailyHabits.map((row) => <li key={row.behavior}><strong>{row.behavior}</strong>
+          {row.grade && <GradeChip grade={row.grade} />} {row.comment}</li>)}</ul> : undefined },
+      { title: "Guardrails", content: <div className="review-inline">
+        <strong>{held}/{guardrailRules.length} eingehalten</strong>
+        {guardrailRules.map((rule) => {
+          const row = guardrailStatus.get(rule.key);
+          return <span key={rule.key} className="review-pill" data-status={row?.status} title={row?.note ?? undefined}>
+            {rule.key === "own_trigger" ? "Entry abgewartet" : rule.label} · {row ? GUARDRAIL_STATUS_LABELS[row.status] : "offen"}
+          </span>;
+        })}
+      </div>, fields: [["Notizen", guardrailsNote], ...initialGuardrails.filter((row) => row.note).map((row) =>
+        [guardrailRules.find((rule) => rule.key === row.guardrail_key)?.label ?? row.guardrail_key, row.note] as const)] },
+      { title: "Was ich heute gelernt habe", fields: [["", whatWentWell]] },
+      { title: "Was ich ab heute ändern muss", fields: [["", whatToImprove]] },
+      { title: "Doing", fields: [["", review.doing]] },
+      { title: "Being", fields: [["", review.being]] },
+      { title: "Gesamtüberblick", fields: [["", overviewNote], ["Was nicht gut lief", whatWentWrong]] },
+      { title: "Self Grade", fields: [], content: grade ? <GradeChip grade={grade} /> : undefined },
+      { title: "AI-Coaching-Fazit", fields: [["", review.coach]] },
+    ],
+  ];
 
   function handleAddTradeCard() {
     startTransition(async () => {
@@ -977,13 +1031,19 @@ export function DailyReviewForm({
 
   return (
     <SaveStatusContext.Provider value={contextValue}>
-      <div className="space-y-4">
+      <div className={visual ? "space-y-4 review-v2" : "space-y-4"}>
         <div className="flex items-center justify-end">
           <SaveStatusIndicator
             status={saveStatusState.status}
             error={saveStatusState.error}
           />
+          {visual && <button type="button" className="ml-3" aria-pressed={reading} onClick={() => {
+            if (!reading) router.refresh();
+            setReading(!reading);
+          }}>{reading ? "Bearbeiten" : "Lesen"}</button>}
         </div>
+        {visual && <PerformanceHeader snapshot={snapshot} nlv={parseOptionalNumber(nlvClose).value}
+          override={parseOptionalNumber(rValueUsd).value} grade={grade} held={held} rules={guardrailRules.length} />}
         <nav className="controls">
           {["Premarket", "Trading Session", "Postmarket", "Charts"].map(
             (title, i) => (
@@ -1000,12 +1060,13 @@ export function DailyReviewForm({
         <div className="controls">
           <small>{snapshot.notice}</small>
         </div>
-        <PackageImport
+        <div hidden={reading}><PackageImport
           day={tradeDate}
           snapshot={snapshot}
           done={() => retry((r) => r + 1)}
-        />
-        <div hidden={tab !== 0}>
+        /></div>
+        {reading && tab < 3 && <ReviewReading groups={reviewReading[tab]} />}
+        <div hidden={tab !== 0 || reading}>
           <Block title="1 · Risk Assessment">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Field label="Risk %">
@@ -1151,7 +1212,7 @@ export function DailyReviewForm({
             </div>
           </Block>
         </div>
-        <div hidden={tab !== 1}>
+        <div hidden={tab !== 1 || reading}>
           <SectionDivider label="Trading Session" />
 
           <Block title="4 · Intraday Report Card">
@@ -1268,7 +1329,7 @@ export function DailyReviewForm({
             )}
           </Block>
         </div>
-        <div hidden={tab !== 2}>
+        <div hidden={tab !== 2 || reading}>
           <SectionDivider label="Postmarket" />
           <SessionPerformance snapshot={snapshot} />
           <Block title="6 · Easiest Money · Move des Tages">

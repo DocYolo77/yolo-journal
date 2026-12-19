@@ -178,10 +178,21 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
   return { events, pulse, incomplete, performance, openEntries };
 }
 export type Snapshot = ReturnType<typeof compute> & {
+  openingNlvUsd?: number;
   notice: string;
   local?: import("./review-package").Pack;
   equity?: import("./review-package").EquitySeries;
 };
+
+export function alternatePerformance(snapshot: Snapshot, recordedClose: number | null = null) {
+  const base = snapshot.openingNlvUsd ?? null;
+  const close = snapshot.local?.closingNlvUsd ?? recordedClose;
+  const net = base != null && close != null ? close - base : null;
+  const { gainsUsd, lossesUsd, missingUsd } = snapshot.performance;
+  const realized = snapshot.local && !missingUsd && !snapshot.incomplete ? gainsUsd + lossesUsd : null;
+  const percent = (value: number | null) => value == null || !base ? null : value / base * 100;
+  return { base, close, net, realized, positionChange: net != null && realized != null ? net - realized : null, percent };
+}
 
 export function floatingPerformance(snapshot: Snapshot) {
   const positions = snapshot.local?.positions;

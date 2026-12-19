@@ -6,6 +6,7 @@ import { checkDailyEntries } from "@/lib/daily-entry-check";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getAggregateBars } from "@/lib/market-data/massive-client";
 import { shiftTradeDate } from "@/lib/trade-date";
+import { visualDailyStart } from "@/lib/review-visuals";
 import { createHash } from "node:crypto";
 async function latest(day: string) {
   const db = await getSupabaseAuthServerClient();
@@ -117,6 +118,13 @@ export async function uploadPackage(day: string, raw: string) {
 }
 export async function broker(day: string): Promise<Snapshot> {
   const current = await latest(day);
+  let openingNlvUsd = current?.pack.openingNlvUsd;
+  if (day >= visualDailyStart && openingNlvUsd === undefined) {
+    const { data } = await getSupabaseAdmin().from("daily_reviews").select("nlv_close")
+      .lt("trade_date", day).gte("trade_date", shiftTradeDate(day, -7))
+      .gt("nlv_close", 0).order("trade_date", { ascending: false }).limit(1).maybeSingle();
+    openingNlvUsd = data?.nlv_close ?? undefined;
+  }
   let equity = current?.pack.equity;
   if (!equity) {
     const db = await getSupabaseAuthServerClient();
@@ -135,6 +143,7 @@ export async function broker(day: string): Promise<Snapshot> {
   if (!current)
     return {
       ...compute([], day),
+      openingNlvUsd,
       equity,
       notice: "Noch kein lokaler Import für diesen Tag.",
     };
@@ -145,6 +154,7 @@ export async function broker(day: string): Promise<Snapshot> {
   );
   return {
     ...result,
+    openingNlvUsd,
     equity,
     local: pack,
     notice:

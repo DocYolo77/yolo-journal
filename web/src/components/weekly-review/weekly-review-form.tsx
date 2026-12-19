@@ -5,6 +5,9 @@ import type { WeeklyStatistics } from "@/lib/weekly-statistics";
 import { coverageMarkdown, type CoverageData } from "@/lib/stock-coverage";
 import { StockCoverage } from "./stock-coverage";
 import { GradeLegend } from "@/components/daily-review/grade-legend";
+import { GradeChip, ReviewReading, type ReadingGroup } from "@/components/daily-review/review-reading";
+import { visualWeeklyStart } from "@/lib/review-visuals";
+import "@/components/daily-review/sand.css";
 import { gradeMeaning, readWeeklyGrade, reportGrades, writeWeeklyGrade } from "@/lib/report-grades";
 import { initialFocus, readFocus, writeFocus, type WeeklyFocus } from "@/lib/weekly-focus";
 import { WeeklyFocusEditor } from "./weekly-focus";
@@ -596,6 +599,8 @@ export function WeeklyReviewForm({
   tickerSuggestions: string[];
 }) {
   const saveStatusState = useSaveStatusState();
+  const visual = review.week_start >= visualWeeklyStart;
+  const [reading, setReading] = useState(() => visual && Boolean(readWeeklyGrade(review.self_grade_begruendung, review.self_grade).grade || review.self_grade));
   const contextValue = useMemo(
     () => ({ reportSaving: saveStatusState.reportSaving, reportDone: saveStatusState.reportDone }),
     [saveStatusState.reportSaving, saveStatusState.reportDone]
@@ -872,11 +877,44 @@ export function WeeklyReviewForm({
     </details> : null;
   };
 
+  const focusRead = readFocus(ideaCapture).focus;
+  const readingGroups: ReadingGroup[] = [
+    { title: "Marktumgebung", id: "weekly-block-2", content: regime ? <span className="review-pill">{regime}</span> : undefined,
+      fields: [["Kommentar zum Wochenverlauf", satzDerWoche], ["Leadership", leadership], ["Bias-Wechsel", biasFlipText]] },
+    { title: "Mentaler Zustand & Demon Finder", id: "weekly-block-3",
+      content: fokus ? <span className="review-pill">Fokus {fokus}/5</span> : undefined,
+      fields: [["Mentales", mentalText], ["Muster", mentalTags.join(" · ")], ...WEEKLY_DEMON_ITEMS
+        .filter((item) => demonState[item.key]?.aktiv || demonState[item.key]?.text).map((item) =>
+          [item.label, demonState[item.key]?.text || "Beobachtet"] as const)] },
+    { title: "Trade-Karten", id: "weekly-block-4", fields: [],
+      content: trades.length ? <div className="review-read-trades">{trades.map((trade) =>
+        <details key={trade.id}><summary>{trade.ticker} · {trade.seite}</summary>
+          <div className="review-inline">{[trade.grade_selektion, trade.grade_entry, trade.grade_management].map((value, i) =>
+            value && <span key={i}>{["Selektion", "Entry", "Management"][i]} <GradeChip grade={value} /></span>)}</div>
+          <p>{[trade.setup, trade.trigger_tactic, trade.verlauf, trade.prozess_vs_ergebnis].filter(Boolean).join("\n\n")}</p>
+        </details>)}</div> : undefined },
+    { title: "Stock Selection & Coverage", id: "weekly-block-5", fields: [
+      ["Hauptbefund", hauptbefund], ["Research", researchFragen], ["Wochen-Watchlist", coverage.watchlist.join(", ")],
+      ["Gehandelt", coverage.traded.join(", ")], ["Shadowlist", coverage.shadowlist.join(", ")],
+    ] },
+    { title: "Easiest Money Studies", id: "weekly-block-6", fields: [
+      ...studies.map((study) => [study.ticker, study.note] as const),
+      ...missed.map((item) => [item.ticker, item.text] as const), ["Was will ich visuell internalisieren?", gemeinsameEigenschaften],
+    ] },
+    { title: "Bester Prozess der Woche", id: "weekly-block-7", fields: [[goodTradeTicker, goodTradeText]] },
+    { title: "Fokus", id: "weekly-block-Fokus", fields: [["Gelernt", focusRead?.learned], ["Was ich ändere", focusRead?.changes]],
+      content: focusRead?.habits.some((row) => row.behavior) ? <ul className="review-focus-read">{focusRead.habits.filter((row) => row.behavior).map((row, i) =>
+        <li key={i}><strong>{row.behavior}</strong> {row.grade && <GradeChip grade={row.grade} />} {row.reflection} {row.decision}</li>)}</ul> : undefined },
+    { title: "Rollen & Self Grade", id: "weekly-block-8", fields: [
+      ["Stockpicker", rolleStockpickerText], ["Allocator", rolleAllocatorText], ["Operator", rolleOperatorText], ["Begründung", weeklyGrade.note],
+    ], content: weeklyGrade.grade ? <GradeChip grade={weeklyGrade.grade} /> : undefined },
+  ];
   return (
     <SaveStatusContext.Provider value={contextValue}>
-      <div className="space-y-4">
+      <div className={visual ? "space-y-4 sand-review review-v2 weekly-visual" : "space-y-4"}>
         <div className="flex items-center justify-end">
           <SaveStatusIndicator status={saveStatusState.status} error={saveStatusState.error} />
+          {visual && <button type="button" className="ml-3" aria-pressed={reading} onClick={() => setReading(!reading)}>{reading ? "Bearbeiten" : "Lesen"}</button>}
         </div>
 
         <nav aria-label="Abschnitte im Weekly Review" className="flex flex-wrap gap-2 rounded-lg border-2 border-foreground/30 p-3 text-sm">
@@ -892,6 +930,8 @@ export function WeeklyReviewForm({
           {historical("source", "Originalquelle und weitere Archivnotizen")}
         </Block>
 
+        {reading && <ReviewReading groups={readingGroups} />}
+        <div hidden={reading}>
         <Block title="2 · Marktumgebung">
           {historical("market", "Marktumfeld aus dem Archiv")}
           <Field label="Regime">
@@ -1204,6 +1244,7 @@ export function WeeklyReviewForm({
           </div>
           <GradeLegend />
         </Block>
+        </div>
 
         <div className="flex items-center justify-end gap-3 pt-2">
           {markdownState.status === "error" ? <span className="text-xs text-negative">{markdownState.message}</span> : null}
