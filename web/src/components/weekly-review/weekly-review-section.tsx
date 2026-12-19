@@ -10,6 +10,8 @@ import type { WeeklyReviewTradeRow } from "@/lib/supabase/types";
 import { shiftTradeDate } from "@/lib/trade-date";
 import type { WeeklyChart, WeeklyEntry } from "./weekly-charts";
 import { WeeklyReviewForm } from "./weekly-review-form";
+import { visualWeeklyStart } from "@/lib/review-visuals";
+import type { DemonWeek } from "./weekly-mental-viz";
 
 export async function WeeklyReviewSection({ monday, startReview }: {
   monday: string;
@@ -27,7 +29,7 @@ export async function WeeklyReviewSection({ monday, startReview }: {
     );
   }
 
-  const [tickerSuggestions, chartDays] = await Promise.all([
+  const [tickerSuggestions, chartDays, demonArchive] = await Promise.all([
     getWeeklyTickerSuggestions(),
     monday < "2026-12-14" ? null : Promise.all(Array.from({ length: 5 }, async (_, offset) => {
       const day = shiftTradeDate(monday, offset);
@@ -41,7 +43,15 @@ export async function WeeklyReviewSection({ monday, startReview }: {
       }));
       return { charts, snapshot };
     })),
+    monday >= visualWeeklyStart ? getSupabaseAdmin().from("weekly_reviews")
+      .select("week_start,weekly_review_demons(demon_key,aktiv)").gte("week_start", shiftTradeDate(monday, -63))
+      .lte("week_start", monday) : null,
   ]);
+  const demonHistory: DemonWeek[] = Array.from({ length: 10 }, (_, i) => {
+    const week = shiftTradeDate(monday, (i - 9) * 7);
+    const match = demonArchive?.data?.find((row) => row.week_start === week);
+    return { week, documented: Boolean(match?.weekly_review_demons.length), active: match?.weekly_review_demons.filter((row) => row.aktiv).map((row) => row.demon_key) ?? [] };
+  });
 
   const charts = chartDays?.flatMap((day) => day.charts) ?? null;
   const packs = chartDays?.flatMap(({ snapshot }) => snapshot?.local ? [snapshot.local] : []) ?? [];
@@ -119,6 +129,6 @@ export async function WeeklyReviewSection({ monday, startReview }: {
 
   return <>
     {entryError && <p className="text-sm text-negative">Einige Eingabefelder für automatische Trade-Karten konnten nicht geladen werden.</p>}
-    <WeeklyReviewForm {...data} charts={charts} entries={entries} statistics={statistics} coverage={coverage} tickerSuggestions={tickerSuggestions} />
+    <WeeklyReviewForm {...data} charts={charts} entries={entries} statistics={statistics} coverage={coverage} tickerSuggestions={tickerSuggestions} demonHistory={demonHistory} />
   </>;
 }

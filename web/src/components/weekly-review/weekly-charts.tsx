@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Replay } from "@/components/daily-review/replay";
 import type { Snapshot } from "@/lib/review-engine";
 import type { Pack } from "@/lib/review-package";
+import { visualWeeklyStart } from "@/lib/review-visuals";
 
 export type WeeklyChart = {
   day: string;
@@ -37,7 +38,7 @@ export function WeeklyCharts({ charts }: { charts: WeeklyChart[] }) {
             </select>
           </label>
           {entry.chart?.daily.length || entry.chart?.m5.length ? (
-            <Replay key={`${entry.day}-${entry.ticker}`} day={entry.day} symbol={entry.ticker} chart={entry.chart} events={entry.events} />
+            <Replay key={`${entry.day}-${entry.ticker}`} day={entry.day} symbol={entry.ticker} chart={entry.chart} events={entry.events} cleanMarks={entry.day >= visualWeeklyStart} />
           ) : <p className="text-sm text-muted-foreground">Für diesen Ticker sind im Daily Review noch keine Kursdaten importiert.</p>}
         </>
       ) : <p className="text-sm text-muted-foreground">Für diese Woche sind noch keine Studien oder importierten Ausführungen vorhanden.</p>}

@@ -1,5 +1,6 @@
 import { useState, type PointerEvent } from "react";
 import type { EquitySeries } from "@/lib/review-package";
+import { inPercent, visualDailyStart } from "@/lib/review-visuals";
 
 const colors = ["var(--review-equity)", "var(--review-ema10)", "var(--review-ema20)"];
 const labels = ["Equity", "EMA10", "EMA20"];
@@ -58,6 +59,9 @@ export function EquityCurve({
     (typeof windows)[number]["key"] | "year" | number
   >("year");
   const values = points.map((point) => point.value);
+  const upgraded = tradeDate >= visualDailyStart;
+  let highWater = -Infinity;
+  const peaks = values.map((value) => highWater = Math.max(value, highWater));
   const lines = [values, ema(values, 10), ema(values, 20)];
   const last = points.length - 1;
   const year = tradeDate.slice(0, 4);
@@ -84,7 +88,7 @@ export function EquityCurve({
   const active = Math.max(start, Math.min(hovered ?? selected ?? last, last));
   const visible = lines.map((line) => line.slice(start));
   const min = Math.min(...visible.flat());
-  const max = Math.max(...visible.flat());
+  const max = Math.max(...visible.flat(), ...(upgraded ? peaks.slice(start) : []));
   const pad = (max - min) * 0.06 || 1;
   const x = (i: number) => 56 + ((i - start) * 522) / Math.max(1, last - start);
   const y = (value: number) =>
@@ -112,7 +116,9 @@ export function EquityCurve({
       className="my-4 rounded-md border border-border p-3"
       style={{ background: "var(--review-panel)" }}
     >
-      <figcaption className="font-bold">Equity Curve {year}</figcaption>
+      <figcaption className="flex flex-wrap justify-between gap-2 font-bold">Equity Curve {year}
+        {upgraded && <span className="text-sm text-muted-foreground">{inPercent((values[last] / peaks[last] - 1) * 100)} vom Hoch</span>}
+      </figcaption>
       <small>
         IBKR TWR · Jahresstart = 100 · bis{" "}
         {date.format(new Date(points.at(-1)!.day))}
@@ -172,6 +178,14 @@ export function EquityCurve({
             </text>
           </g>
         ))}
+        {upgraded && <>
+          <polygon fill="var(--review-fall)" fillOpacity=".15" points={[
+            ...peaks.slice(start).map((value, i) => `${x(start + i)},${y(value)}`),
+            ...values.slice(start).map((value, i) => `${x(start + i)},${y(value)}`).reverse(),
+          ].join(" ")} />
+          <polyline fill="none" stroke="var(--muted-foreground)" strokeDasharray="4 4" strokeWidth="1"
+            points={peaks.slice(start).map((value, i) => `${x(start + i)},${y(value)}`).join(" ")} />
+        </>}
         {visible.map((line, i) => (
           <polyline
             key={labels[i]}

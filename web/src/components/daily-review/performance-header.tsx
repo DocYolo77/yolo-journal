@@ -30,21 +30,21 @@ function RiskEntryEditor({ day, entry, onSaved }: { day: string; entry: Snapshot
   </form>;
 }
 
-export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules, plan, reading, showPositions, onSaved }: {
+export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules, plan, reading, showPositions, onSaved, tolerance, onTolerance }: {
   snapshot: Snapshot; nlv: number | null; override: number | null; grade: string; held: number; rules: number;
   plan: number | null; reading: boolean; showPositions: boolean; onSaved: () => void;
+  tolerance: number; onTolerance: (value: number) => void;
 }) {
   const [heatLimit, setHeatLimit] = useState(2);
-  const [tolerance, setTolerance] = useState(20);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const limit = Number(localStorage.getItem("journal-heat-limit"));
       const sizing = Number(localStorage.getItem("journal-sizing-tolerance"));
       if (limit > 0) setHeatLimit(limit);
-      if (sizing > 0) setTolerance(sizing);
+      if (sizing > 0) onTolerance(sizing);
     });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [onTolerance]);
   const m = reviewMetrics(snapshot, nlv, plan);
   const { base, close, net, realized, positionChange, rows } = m;
   const percent = (value: number | null) => value == null || !base ? null : value / base * 100;
@@ -138,7 +138,7 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
           <td>{r(m.floatingR.value)} ({m.floatingR.covered}/{rows.length})</td><td /></tr></tfoot>
       </table></div>
       {!reading && snapshot.local && <details><summary>Initialstop und Risk State nachtragen</summary>
-        {snapshot.openEntries.map((entry) => <RiskEntryEditor key={entry.id} day={snapshot.local!.day} entry={entry} onSaved={onSaved} />)}
+        {[...snapshot.openEntries, ...m.closed].map((entry) => <RiskEntryEditor key={entry.id} day={snapshot.local!.day} entry={entry} onSaved={onSaved} />)}
       </details>}
     </div>}
     {snapshot.local && <p className="review-performance-foot">
@@ -151,7 +151,7 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
         const n = event.target.valueAsNumber; if (n > 0) { setHeatLimit(n); localStorage.setItem("journal-heat-limit", String(n)); }
       }} /></label>
       <label>Sizing-Toleranz (%) <input aria-label="Sizing-Toleranz in Prozent" type="number" min="1" value={tolerance} onChange={(event) => {
-        const n = event.target.valueAsNumber; if (n > 0) { setTolerance(n); localStorage.setItem("journal-sizing-tolerance", String(n)); }
+        const n = event.target.valueAsNumber; if (n > 0) { onTolerance(n); localStorage.setItem("journal-sizing-tolerance", String(n)); }
       }} /></label>
     </details>}
   </section>;

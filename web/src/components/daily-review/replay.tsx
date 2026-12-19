@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Pack } from "@/lib/review-package";
-import { dailySessionDate, eastern, type Snapshot } from "@/lib/review-engine";
+import { berlinTime, dailySessionDate, eastern, type Snapshot } from "@/lib/review-engine";
 import type { MassiveAggBar as Bar } from "@/lib/market-data/massive-client";
 import { weeklyExitLabel } from "@/lib/weekly-execution";
 
@@ -17,10 +17,12 @@ export function Replay({
   initialDaily = false,
   fixedTimeframe = initialDaily,
   entryStamp,
+  cleanMarks = false,
 }: {
   initialDaily?: boolean;
   fixedTimeframe?: boolean;
   entryStamp?: string;
+  cleanMarks?: boolean;
   chart?: Pack["charts"][string];
   day: string;
   symbol: string;
@@ -66,10 +68,10 @@ export function Replay({
     );
     return i < 0 ? [] : [{ ...e, i, number: index + 1, label: weeklyExitLabel(e) }];
   });
-  const entryStops = daily ? [] : marks.filter((mark) =>
+  const entryStops = daily || cleanMarks ? [] : marks.filter((mark) =>
     mark.initial_stop !== undefined && /^(Entry|Add) /.test(mark.action),
   );
-  const stop = marks.length && !events.some((event) => event.initial_stop !== undefined) ? chart?.stop : undefined;
+  const stop = !cleanMarks && marks.length && !events.some((event) => event.initial_stop !== undefined) ? chart?.stop : undefined;
   const slots = new Map<number, number>();
   const placedMarks = marks.map((mark) => {
     const slot = slots.get(mark.i) ?? 0;
@@ -258,7 +260,7 @@ export function Replay({
                 const a = x(e.i);
                 const below = stopOut ? e.qty < 0 : e.qty > 0;
                 const b = below ? y(candle.l) + 12 + e.slot * 14 : y(candle.h) - 12 - e.slot * 14;
-                const description = `${eastern(e.stamp)} ET · ${e.label} · ${e.price.toFixed(3)} USD`;
+                const description = `${eastern(e.stamp)} ET · ${e.label} · ${e.price.toFixed(3)} USD${cleanMarks ? ` · ${berlinTime(e.stamp)} DE` : ""}`;
                 return (
                   <g key={e.id} tabIndex={0} role="img" aria-label={description}>
                     <title>{description}</title>
@@ -292,11 +294,12 @@ export function Replay({
             <div className="mt-2 text-sm" aria-label="Ausführungen im sichtbaren Ausschnitt">
               <ul className="mt-2 flex flex-wrap gap-2">
                 {placedMarks.map((e) => (
-                  <li key={e.id} className="rounded border border-border px-2 py-1 font-mono text-xs">
+                  <li key={e.id} className={`rounded border border-border px-2 py-1 text-xs ${cleanMarks ? "font-sans tabular-nums" : "font-mono"}`}>
                     <strong className={e.qty > 0 ? "text-positive" : "text-negative"}>
                       {e.label === "Stop-Out" ? "×" : e.number} · {e.label}
                     </strong>
                     {" · "}{eastern(e.stamp).slice(11)} ET · {e.price.toFixed(3)} USD
+                    {cleanMarks && <small className="ml-2 text-muted-foreground">{berlinTime(e.stamp)} DE</small>}
                     {e.initial_stop !== undefined ? ` · Initialstop ${e.initial_stop.toFixed(2)} USD` : ""}
                   </li>
                 ))}

@@ -1,6 +1,7 @@
 "use client";
 
 import { gradeMeaning, reportGrades } from "@/lib/report-grades";
+import { intradayBerlin } from "@/lib/review-engine";
 import { defaultIntraday, readIntraday, writeIntraday, type DailyHabit, type IntradayRow } from "@/lib/daily-report-card";
 
 const fieldClass = "w-full rounded-md border border-border bg-surface px-2.5 py-2 text-sm text-foreground";
@@ -29,7 +30,7 @@ export function DailyFocusFields({ habits, onChange }: { habits: DailyHabit[]; o
   </div>;
 }
 
-export function IntradaySegments({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function IntradaySegments({ value, onChange, day }: { value: string; onChange: (value: string) => void; day?: string }) {
   const { note, rows: saved } = readIntraday(value);
   const legacyTimes = ["09:30–11:00", "11:00–12:00", "12:00–14:00", "14:00–16:00"];
   const usedLegacyTemplate = legacyTimes.every((time, index) => saved?.[index]?.time === time);
@@ -45,7 +46,8 @@ export function IntradaySegments({ value, onChange }: { value: string; onChange:
             const update = (patch: Partial<IntradayRow>) => write(rows.map((item, i) => i === index ? { ...item, ...patch } : item));
             return <tr key={index} className="border-t border-border align-top">
               <td className="p-2"><input className={fieldClass} aria-label={`Zeitfenster ${index + 1}`} value={row.time} placeholder="z. B. 10:45"
-                onChange={(event) => update({ time: event.target.value })} /></td>
+                onChange={(event) => update({ time: event.target.value })} />
+                {day && /\d:\d{2}/.test(row.time) && <small className="text-muted-foreground">{intradayBerlin(day, row.time)} DE</small>}</td>
               <td className="p-2"><Grade label={`Note für Zeitfenster ${index + 1}`} value={row.grade} options={reportGrades} onChange={(grade) => update({ grade })} /></td>
               <td className="p-2"><textarea className={fieldClass} aria-label={`Kommentar für Zeitfenster ${index + 1}`} rows={2} placeholder="Wie habe ich reagiert?"
                 value={row.comment} onChange={(event) => update({ comment: event.target.value })} /></td>

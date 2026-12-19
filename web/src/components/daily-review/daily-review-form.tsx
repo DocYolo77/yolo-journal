@@ -3,14 +3,16 @@
 import { useEffect } from "react";
 import { broker } from "@/app/daily-review/feeds";
 import { exportDaily } from "@/app/daily-review/actions";
-import { compute, extras, fields, eastern, floatingPerformance, type Snapshot } from "@/lib/review-engine";
+import { berlinTime, compute, extras, fields, eastern, floatingPerformance, type Snapshot } from "@/lib/review-engine";
 import { intradayMarkdown, readDailyFocus, writeDailyFocus } from "@/lib/daily-report-card";
 import { getDailyReviewStatus } from "@/lib/daily-review-status";
-import { visualDailyStart } from "@/lib/review-visuals";
+import { decimal, visualDailyStart } from "@/lib/review-visuals";
 import { useRouter } from "next/navigation";
 import { GradeChip, ReviewReading, type ReadingGroup } from "./review-reading";
 import { PerformanceHeader } from "./performance-header";
 import { RiskBars } from "./risk-bars";
+import { SignedRBar } from "./risk-bars";
+import { EntryCheckGrid, ExecutionTimeline } from "./execution-viz";
 import { tractionR } from "@/lib/performance-metrics";
 import { GradeLegend } from "./grade-legend";
 import { gradeMeaning, reportGrades } from "@/lib/report-grades";
@@ -754,6 +756,7 @@ export function DailyReviewForm({
   const visual = tradeDate >= visualDailyStart;
   const router = useRouter();
   const [reading, setReading] = useState(() => visual && getDailyReviewStatus(review, tradeDate).status === "complete");
+  const [sizingTolerance, setSizingTolerance] = useState(20);
   const [watchlist, setWatchlist] = useState(initialWatchlist);
   const [tab, select] = useState(0),
     [ticker, pick] = useState("");
@@ -959,8 +962,9 @@ export function DailyReviewForm({
     ],
     [
       { title: "Intraday Report Card", fields: [["Verlauf", intradayMarkdown(intradayNote)]] },
-      { title: "Trades & Portfolio", fields: [["Trade-Kommentare", tradesNotes], ["Portfolio Management", portfolioManagement],
-        ...snapshot.events.map((event) => [event.symbol, `${eastern(event.stamp).slice(11)} ET · ${event.action} · ${event.price.toFixed(3)} USD`] as const)] },
+      { title: "Trades & Portfolio", content: snapshot.events.length ? <ExecutionTimeline snapshot={snapshot} pick={jump} /> : undefined,
+        fields: [["Trade-Kommentare", tradesNotes], ["Portfolio Management", portfolioManagement],
+        ...snapshot.events.map((event) => [event.symbol, `${eastern(event.stamp).slice(11)} ET · ${berlinTime(event.stamp)} DE · ${event.action} · ${event.price.toFixed(3)} USD`] as const)] },
     ],
     [
       { title: "Easiest Money", fields: extras({ plays: review.plays }).map(([label, value]) => [label, value]) },
@@ -984,6 +988,8 @@ export function DailyReviewForm({
       { title: "Gesamtüberblick", fields: [["", overviewNote], ["Was nicht gut lief", whatWentWrong]] },
       { title: "Self Grade", fields: [], content: grade ? <GradeChip grade={grade} /> : undefined },
       { title: "AI-Coaching-Fazit", fields: [["", review.coach]] },
+      { title: "Long-Entry-Check", fields: [], content: snapshot.local?.entryChecks?.items.length
+        ? <EntryCheckGrid checks={snapshot.local.entryChecks} /> : undefined },
     ],
   ];
 
@@ -1048,6 +1054,7 @@ export function DailyReviewForm({
         {visual && <PerformanceHeader snapshot={snapshot} nlv={parseOptionalNumber(nlvClose).value}
           override={parseOptionalNumber(rValueUsd).value} grade={grade} held={held} rules={guardrailRules.length}
           plan={parseOptionalNumber(riskPct).value} reading={reading} showPositions={tab === 2}
+          tolerance={sizingTolerance} onTolerance={setSizingTolerance}
           onSaved={() => retry((revision) => revision + 1)} />}
         <nav className="controls">
           {["Premarket", "Trading Session", "Postmarket", "Charts"].map(
@@ -1229,11 +1236,12 @@ export function DailyReviewForm({
           <SectionDivider label="Trading Session" />
 
           <Block title="4 · Intraday Report Card">
-            <IntradaySegments value={intradayNote} onChange={setIntradayNote} />
+            <IntradaySegments value={intradayNote} onChange={setIntradayNote} day={visual ? tradeDate : undefined} />
           </Block>
 
           <Block title="5 · Trades & Portfolio">
-            <h3>Ausführungen · deutsche Zeit</h3>
+            <h3>{visual ? "Ausführungen · ET / deutsche Zeit" : "Ausführungen · deutsche Zeit"}</h3>
+            {visual && <ExecutionTimeline snapshot={snapshot} pick={jump} />}
             {snapshot.events.map((e) => {
               const action = e.action.startsWith("Entry") ? "NEW"
                 : e.action.startsWith("Add") ? "ADD"
@@ -1250,6 +1258,10 @@ export function DailyReviewForm({
               const initialUsd = stop === undefined ? undefined
                 : Number(Math.abs((e.price - stop) * e.qty).toFixed(8));
               const referenceUsd = parseOptionalNumber(rValueUsd).value;
+              const base = visual ? snapshot.openingNlvUsd : referenceUsd ? referenceUsd * 100 : null;
+              const actualPct = initialUsd != null && base ? initialUsd * 100 / base : null;
+              const planned = e.plannedRiskPct ?? parseOptionalNumber(riskPct).value;
+              const offPlan = planned && actualPct !== null ? Math.abs(actualPct - planned) / planned * 100 > sizingTolerance : null;
               return (
               <button
                 className="execution"
@@ -1257,7 +1269,7 @@ export function DailyReviewForm({
                 onClick={() => jump(e.symbol)}
               >
                 <span>
-                  {new Date(e.stamp).toLocaleTimeString("de-DE", {
+                  {visual ? <>{eastern(e.stamp).slice(11)} ET <small className="block text-muted-foreground">{berlinTime(e.stamp)} DE</small></> : new Date(e.stamp).toLocaleTimeString("de-DE", {
                     timeZone: "Europe/Berlin",
                   })}
                 </span>
@@ -1269,10 +1281,11 @@ export function DailyReviewForm({
                   {initialUsd !== undefined && (
                     <small className="block text-muted-foreground">
                       Stop {stop?.toFixed(2)} USD · Initial $ {initialUsd.toFixed(2)}
-                      {(visual ? snapshot.openingNlvUsd : referenceUsd ? referenceUsd * 100 : null)
-                        ? ` · Initialrisiko ${(initialUsd * 100 / (visual ? snapshot.openingNlvUsd! : referenceUsd! * 100)).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`
-                        : ""}
+                      {actualPct != null && ` · Initialrisiko ${decimal.format(actualPct)} %`}
                       {initialUsd > 0 ? " · Initial R 1,00" : ""}
+                      {visual && planned != null && <> · Plan {decimal.format(planned)} %
+                        {offPlan !== null && <span className="review-pill ml-1" data-tone={offPlan ? "amber" : "green"}>{offPlan ? "Abweichung" : "im Plan"}</span>}
+                      </>}
                     </small>
                   )}
                 </span>
@@ -1281,7 +1294,7 @@ export function DailyReviewForm({
                     ? "—"
                     : `${realized > 0 ? "+" : ""}${realized.toFixed(2)} USD`}
                 </span>
-                <span>{e.price.toFixed(3)} $ ↗</span>
+                <span>{e.price.toFixed(3)} $ ↗{visual && e.exitR != null && <SignedRBar value={e.exitR} />}</span>
               </button>
               );
             })}
@@ -1450,7 +1463,7 @@ export function DailyReviewForm({
               </>
             )}
           <Block title="15 · Long-Entry-Check · Watchlist">
-            {snapshot.local?.entryChecks ? (
+            {visual && snapshot.local?.entryChecks?.items.length ? <EntryCheckGrid checks={snapshot.local.entryChecks} /> : snapshot.local?.entryChecks ? (
               <div className="space-y-2">
                 {snapshot.local.entryChecks.items.map(({ ticker, status, entries, fidelity, complete }) => (
                   <details key={ticker} className="rounded border border-border p-2">
@@ -1494,6 +1507,7 @@ export function DailyReviewForm({
               key={`${selected}-${snapshot.local?.asOf ?? ""}-${reload}-${chartStart.revision}`}
               initialDaily={chartStart.daily}
               fixedTimeframe={false}
+              cleanMarks={visual}
               chart={snapshot.local?.charts[selected]}
               day={tradeDate}
               symbol={selected}

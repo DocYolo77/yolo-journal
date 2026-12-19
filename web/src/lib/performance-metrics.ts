@@ -37,11 +37,17 @@ export function reviewMetrics(snapshot: Snapshot, recordedClose: number | null, 
   const exits = snapshot.events.filter((event) => event.closedEntries.length > 0);
   const closed = snapshot.closedEntries.filter((lot) => lot.closedAt && eastern(lot.closedAt).startsWith(snapshot.local?.day ?? "!"));
   const realizedR = snapshot.performance.measuredR ? snapshot.performance.gainsR + snapshot.performance.lossesR : null;
+  const entries = snapshot.events.filter((event) => /^(Entry|Add) /.test(event.action)).map((event) => {
+    const initial = initialRiskUsd(event);
+    return { stamp: event.stamp, order: event.order_key, ticker: event.symbol, entry: event.price,
+      size: Math.abs(event.qty), initialStop: event.initial_stop ?? null, initial,
+      initialPct: percent(initial), plannedPct: event.plannedRiskPct ?? plan };
+  });
   return {
     base, close, net, realized, positionChange, netPct: percent(net), realizedPct: percent(realized),
     positionChangePct: percent(positionChange), rows, floating: total("floating"), floatingR: total("floatingR"),
     heat: total("heat"), entryRisk: total("entryRisk"), hasPositions: positions != null,
-    realizedR, activity: snapshot.performance, closed, exits,
+    realizedR, activity: snapshot.performance, closed, exits, entries,
   };
 }
 
@@ -65,7 +71,8 @@ export function performanceLines(metrics: ReturnType<typeof reviewMetrics>) {
     `Realisiert: ${inUsd(m.realized)} · ${inPercent(m.realizedPct)} · ${r(m.realizedR)}`,
     `Offene Positionen (Δ heute): ${inUsd(m.positionChange)} · ${inPercent(m.positionChangePct)}`,
     `Floating seit Entry: ${inUsd(m.floating.value)} · ${r(m.floatingR.value)} (${m.floatingR.covered}/${m.rows.length})`,
-    `Heat ab Kurs: ${inUsd(m.heat.value)}${m.heat.covered < m.rows.length ? " (unvollständig)" : ""} · Offenes Risiko ab Entry: ${inUsd(m.entryRisk.value)}`,
+    `Heat ab Kurs: ${inUsd(m.heat.value)} · ${inPercent(m.heat.value == null || !m.base ? null : m.heat.value / m.base * 100)}${!m.hasPositions || m.heat.covered < m.rows.length ? " (unvollständig)" : ""} · Offenes Risiko ab Entry: ${inUsd(m.entryRisk.value)}`,
+    ...m.entries.map((entry) => `${entry.ticker} ${eastern(entry.stamp).slice(11)} ET: Initialstop ${entry.initialStop ?? "—"} · ${inUsd(entry.initial)} · ${inPercent(entry.initialPct)} · Plan ${inPercent(entry.plannedPct)}`),
     ...m.rows.map((row) => `${row.symbol}: Initial ${inUsd(row.initial)} · ${inPercent(row.initialPct)} · Floating ${inUsd(row.floating)} · Stop ${row.activeStop ?? "fehlt"}`),
   ];
 }

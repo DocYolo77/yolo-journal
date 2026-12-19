@@ -140,6 +140,8 @@
   --review-inner: var(--surface);
   --review-amber-ink: #f5d686;
   --review-amber-bg: #46351e;
+  --positive: #7ddda4;
+  --negative: #ff8989;
 }
 .review-v2 textarea { field-sizing: content; min-block-size: 4rem; overflow: hidden; }
 .review-v2 :is(button,input,select,textarea):focus-visible {
@@ -156,10 +158,10 @@
   border: 1px solid var(--border); border-radius: 999px;
   background: var(--surface); font-size: .78rem; font-weight: 650;
 }
-.review-v2 :is(.review-pill[data-grade="A"], .review-pill[data-grade="B"], [data-status="held"], .review-pill[data-tone="green"]) { color: var(--positive); background: var(--review-win); }
+.review-v2 :is([data-grade="A"], [data-grade="B"], [data-status="held"], .review-pill[data-tone="green"]) { color: var(--positive); background: var(--review-win); }
 .review-v2 .review-pill[data-grade="B"] { background: color-mix(in srgb, var(--review-win), var(--surface) 44%); }
-.review-v2 :is(.review-pill[data-grade="C"], .review-pill[data-tone="amber"], [data-status="override"]) { color: var(--review-amber-ink); background: var(--review-amber-bg); }
-.review-v2 :is(.review-pill[data-grade="D"], [data-status="broken"], .review-pill[data-tone="red"]) { color: var(--negative); background: var(--review-loss); }
+.review-v2 :is([data-grade="C"], .review-pill[data-tone="amber"], [data-status="override"]) { color: var(--review-amber-ink); background: var(--review-amber-bg); }
+.review-v2 :is([data-grade="D"], [data-status="broken"], .review-pill[data-tone="red"]) { color: var(--negative); background: var(--review-loss); }
 .review-v2 [data-status="na"] { background: var(--review-open); }
 .review-v2 .review-hero {
   display: grid; grid-template-columns: minmax(12rem,.85fr) minmax(0,2fr); gap: 1.25rem;
@@ -222,6 +224,29 @@
 .review-v2 .review-r-meter b { position: absolute; height: 100%; border-left: 1px dashed var(--negative); }
 .review-v2 .review-week-breakdown > div { display: grid; grid-template-columns: 3.2rem minmax(0,1.3fr) 6.5rem minmax(0,1fr); align-items: center; gap: .5rem; padding: 5px 0; }
 .review-v2 select[data-grade] { width: auto; }
+.review-v2 .review-timeline-inner { min-width: 460px; padding: 1rem 1.4rem .5rem 3.5rem; }
+.review-v2 .review-timeline-scale { position: relative; height: 24px; }
+.review-v2 .review-timeline-scale b { position: absolute; left: -3rem; font-size: .73rem; }
+.review-v2 .review-timeline-scale small { position: absolute; transform: translateX(-50%); }
+.review-v2 .review-timeline-row { position: relative; border-top: 1px solid var(--border); }
+.review-v2 .review-timeline-row > strong { position: absolute; inset: .6rem auto auto -3rem; font-size: .8rem; }
+.review-v2 .review-timeline-track { position: relative; min-height: 48px; }
+.review-v2 .review-timeline-track button { position: absolute; transform: translateX(-50%); padding: 0 5px; font-size: 11px; }
+.review-v2 .review-entry-check { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr)); gap: .55rem; }
+.review-v2 .review-entry-check details[open] { grid-column: 1 / -1; }
+.review-v2 .review-entry-check summary { margin: 0; }
+.review-v2 .review-coverage-dots { display: flex; gap: .2rem; }
+.review-v2 .review-coverage-dots .review-pill { padding: .1rem .35rem; min-width: 1.35rem; justify-content: center; }
+.review-v2 .review-pill:is([data-coverage="G"], [data-coverage="S"]) { background: var(--review-win); color: var(--positive); }
+.review-v2 .review-pill[data-coverage="V"] { background: var(--review-amber-bg); color: var(--review-amber-ink); }
+.review-v2 .review-pill[data-coverage="F"] { background: var(--review-loss); color: var(--negative); }
+.review-v2 .review-pill:is([data-coverage="x"],[data-coverage="?"]) { background: var(--review-open); color: var(--foreground); }
+.review-v2 .review-rs-bar { display: block; min-width: 4.5rem; height: .7rem; }
+.review-v2 .review-signal-matrix { border-collapse: collapse; white-space: nowrap; text-align: left; font-size: .72rem; }
+.review-v2 .review-signal-matrix :is(td,th) { padding: .1rem .3rem; border-bottom: 1px solid var(--border); }
+.review-v2 .review-heatmap td { text-align: center; }
+.review-v2 .review-demon-cell { display: inline-block; border-radius: 4px; min-width: 1.3rem; }
+.review-v2 .review-demon-cell[data-active="true"] { background: var(--review-amber-bg); color: var(--review-amber-ink); }
 @media (max-width: 550px) {
   .review-v2 .review-week-breakdown > div { grid-template-columns: 3rem minmax(0,1fr) 6rem; }
   .review-v2 .review-week-breakdown small { grid-column: 2 / -1; }

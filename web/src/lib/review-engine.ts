@@ -49,6 +49,16 @@ const clock = new Intl.DateTimeFormat("sv-SE", {
 export const eastern = (stamp: string | number) =>
   clock.format(new Date(stamp));
 export const dailySessionDate = (stamp: number) => new Date(stamp).toISOString().slice(0, 10);
+const berlinClock = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", timeStyle: "medium" });
+export const berlinTime = (stamp: string | number) => berlinClock.format(new Date(stamp));
+export function intradayBerlin(day: string, value: string) {
+  return value.replace(/\b(\d{1,2}):(\d{2})\b/g, (match, hour, minute) => {
+    if (+hour > 23 || +minute > 59) return match;
+    const utc = Date.parse(`${day}T${String(hour).padStart(2, "0")}:${minute}:00Z`);
+    const etNoon = Number(eastern(`${day}T12:00:00Z`).slice(11, 13));
+    return berlinTime(utc + (12 - etNoon) * 3600000).slice(0, 5);
+  });
+}
 export function compute(input: Fill[], day: string, pulseLimit = 12) {
   const grouped = new Map<string, Fill>();
   for (const f of [...new Map(input.map((f) => [f.id, f])).values()].sort(

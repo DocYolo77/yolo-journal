@@ -7,6 +7,7 @@ import { StockCoverage } from "./stock-coverage";
 import { GradeLegend } from "@/components/daily-review/grade-legend";
 import { GradeChip, ReviewReading, type ReadingGroup } from "@/components/daily-review/review-reading";
 import { visualWeeklyStart } from "@/lib/review-visuals";
+import { WeeklyMentalVisuals, type DemonWeek } from "./weekly-mental-viz";
 import "@/components/daily-review/sand.css";
 import { gradeMeaning, readWeeklyGrade, reportGrades, writeWeeklyGrade } from "@/lib/report-grades";
 import { initialFocus, readFocus, writeFocus, type WeeklyFocus } from "@/lib/weekly-focus";
@@ -16,7 +17,7 @@ import type { WeeklyStudy, WeeklyReviewData } from "@/lib/data/weekly-review";
 import { weeklyExitLabel } from "@/lib/weekly-execution";
 import { Replay } from "@/components/daily-review/replay";
 import { joinWeeklyTradeNotes, splitWeeklyTradeNotes } from "@/lib/weekly-trade-notes";
-import { eastern } from "@/lib/review-engine";
+import { berlinTime, eastern } from "@/lib/review-engine";
 import type { WeeklyChart, WeeklyEntry } from "./weekly-charts";
 import { StudyChart } from "./study-chart";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useTransition } from "react";
@@ -506,12 +507,14 @@ function DemonRow({
   label,
   current,
   onChange,
+  visual = false,
 }: {
   reviewId: string;
   demonKey: string;
   label: string;
   current: { aktiv: boolean; text: string };
   onChange: (key: string, next: { aktiv: boolean; text: string }) => void;
+  visual?: boolean;
 }) {
   const { reportSaving, reportDone } = useReportSave();
   const textTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -534,10 +537,11 @@ function DemonRow({
 
   return (
     <div className="space-y-2 rounded-md border-2 border-foreground/20 bg-background p-2.5">
-      <label className="flex items-center gap-2 text-sm text-foreground">
+      {visual ? <button type="button" className="review-pill" data-tone={current.aktiv ? "amber" : undefined}
+        aria-pressed={current.aktiv} onClick={toggleAktiv}>{label}</button> : <label className="flex items-center gap-2 text-sm text-foreground">
         <input type="checkbox" checked={current.aktiv} onChange={toggleAktiv} className="h-4 w-4" />
         {label}
-      </label>
+      </label>}
       <input value={current.text} onChange={(e) => handleText(e.target.value)} placeholder="Wo / wie" className={inputClass} />
     </div>
   );
@@ -582,9 +586,11 @@ export function WeeklyReviewForm({
   coverage,
   previousFocus,
   earlierFocus,
+  demonHistory,
 }: {
   previousFocus: WeeklyFocus | null;
   earlierFocus: WeeklyFocus | null;
+  demonHistory: DemonWeek[];
   coverage: CoverageData;
   statistics: WeeklyStatistics | null;
   dailyPerformance: WeeklyReviewData["dailyPerformance"];
@@ -879,14 +885,23 @@ export function WeeklyReviewForm({
   };
 
   const focusRead = readFocus(ideaCapture).focus;
+  const performance = visual ? weeklyPerformanceMetrics(review.week_start, statistics, dailyPerformance) : null;
+  const mentalVisuals = performance ? <WeeklyMentalVisuals week={review.week_start} daily={dailyMental} performance={performance}
+    history={demonHistory.map((row) => row.week === review.week_start
+      ? { ...row, active: Object.entries(demonState).filter(([, state]) => state.aktiv).map(([key]) => key) }
+      : row)} /> : null;
+  const coverageProps = { data: coverage, value: weeklyLeadership, onChange: onWeeklyLeadershipChange,
+    finding: hauptbefund, research: researchFragen, discretion: diskretionVsRandom ?? "",
+    filename: `${review.iso_year}-W${String(review.iso_week).padStart(2, "0")}`, visual };
   const readingGroups: ReadingGroup[] = [
     { title: "Marktumgebung", id: "weekly-block-2", content: regime ? <span className="review-pill">{regime}</span> : undefined,
       fields: [["Kommentar zum Wochenverlauf", satzDerWoche], ["Leadership", leadership], ["Bias-Wechsel", biasFlipText]] },
     { title: "Mentaler Zustand & Demon Finder", id: "weekly-block-3",
-      content: fokus ? <span className="review-pill">Fokus {fokus}/5</span> : undefined,
+      content: <>{fokus && <span className="review-pill">Fokus {fokus}/5</span>}{mentalVisuals}</>,
       fields: [["Mentales", mentalText], ["Muster", mentalTags.join(" · ")], ...WEEKLY_DEMON_ITEMS
         .filter((item) => demonState[item.key]?.aktiv || demonState[item.key]?.text).map((item) =>
-          [item.label, demonState[item.key]?.text || "Beobachtet"] as const)] },
+          [item.label, demonState[item.key]?.text || "Beobachtet"] as const),
+      ...dailyMental.map((row) => [row.day, [row.focus == null ? "" : `Fokus ${row.focus}/5`, row.state, row.being].filter(Boolean).join("\n")] as const)] },
     { title: "Trade-Karten", id: "weekly-block-4", fields: [],
       content: trades.length ? <div className="review-read-trades">{trades.map((trade) =>
         <details key={trade.id}><summary>{trade.ticker} · {trade.seite}</summary>
@@ -894,7 +909,7 @@ export function WeeklyReviewForm({
             value && <span key={i}>{["Selektion", "Entry", "Management"][i]} <GradeChip grade={value} /></span>)}</div>
           <p>{[trade.setup, trade.trigger_tactic, trade.verlauf, trade.prozess_vs_ergebnis].filter(Boolean).join("\n\n")}</p>
         </details>)}</div> : undefined },
-    { title: "Stock Selection & Coverage", id: "weekly-block-5", fields: [
+    { title: "Stock Selection & Coverage", id: "weekly-block-5", content: <StockCoverage {...coverageProps} reading />, fields: [
       ["Hauptbefund", hauptbefund], ["Research", researchFragen], ["Wochen-Watchlist", coverage.watchlist.join(", ")],
       ["Gehandelt", coverage.traded.join(", ")], ["Shadowlist", coverage.shadowlist.join(", ")],
     ] },
@@ -967,6 +982,7 @@ export function WeeklyReviewForm({
         </Block>
 
         <Block title="3 · Mentaler Zustand & Demon Finder">
+          {mentalVisuals}
           {historical("mental", "Verhalten und Fehlermuster aus dem Archiv")}
           <Field label="Wo habe ich selbst die größten Brüche und Probleme gesehen?">
             <ShadowTextarea value={editableFields[0].editable} onChange={editableFields[0].change} placeholder={WEEKLY_SHADOW_TEXTS.bruecke} />
@@ -1017,6 +1033,7 @@ export function WeeklyReviewForm({
                 label={item.label}
                 current={demonState[item.key]}
                 onChange={handleDemonChange}
+                visual={visual}
               />
             ))}
           </div>
@@ -1063,7 +1080,7 @@ export function WeeklyReviewForm({
                 <details key={ticker} className="rounded-md border-2 border-foreground/20 bg-background p-3">
                   <summary className="cursor-pointer font-bold">{ticker} · {tickerEntries.length} {tickerEntries.length === 1 ? "Einstieg" : "Einstiege"}</summary>
                   <div className="sand-review mt-3 space-y-4">
-                    {latest ? <Replay day={latest.day} symbol={ticker} initialDaily chart={latest.chart}
+                    {latest ? <Replay day={latest.day} symbol={ticker} initialDaily chart={latest.chart} cleanMarks={visual}
                       events={tickerCharts.flatMap((chart) => chart.events)} />
                       : <p className="text-sm">Daily-Kursdaten fehlen im Import.</p>}
                     {tickerEntries.map((entry) => {
@@ -1075,13 +1092,13 @@ export function WeeklyReviewForm({
                       const sameSession = exits.filter((event) => eastern(event.stamp).startsWith(entry.day));
                       return (
                         <section key={entry.id} className="space-y-3">
-                          <h3>{eastern(entry.fill.stamp)} ET · {entry.fill.action}</h3>
+                          <h3>{eastern(entry.fill.stamp)} ET · {entry.fill.action} {visual && <small>{berlinTime(entry.fill.stamp)} DE</small>}</h3>
                           {chart?.chart?.m5.length ? <Replay day={entry.day} symbol={ticker} entryStamp={entry.fill.stamp}
-                            chart={chart.chart} events={[entry.fill, ...sameSession]} />
+                            chart={chart.chart} events={[entry.fill, ...sameSession]} cleanMarks={visual} />
                             : <p className="text-sm">m5-Kursdaten fehlen im Import.</p>}
                           {exits.length > 0 && <ul className="space-y-1 text-sm">
                             {exits.map((exit) => <li key={exit.id} className={exit.action === "Stop-Out" ? "font-semibold text-negative" : ""}>
-                              {eastern(exit.stamp)} ET · {exit.action} · {exit.price.toFixed(3)} USD
+                              {eastern(exit.stamp)} ET · {exit.action} · {exit.price.toFixed(3)} USD {visual && <small>{berlinTime(exit.stamp)} DE</small>}
                               {!eastern(exit.stamp).startsWith(entry.day) && <> · <a className="underline" href={`/daily-review?date=${eastern(exit.stamp).slice(0, 10)}`}>Exit-Session öffnen</a></>}
                             </li>)}
                           </ul>}
@@ -1111,9 +1128,7 @@ export function WeeklyReviewForm({
 
         <Block title="5 · Stock Selection & Coverage">
           {historical("shadow", "Shadowlist-Auswertung aus dem Archiv")}
-          <StockCoverage data={coverage} value={weeklyLeadership} onChange={onWeeklyLeadershipChange}
-            finding={hauptbefund} research={researchFragen} discretion={diskretionVsRandom ?? ""}
-            filename={`${review.iso_year}-W${String(review.iso_week).padStart(2, "0")}`} />
+          <StockCoverage {...coverageProps} />
           {[staerksteNamen, gehandelt, nichtGehandelt, verpasst, guterSkip, shadowlistTicker, dailySelection].some(Boolean) && (
             <details className="rounded border border-border p-3 text-sm">
               <summary className="cursor-pointer font-semibold">Bisherige Coverage-Notizen</summary>

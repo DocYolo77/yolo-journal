@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { coverageStatuses, missReasons, readCoverage, writeCoverage, type CoverageData, type CoverageEdit } from "@/lib/stock-coverage";
+import { entryModels } from "@/lib/daily-entry-check";
+import { coverageLabels } from "@/components/daily-review/execution-viz";
 
 const input = "w-full rounded border border-border bg-background px-2 py-1 text-sm";
 const percent = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2, signDisplay: "exceptZero" });
@@ -33,7 +35,7 @@ async function saveCandidates(name: string, text: string) {
 }
 const csv = (value: string | number | null | undefined) => `"${String(value ?? "").replaceAll('"', '""')}"`;
 
-export function StockCoverage({ data, value, onChange, finding, research, discretion, filename }: {
+export function StockCoverage({ data, value, onChange, finding, research, discretion, filename, visual = false, reading = false }: {
   data: CoverageData;
   value: string;
   onChange: (value: string) => void;
@@ -41,6 +43,8 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
   research: string;
   discretion: string;
   filename: string;
+  visual?: boolean;
+  reading?: boolean;
 }) {
   const { notes, settings } = readCoverage(value);
   const [validation, setValidation] = useState("");
@@ -65,6 +69,8 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
     const missing = missed.filter((row) => !row.reason).map((row) => row.ticker);
     setValidation([!finding.trim() ? "Hauptbefund fehlt." : "", missing.length ? `Grund fehlt bei ${missing.join(", ")}.` : ""].filter(Boolean).join(" ") || "Hauptbefund und Gründe sind vollständig.");
   };
+  const days = ["Mo", "Di", "Mi", "Do", "Fr"];
+  const scale = Math.max(1, ...rows.flatMap((row) => [Math.abs(row.week_pct ?? 0), Math.abs(row.rs_vs_qqq ?? 0)]));
 
   return <div className="space-y-4">
     <dl className="space-y-2 rounded-md border border-border p-3 text-sm">
@@ -80,10 +86,11 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
       {data.imported_days < 5 && <p className="text-muted-foreground">IBKR-Import vorhanden für {data.imported_days} Tage. Die Traded-/Shadowlist-Zuordnung bleibt bei fehlenden Sessions vorläufig.</p>}
     </dl>
     {notes && <details className="rounded border border-border p-3 text-sm"><summary className="cursor-pointer font-semibold">Bisherige Leadership-Notizen</summary><p className="mt-2 whitespace-pre-wrap">{notes}</p></details>}
-    <label className="block text-sm font-semibold">Coverage-Lücke
+    {!reading && <label className="block text-sm font-semibold">Coverage-Lücke
       <input className={input} value={settings.gap} onChange={(e) => onChange(writeCoverage(notes, { ...settings, gap: e.target.value }))}
         placeholder="Leader der Woche außerhalb deiner Watchlist" />
-    </label>
+    </label>}
+    {reading && settings.gap && <p>Coverage-Lücke · {settings.gap}</p>}
     {already.length > 0 && <p className="text-sm text-accent">Bereits auf der Wochen-Watchlist: {already.join(", ")}</p>}
     <div className="overflow-x-auto rounded border border-border">
       <table className="w-full min-w-[970px] text-left text-sm">
@@ -92,26 +99,43 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
           <tr key={row.ticker} className={`border-t border-border ${row.rank && row.rank <= 10 ? "bg-accent/5" : ""}`}>
             <td className="p-2">{row.rank ?? "—"}</td><th scope="row" className="p-2">{row.ticker}</th>
             {(["week_pct", "rs_vs_qqq"] as const).map((key) => <td className="p-2" key={key}>
-              {data.leadership.find((entry) => entry.ticker === row.ticker)?.[key] != null ? percent.format(row[key]!) :
+              {visual && row[key] != null && <span className="review-zero-bar review-rs-bar" aria-hidden="true">
+                <i data-negative={row[key]! < 0} style={{ width: `${Math.abs(row[key]!) / scale * 49}%` }} /></span>}
+              {reading || data.leadership.find((entry) => entry.ticker === row.ticker)?.[key] != null ? row[key] != null ? percent.format(row[key]!) + " %" : "—" :
                 <input type="number" step="any" aria-label={`${row.ticker} ${key}`} className={input} value={row[key] ?? ""}
                   onChange={(e) => change(row.ticker, { [key]: e.target.value === "" ? undefined : e.target.valueAsNumber })} />}
             </td>)}
-            <td className="whitespace-nowrap p-2">{row.daily.map((day) => day ?? "·").join("  ")}</td>
-            <td className="p-2">{row.entries.map((entry) => `${entry.model} (${entry.day} ${entry.time}${entry.stopped === true ? ", gestoppt" : entry.stopped === null ? ", Stop offen" : ""})`).join(", ") || "—"}</td>
-            <td className="p-2"><select aria-label={`${row.ticker} Wochenstatus`} className={input} value={row.status} disabled={row.status === "Gehandelt"} onChange={(e) => change(row.ticker, { status: e.target.value as CoverageEdit["status"], ems: undefined })}>
+            <td className="whitespace-nowrap p-2">{visual ? <div className="review-coverage-dots">{row.daily.map((code, i) =>
+              <span key={i} className="review-pill" data-coverage={code ?? "·"} title={`${days[i]} · ${coverageLabels[code ?? "·"]}`}>{code ?? "·"}</span>)}</div>
+              : row.daily.map((day) => day ?? "·").join("  ")}</td>
+            <td className="p-2">{visual && row.entries.length ? <table className="review-signal-matrix">
+              <thead><tr><th scope="col">Modell</th>{days.filter((day) => row.entries.some((entry) => entry.day === day)).map((day) => <th key={day} scope="col">{day}</th>)}</tr></thead>
+              <tbody>{entryModels.map((model) => <tr key={model}><th scope="row">{model}</th>
+                {days.filter((day) => row.entries.some((entry) => entry.day === day)).map((day) => {
+                  const entry = row.entries.find((item) => item.day === day && item.model === model);
+                  const state = entry ? entry.stopped === null ? "Stop offen" : entry.stopped ? "gestoppt" : "ausgelöst" : "kein Signal";
+                  return <td key={day} title={entry ? `${entry.time} ET · ${state}` : state}
+                    className={entry?.stopped === true ? "text-negative" : entry?.stopped === false ? "text-positive" : "text-muted-foreground"}>{entry ? entry.stopped === null ? "?" : entry.stopped ? "×" : "●" : "·"}</td>;
+                })}
+              </tr>)}</tbody>
+            </table> : row.entries.map((entry) => `${entry.model} (${entry.day} ${entry.time}${entry.stopped === true ? ", gestoppt" : entry.stopped === null ? ", Stop offen" : ""})`).join(", ") || "—"}</td>
+            <td className="p-2">{reading ? <span className="review-pill">{row.status}</span> : <select aria-label={`${row.ticker} Wochenstatus`} className={visual ? `${input} review-pill` : input} value={row.status} disabled={row.status === "Gehandelt"} onChange={(e) => change(row.ticker, { status: e.target.value as CoverageEdit["status"], ems: undefined })}>
               {coverageStatuses.filter((status) => status !== "Gehandelt" || row.status === status).map((status) => <option key={status}>{status}</option>)}
-            </select></td>
-            <td className="p-2">{row.status === "Verpasst" && <select aria-label={`${row.ticker} Grund`} className={input} value={row.reason ?? ""} onChange={(e) => change(row.ticker, { reason: e.target.value })}>
+            </select>}</td>
+            <td className="p-2">{reading ? row.reason : row.status === "Verpasst" && <select aria-label={`${row.ticker} Grund`} className={input} value={row.reason ?? ""} onChange={(e) => change(row.ticker, { reason: e.target.value })}>
               <option value="">Grund wählen</option>{missReasons.map((reason) => <option key={reason}>{reason}</option>)}
             </select>}</td>
-            <td className="p-2"><input aria-label={`${row.ticker} Notiz`} className={input} value={row.note ?? ""} onChange={(e) => change(row.ticker, { note: e.target.value })} /></td>
-            <td className="p-2"><input type="checkbox" aria-label={`${row.ticker} EMS`} checked={row.ems} onChange={(e) => change(row.ticker, { ems: e.target.checked })} /></td>
+            <td className="p-2">{reading ? row.note : <input aria-label={`${row.ticker} Notiz`} className={input} value={row.note ?? ""} onChange={(e) => change(row.ticker, { note: e.target.value })} />}</td>
+            <td className="p-2">{reading ? row.ems ? "EMS" : "—" : visual ?
+              <button type="button" className="review-pill" aria-label={`${row.ticker} EMS`} aria-pressed={row.ems} onClick={() => change(row.ticker, { ems: !row.ems })}>EMS</button> :
+              <input type="checkbox" aria-label={`${row.ticker} EMS`} checked={row.ems} onChange={(e) => change(row.ticker, { ems: e.target.checked })} />}</td>
           </tr>
         ))}</tbody>
       </table>
       {!rows.length && <p className="p-3 text-sm">Keine datierten Daily-Watchlists verfügbar.</p>}
     </div>
     <p className="text-xs text-muted-foreground">G gehandelt · V verpasst · F Fehlsignal · S guter Skip · x schwach · ? offen · · außerhalb der Tages-Watchlist</p>
+    {visual && <p className="text-xs text-muted-foreground">Entry-Matrix: ● ausgelöst · × gestoppt · ? Stop offen</p>}
     <div className="space-y-1 text-sm">
       <h3 className="font-bold">Execution-Zusammenfassung</h3>
       <p>{missed.map(({ rank, ticker, reason }) => `${rank ?? "–"}. ${ticker} (${reason || "Grund offen"})`).join(" · ") || "Keine bestätigten verpassten Chancen."}</p>
@@ -119,7 +143,7 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
       <ul>{Object.entries(data.by_model).map(([model, stat]) => <li key={model}>{model}: {stat.missed} verpasst · {stat.triggered ? `${percent.format(stat.stopped / stat.triggered * 100)} % Fehlsignale (${stat.stopped}/${stat.triggered})` : "keine Auswertung"}{stat.ambiguous ? ` · ${stat.ambiguous} offen` : ""}</li>)}</ul>
     </div>
     <div className="flex flex-wrap gap-2 text-sm">
-      <button type="button" className="rounded border border-border px-3 py-1" onClick={assertCompletion}>Abschluss prüfen</button>
+      {!reading && <button type="button" className="rounded border border-border px-3 py-1" onClick={assertCompletion}>Abschluss prüfen</button>}
       <button type="button" className="rounded border border-border px-3 py-1" onClick={() => download(filename + "_stock_selection.json", JSON.stringify({ stock_selection: summary }, null, 2), "application/json")}>Stock Selection JSON</button>
       <button type="button" className="rounded border border-border px-3 py-1" onClick={() => void saveCandidates(filename + "_ems_candidates.csv", ["Ticker,Woche,Rang,Woche %,Grund,Notiz", ...rows.filter((row) => row.ems).map((row) => [row.ticker,filename,row.rank,row.week_pct,row.reason,row.note].map(csv).join(","))].join("\r\n"))}>EMS-Kandidaten CSV</button>
     </div>
