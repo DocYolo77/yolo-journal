@@ -63,7 +63,13 @@ as "out of scope":
   display-only; the weekly IBKR Markdown lines are unchanged. The daily equity chart keeps
   drawdown in its own underwater panel so the equity scale only covers the visible window.
 - Data feeding (fills, NLV, stops, candles) happens outside the app via the review-package
-  import (`docs/local-import.md`); the automatic Flex sync is not used because it was unreliable.
+  import; the automatic Flex sync is not used because it was unreliable. The step-by-step guide
+  for the (possibly smaller) model that builds the packages and reads the exports is
+  `docs/DATEN-BEFUELLUNG.md` — keep it in sync with `parsePack` whenever the package format changes.
+- RVOL (`lib/rvol.ts`): session volume ÷ average volume of the previous 50 sessions (Swing-Data
+  method, daily). ≥ 1.5 is elevated: green/red volume bars on the daily replay, a pill in the Daily
+  shadowlist, per-day values in the weekly coverage export and a `## Shadowlist` section in the
+  Daily Markdown export (after `## Performance`). Computed from the package's daily bars, never fed.
 - The Markdown export ("Für Claude kopieren") is still the most important output; keep its
   structure stable.
 

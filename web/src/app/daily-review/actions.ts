@@ -1,8 +1,10 @@
 "use server";
+import { normalizeDecision, signalFor, signalText } from "@/lib/stock-coverage";
+import { rvolOn, rvolText } from "@/lib/rvol";
 
 import { readDailyFocus, readIntraday } from "@/lib/daily-report-card";
 import {broker} from "./feeds"
-import {summaries} from "@/lib/review-engine"
+import { eastern, summaries } from "@/lib/review-engine"
 import { performanceLines, reviewMetrics } from "@/lib/performance-metrics";
 import { visualDailyStart } from "@/lib/review-visuals";
 import { revalidatePath } from "next/cache";
@@ -124,5 +126,24 @@ export async function getMarkdownExportAction(tradeDate: string): Promise<{ data
   const snapshot = await broker(tradeDate);
   const performance = tradeDate >= visualDailyStart
     ? ["## Performance", ...performanceLines(reviewMetrics(snapshot, result.data.review.nlv_close, result.data.review.risk_pct))] : [];
-  return { data: [buildMarkdownExport(result.data), ...performance, "## IBKR",...summaries(snapshot)].join("\n\n"), error: null };
+  const shadow = tradeDate >= visualDailyStart ? shadowlistLines(result.data.watchlist, snapshot, tradeDate) : [];
+  return { data: [buildMarkdownExport(result.data), ...performance, ...(shadow.length ? ["## Shadowlist", shadow.join("\n")] : []),
+    "## IBKR",...summaries(snapshot)].join("\n\n"), error: null };
+}
+
+// One line per watchlist ticker: decision (or Gehandelt), optional reason and
+// note, the system signal and the day's RVOL. Rows with nothing to say are left out.
+function shadowlistLines(watchlist: { ticker: string; coverage_status: string | null; coverage_reason: string | null; note: string | null }[],
+  snapshot: Awaited<ReturnType<typeof broker>>, day: string) {
+  const checks = snapshot.local?.entryChecks?.items ?? [];
+  const partial = Boolean(snapshot.local?.asOf && eastern(snapshot.local.asOf) < `${day} 16:00:00`);
+  return watchlist.flatMap((row) => {
+    const ticker = row.ticker.trim().toUpperCase();
+    const signal = signalFor(checks.find((check) => check.ticker === ticker)?.status ?? "?");
+    const decision = signal === "traded" ? "Gehandelt" : normalizeDecision(row.coverage_status);
+    const rvol = rvolOn(snapshot.local?.charts[ticker]?.daily, day);
+    const details = [row.coverage_reason, row.note?.trim()].filter(Boolean).join("; ");
+    if (!decision && !rvol && signal === "none") return [];
+    return [`- ${ticker}: ${decision ?? "keine Entscheidung"}${details ? ` (${details})` : ""}${signal === "traded" ? "" : ` · ${signalText[signal]}`}${rvol ? ` · RVOL ${rvolText(rvol.value)}${partial ? " (laufend)" : ""}` : ""}`];
+  });
 }

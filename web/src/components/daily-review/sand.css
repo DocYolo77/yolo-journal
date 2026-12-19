@@ -876,3 +876,10 @@
 .sand-review .review-why-quiet-item { display: inline-flex; align-items: center; gap: 6px; }
 .sand-review .review-why-quiet-item strong { font-size: 13.5px; color: var(--foreground); }
 .sand-review .review-why-quiet .review-link { padding: 0; border: 0; background: none; font-size: 12px; }
+
+/* RVOL (50-session lookback): elevated volume green on up days, red on down days */
+.sand-review .review-rvol { color: var(--muted-foreground); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.sand-review .review-rvol[data-high] { justify-self: start; padding: 0 6px; border-radius: 999px; font-weight: 650; }
+.sand-review .review-rvol[data-high="up"] { background: var(--review-win); color: var(--positive); }
+.sand-review .review-rvol[data-high="down"] { background: var(--review-loss); color: var(--negative); }
+.review-v2 .review-pill.review-cell[data-rvol="high"] { outline: 1.5px solid color-mix(in srgb, var(--foreground) 35%, transparent); outline-offset: 1px; }

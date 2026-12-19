@@ -7,6 +7,7 @@ import type { Pack } from "@/lib/review-package";
 import { decisionChoices, needsDecision, normalizeDecision, reasonsFor, signalFor, signalText, type Signal } from "@/lib/stock-coverage";
 import type { DailyReviewWatchlistRow } from "@/lib/supabase/types";
 import { MiniDailyChart } from "./mini-daily-chart";
+import { RVOL_HIGH, rvolOn, rvolText } from "@/lib/rvol";
 
 type Patch = Partial<Pick<DailyReviewWatchlistRow, "coverage_status" | "coverage_reason" | "note">>;
 const hint: Record<string, string> = { Verpasst: "unbewusst ausgelassen", Skip: "bewusst ausgelassen" };
@@ -16,10 +17,13 @@ const hint: Record<string, string> = { Verpasst: "unbewusst ausgelassen", Skip: 
 // (conscious); Gehandelt comes from the fills. A reason chip and a free note
 // are optional. Tickers without a signal need nothing and sit in one line.
 // The answers live on the watchlist row; the weekly coverage table reads them.
-export function WatchlistCoverage({ rows, checks, charts, onRowChange }: {
+export function WatchlistCoverage({ rows, checks, charts, day, partial = false, onRowChange }: {
   rows: DailyReviewWatchlistRow[];
   checks: TickerCheck[];
   charts: Pack["charts"];
+  day: string;
+  /** Import taken before the close: the day's volume is still running. */
+  partial?: boolean;
   onRowChange: (id: string, patch: Patch) => void;
 }) {
   const [error, setError] = useState("");
@@ -59,6 +63,7 @@ export function WatchlistCoverage({ rows, checks, charts, onRowChange }: {
           <div className="review-why-head">
             {ticker(row)}
             <small data-signal={signal}>{signalText[signal]}</small>
+            <Rvol bars={charts[row.ticker.trim().toUpperCase()]?.daily} day={day} partial={partial} />
           </div>
           {signal === "traded" ? <span className="review-why-traded">Genommen · Details im Trades-Kapitel</span> : (
             <div className="review-why-body">
@@ -92,6 +97,18 @@ export function WatchlistCoverage({ rows, checks, charts, onRowChange }: {
       )}
       {error && <p className="text-sm text-negative" role="alert">{error}</p>}
     </div>
+  );
+}
+
+function Rvol({ bars, day, partial }: { bars?: Pack["charts"][string]["daily"]; day: string; partial: boolean }) {
+  const rvol = rvolOn(bars, day);
+  if (!rvol) return null;
+  const high = rvol.value >= RVOL_HIGH;
+  return (
+    <small className="review-rvol" data-high={high ? (rvol.up ? "up" : "down") : undefined}
+      title={`Volumen ÷ Ø der 50 vorherigen Sessions${partial ? " · Session läuft noch" : ""}`}>
+      RVOL {rvolText(rvol.value)}{partial ? " · laufend" : ""}
+    </small>
   );
 }
 

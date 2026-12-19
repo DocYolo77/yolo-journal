@@ -1,6 +1,7 @@
 import { compute, dailySessionDate, eastern } from "@/lib/review-engine";
 import { entryModels, type EntryCheck, type TickerCheck } from "@/lib/daily-entry-check";
 import type { Pack } from "@/lib/review-package";
+import { rvolOn, rvolText } from "@/lib/rvol";
 
 // Two separate questions per watchlist ticker and day (2026-12-19):
 // the decision is the trader's (Gehandelt from the fills, otherwise Verpasst =
@@ -120,13 +121,14 @@ export function collectCoverage(days: { day: string; tickers: string[]; pack?: P
       if (decision) answers.push({ day: weekdays[i], status: decision, reason: answer?.reason?.trim() || null, note: answer?.note?.trim() || null, signal });
       return (decision ? decision[0] : "") + signalSymbol[signal];
     });
+    const rvol = days.map(({ day, tickers, pack }) => tickers.includes(ticker) ? rvolOn(pack?.charts[ticker]?.daily, day)?.value ?? null : null);
     const decided = answers.map((answer) => answer.status);
     const status: Status = traded.includes(ticker) ? "Gehandelt" : decided.includes("Verpasst") ? "Verpasst" : decided.includes("Skip") ? "Skip"
       : signals.some(needsDecision) ? "Offen" : "Kein Signal";
     const latest = answers.filter((answer) => answer.status === status && (answer.reason || answer.note)).at(-1);
     const dailyReason = latest?.reason ?? null;
     const dailyNote = latest?.note ?? null;
-    return { ticker, week_pct, rs_vs_qqq: benchmark !== null && week_pct !== null ? week_pct - benchmark : null, daily, status, entries, answers, dailyReason, dailyNote };
+    return { ticker, week_pct, rs_vs_qqq: benchmark !== null && week_pct !== null ? week_pct - benchmark : null, daily, rvol, status, entries, answers, dailyReason, dailyNote };
   });
   return { watchlist, traded, shadowlist, leadership, selection_quality: { hits, trading_days: tradingDays, evaluated_days: evaluatedDays },
     entry_fidelity: { system, total, evaluated }, by_model: byModel, imported_days: days.filter((day) => day.pack).length };
@@ -145,6 +147,7 @@ export function coverageMarkdown(data: CoverageData) {
     ...Object.entries(data.by_model).map(([model, entry]) => `- ${model}: ${entry.triggered} ausgelöst · ${entry.stopped} ausgestoppt · ${entry.missed} verpasst · ${entry.ambiguous} offen`),
     `- Legende Tageszellen: ${coverageLegend}`,
     ...data.leadership.map((row) => `- ${row.ticker}: ${row.status} · ${row.daily.map((day) => day ?? "·").join(" ")}${row.answers.length
-      ? " · Daily: " + row.answers.map((answer) => `${answer.day} ${answer.status}${[answer.reason, answer.note].filter(Boolean).length ? ` (${[answer.reason, answer.note].filter(Boolean).join("; ")})` : ""}`).join(", ") : ""}${row.entries.length ? " · " + row.entries.map((entry) => `${entry.model} (${entry.day} ${entry.time} ET bei ${entry.level.toFixed(2)} USD${entry.stopped === true ? ", gestoppt" : entry.stopped === null ? ", Stop offen" : ""})`).join(", ") : ""}`),
+      ? " · Daily: " + row.answers.map((answer) => `${answer.day} ${answer.status}${[answer.reason, answer.note].filter(Boolean).length ? ` (${[answer.reason, answer.note].filter(Boolean).join("; ")})` : ""}`).join(", ") : ""}${row.rvol.some((value) => value != null)
+      ? " · RVOL " + row.rvol.map((value, i) => value == null ? null : `${weekdays[i]} ${rvolText(value)}`).filter(Boolean).join(", ") : ""}${row.entries.length ? " · " + row.entries.map((entry) => `${entry.model} (${entry.day} ${entry.time} ET bei ${entry.level.toFixed(2)} USD${entry.stopped === true ? ", gestoppt" : entry.stopped === null ? ", Stop offen" : ""})`).join(", ") : ""}`),
   ].join("\n");
 }

@@ -3,6 +3,7 @@ import type { Pack } from "@/lib/review-package";
 import { berlinTime, dailySessionDate, eastern, type Snapshot } from "@/lib/review-engine";
 import type { MassiveAggBar as Bar } from "@/lib/market-data/massive-client";
 import { weeklyExitLabel } from "@/lib/weekly-execution";
+import { RVOL_HIGH, rvolSeries, rvolText } from "@/lib/rvol";
 
 function isRegular(stamp: string | number) {
   const time = eastern(stamp).slice(11, 16);
@@ -68,6 +69,12 @@ export function Replay({
     }
   };
   const data = indicators(rows || [], cursor, daily, zoom);
+  // Daily RVOL per bar (50-session lookback); elevated volume gets colour.
+  const rvolByTime = useMemo(() => {
+    const bars = chart?.daily ?? [];
+    const series = rvolSeries(bars);
+    return new Map(bars.map((bar, i) => [bar.t, series[i]]));
+  }, [chart]);
   const marks = events.flatMap((e, index) => {
     const t = Date.parse(e.stamp);
     const i = data.findIndex((b) =>
@@ -223,7 +230,7 @@ export function Replay({
               {data.map((b, i) => (
                 <g key={b.t}>
                   <title>
-                    {`${b.label} · O ${b.o} H ${b.h} L ${b.l} C ${b.c} · Vol ${b.v} · ${b.lines.map((v) => v?.toFixed(2)).join(" / ")}`}
+                    {`${b.label} · O ${b.o} H ${b.h} L ${b.l} C ${b.c} · Vol ${b.v}${daily && rvolByTime.get(b.t) != null ? ` · RVOL ${rvolText(rvolByTime.get(b.t)!)}` : ""} · ${b.lines.map((v) => v?.toFixed(2)).join(" / ")}`}
                   </title>
                   <path
                     stroke="var(--review-wick)"
@@ -242,7 +249,9 @@ export function Replay({
                     y={top + 390 - (b.v / max) * 60}
                     width={w}
                     height={(b.v / max) * 60}
-                    fill={b.c >= b.o ? "var(--review-volume-up)" : "var(--review-volume-down)"}
+                    fill={daily && (rvolByTime.get(b.t) ?? 0) >= RVOL_HIGH ? b.c >= b.o ? "var(--positive)" : "var(--negative)"
+                      : b.c >= b.o ? "var(--review-volume-up)" : "var(--review-volume-down)"}
+                    fillOpacity={daily && (rvolByTime.get(b.t) ?? 0) >= RVOL_HIGH ? 0.8 : undefined}
                   />
                   {i % Math.ceil(data.length / 8) === 0 && (
                     <text x={x(i)} y={top + 410} textAnchor="middle">

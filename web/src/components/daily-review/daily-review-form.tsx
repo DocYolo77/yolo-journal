@@ -1629,7 +1629,8 @@ export function DailyReviewForm({
           )}
 
           <Block title={t("Entry-Check & Shadowlist", "15 · Long-Entry-Check · Watchlist")} {...chapter("d-entry")}>
-            {visual && <WatchlistCoverage rows={watchlist} checks={entryChecks} charts={snapshot.local?.charts ?? {}}
+            {visual && <WatchlistCoverage rows={watchlist} checks={entryChecks} charts={snapshot.local?.charts ?? {}} day={tradeDate}
+              partial={Boolean(snapshot.local?.asOf && eastern(snapshot.local.asOf) < `${tradeDate} 16:00:00`)}
               onRowChange={(id, patch) => setWatchlist((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row))} />}
             {visual && snapshot.local?.entryChecks?.items.length ? (
               <details className="review-fold">

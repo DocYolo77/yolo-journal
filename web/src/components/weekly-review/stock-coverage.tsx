@@ -150,7 +150,9 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
             </td>)}
             <td className="whitespace-nowrap p-2">{visual ? <div className="review-coverage-dots">{row.daily.map((code, i) =>
               <span key={i} className="review-pill review-cell" data-decision={code === "G" ? "G" : code && code.length > 1 ? code[0] : undefined}
-                data-signal={code && code !== "G" ? code.at(-1) : undefined} title={`${days[i]} · ${cellTitle(code)}`}>{code ?? "·"}</span>)}</div>
+                data-signal={code && code !== "G" ? code.at(-1) : undefined}
+                data-rvol={(row.rvol[i] ?? 0) >= 1.5 ? "high" : undefined}
+                title={`${days[i]} · ${cellTitle(code)}${row.rvol[i] != null ? ` · RVOL ${row.rvol[i]!.toFixed(1).replace(".", ",")}` : ""}`}>{code ?? "·"}</span>)}</div>
               : row.daily.map((day) => day ?? "·").join("  ")}</td>
             <td className="p-2">{visual && row.entries.length ? <table className="review-signal-matrix">
               <thead><tr><th scope="col">Modell</th>{days.filter((day) => row.entries.some((entry) => entry.day === day)).map((day) => <th key={day} scope="col">{day}</th>)}</tr></thead>
