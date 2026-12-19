@@ -91,7 +91,7 @@ export async function WeeklyReviewSection({ monday, startReview }: {
       const fields = matches.length === 1 && singleEntry ? matches[0] : undefined;
       const note = dailyTradeBlock(session?.trades_notes ?? null, ticker, tickers);
       const risk = [
-        session?.risk_pct != null && `Tagesvorgabe: ${session.risk_pct} % Risiko`,
+        session?.risk_pct != null && `Tagesvorgabe: maximal ${session.risk_pct} % Risiko je Trade`,
         session?.r_value_usd != null && `1% Depotwert = ${session.r_value_usd} USD`,
       ].filter(Boolean).join(" · ");
       const recap = [

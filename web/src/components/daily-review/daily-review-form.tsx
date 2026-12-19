@@ -13,7 +13,7 @@ import { PerformanceHeader } from "./performance-header";
 import { RiskBars } from "./risk-bars";
 import { SignedRBar } from "./risk-bars";
 import { EntryCheckGrid, ExecutionTimeline } from "./execution-viz";
-import { tractionR } from "@/lib/performance-metrics";
+import { exceedsTradeRisk, tractionR, tradeRiskLimit } from "@/lib/performance-metrics";
 import { GradeLegend } from "./grade-legend";
 import { gradeMeaning, reportGrades } from "@/lib/report-grades";
 import { DailyFocusFields, IntradaySegments } from "./daily-report-card";
@@ -756,7 +756,6 @@ export function DailyReviewForm({
   const visual = tradeDate >= visualDailyStart;
   const router = useRouter();
   const [reading, setReading] = useState(() => visual && getDailyReviewStatus(review, tradeDate).status === "complete");
-  const [sizingTolerance, setSizingTolerance] = useState(20);
   const [watchlist, setWatchlist] = useState(initialWatchlist);
   const [tab, select] = useState(0),
     [ticker, pick] = useState("");
@@ -953,7 +952,7 @@ export function DailyReviewForm({
   const reviewReading: ReadingGroup[][] = [
     [
       { title: "Risk Assessment", fields: [
-        ["Risiko", riskPct && riskPct + " %"], ["1% in USD", rValueUsd],
+        ["Max. Risiko je Trade", riskPct && riskPct + " %"], ["1% in USD", rValueUsd],
         ["Watchlist", watchlist.map(({ ticker }) => ticker).join(", ")], ["Traktion", tractionRecentTrades],
       ] },
       { title: "Premarket Plan", fields: [["Gameplan", sessionPlan], ["Marktkontext", review.market_context], ["Opportunity Spike", opportunitySpike]] },
@@ -1054,7 +1053,6 @@ export function DailyReviewForm({
         {visual && <PerformanceHeader snapshot={snapshot} nlv={parseOptionalNumber(nlvClose).value}
           override={parseOptionalNumber(rValueUsd).value} grade={grade} held={held} rules={guardrailRules.length}
           plan={parseOptionalNumber(riskPct).value} reading={reading} showPositions={tab === 2}
-          tolerance={sizingTolerance} onTolerance={setSizingTolerance}
           onSaved={() => retry((revision) => revision + 1)} />}
         <nav className="controls">
           {["Premarket", "Trading Session", "Postmarket", "Charts"].map(
@@ -1081,7 +1079,7 @@ export function DailyReviewForm({
         <div hidden={tab !== 0 || reading}>
           <Block title="1 · Risk Assessment">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Field label="Risk %">
+              <Field label={visual ? "Max. Risiko je Trade (%)" : "Risk %"}>
                 <input
                   value={riskPct}
                   onChange={(e) => onRiskPctChange(e.target.value)}
@@ -1260,8 +1258,8 @@ export function DailyReviewForm({
               const referenceUsd = parseOptionalNumber(rValueUsd).value;
               const base = visual ? snapshot.openingNlvUsd : referenceUsd ? referenceUsd * 100 : null;
               const actualPct = initialUsd != null && base ? initialUsd * 100 / base : null;
-              const planned = e.plannedRiskPct ?? parseOptionalNumber(riskPct).value;
-              const offPlan = planned && actualPct !== null ? Math.abs(actualPct - planned) / planned * 100 > sizingTolerance : null;
+              const planned = tradeRiskLimit(parseOptionalNumber(riskPct).value, e.plannedRiskPct);
+              const offPlan = exceedsTradeRisk(actualPct, planned);
               return (
               <button
                 className="execution"
@@ -1283,8 +1281,8 @@ export function DailyReviewForm({
                       Stop {stop?.toFixed(2)} USD · Initial $ {initialUsd.toFixed(2)}
                       {actualPct != null && ` · Initialrisiko ${decimal.format(actualPct)} %`}
                       {initialUsd > 0 ? " · Initial R 1,00" : ""}
-                      {visual && planned != null && <> · Plan {decimal.format(planned)} %
-                        {offPlan !== null && <span className="review-pill ml-1" data-tone={offPlan ? "amber" : "green"}>{offPlan ? "Abweichung" : "im Plan"}</span>}
+                      {visual && planned != null && <> · Trade-Limit {decimal.format(planned)} %
+                        {offPlan !== null && <span title="Slippage-Toleranz bis 0,1 Prozentpunkte über dem Trade-Limit" className="review-pill ml-1" data-tone={offPlan ? "amber" : "green"}>{offPlan ? "Abweichung" : "im Soll"}</span>}
                       </>}
                     </small>
                   )}

@@ -29,10 +29,15 @@ export function buildWeeklyStatistics(
     const closedDay = eastern(lot.closedAt!).slice(0, 10);
     return closedDay >= start && closedDay <= end;
   });
-  const rTotals = closedByWeek.flatMap((lot) => {
+  const closedRisk = closedByWeek.map((lot) => {
     const risk = initialRiskUsd(lot);
-    return risk ? [lot.net / risk] : [];
+    return {
+      id: lot.id, ticker: lot.symbol, opened: eastern(lot.stamp), closed: eastern(lot.closedAt!),
+      stop: risk == null ? null : lot.initial_stop ?? null, risk, net: lot.net,
+      r: risk == null ? null : lot.net / risk,
+    };
   });
+  const rTotals = closedRisk.flatMap(({ r }) => r == null ? [] : [r]);
   const entries = pulse.filter(inWeek).map((lot) => ({
     id: lot.id,
     ticker: lot.symbol,
@@ -89,7 +94,7 @@ export function buildWeeklyStatistics(
     losers: realized.length && realized.length === executions.length ? realized.filter((value) => value < 0).reduce((sum, value) => sum + value, 0) : null,
     curve, nav, breakdown,
     setupR: rTotals.length ? rTotals.reduce((sum, value) => sum + value, 0) : null,
-    setupRCoverage: rTotals.length, closedInWeek: closedByWeek.length,
+    setupRCoverage: rTotals.length, closedInWeek: closedByWeek.length, closedRisk,
     finalOpen: latest?.positions?.every((row) => row.unrealizedUsd !== undefined)
       ? latest.positions.reduce((sum, row) => sum + (row.unrealizedUsd ?? 0), 0) : null,
   };
@@ -99,8 +104,9 @@ export type WeeklyStatistics = ReturnType<typeof buildWeeklyStatistics>;
 
 export function weeklyPerformanceMetrics(week: string, stats: WeeklyStatistics | null, days: Array<{ day: string; nlv: number | null }>) {
   const archived = week === "2026-12-14" ? DECEMBER_BROKER_SNAPSHOT : undefined;
-  const nav = new Map(archived?.equity.map((point) => [point.day, point.value]));
+  const nav = new Map<string, number>();
   for (const point of days) if (point.nlv != null) nav.set(point.day, point.nlv);
+  for (const point of archived?.equity ?? []) nav.set(point.day, point.value);
   for (const point of stats?.nav ?? []) nav.set(point.day, point.value);
   const dollars = nav.size >= 2 && [...nav.keys()].some((day) => day < week);
   const curve = dollars ? [...nav].sort(([a], [b]) => a.localeCompare(b)).map(([day, value]) => ({ day, value })) : stats?.curve ?? [];
@@ -120,6 +126,7 @@ export function weeklyPerformanceMetrics(week: string, stats: WeeklyStatistics |
   return {
     curve, dollars, weekPct, gains, losses, won, lost, flat, breakdown,
     setupR: stats?.setupR ?? null, setupRCoverage: stats?.setupRCoverage ?? 0, closedInWeek: stats?.closedInWeek ?? 0,
+    closedRisk: stats?.closedRisk ?? [],
     winrate: won + lost + flat ? won / (won + lost + flat) : null,
     profitFactor: gains != null && losses != null && losses < 0 ? gains / Math.abs(losses) : null,
     realized: archived?.cashBalance ?? stats?.realized ?? null,
@@ -137,5 +144,9 @@ export function weeklyPerformanceMarkdown(metrics: ReturnType<typeof weeklyPerfo
     `- Profit Factor: ${m.profitFactor?.toFixed(2) ?? "—"} · Winrate: ${inPercent(m.winrate === null ? null : m.winrate * 100)}`,
     `- Wins / Losses / BE: ${m.won} / ${m.lost} / ${m.flat}`,
     ...m.breakdown.map((row) => `- ${row.day}: ${inUsd(row.net)} · diese Woche eröffnet ${inUsd(row.fresh)} · Vorwochenbestand ${inUsd(row.carried)}`),
+    ...(m.closedRisk.length ? [
+      "\n### Initialrisiko geschlossener Einstiege",
+      ...m.closedRisk.map((row) => `- ${row.ticker} · ${row.opened} ET · Initialstop ${row.stop ?? "offen"} · Initialrisiko ${inUsd(row.risk)} · ${inUsd(row.net)} netto · ${row.r == null ? "Setup-R offen" : signed.format(row.r) + " R"}`),
+    ] : []),
   ].join("\n");
 }

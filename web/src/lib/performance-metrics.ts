@@ -3,6 +3,16 @@ import { inPercent, inUsd, signed } from "./review-visuals";
 
 type OpenEntry = Snapshot["openEntries"][number];
 
+export function tradeRiskLimit(dailyLimit: number | null, tradeLimit?: number) {
+  if (tradeLimit === undefined) return dailyLimit;
+  return dailyLimit === null ? tradeLimit : Math.min(tradeLimit, dailyLimit);
+}
+
+export function exceedsTradeRisk(actualPct: number | null, limitPct: number | null) {
+  if (actualPct === null || limitPct === null) return null;
+  return actualPct - limitPct > 0.1 + 1e-8;
+}
+
 export function reviewMetrics(snapshot: Snapshot, recordedClose: number | null, plan: number | null = null) {
   const { base, close, net, realized, positionChange, percent } = alternatePerformance(snapshot, recordedClose);
   const positions = snapshot.local?.positions;
@@ -18,8 +28,14 @@ export function reviewMetrics(snapshot: Snapshot, recordedClose: number | null, 
     const initial = matched && risk.every((value) => value != null) ? risk.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null;
     const floating = position.unrealizedUsd ?? null;
     const floatingR = initial && floating != null ? floating / initial : null;
-    const plans = lots.map((lot) => lot.plannedRiskPct ?? (eastern(lot.stamp).startsWith(snapshot.local?.day ?? "!") ? plan : null));
-    const planned = matched && plans.every((value) => value !== null) ? plans.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null;
+    const limits = lots.map((lot, index) => {
+      const currentDay = eastern(lot.stamp).startsWith(snapshot.local?.day ?? "!");
+      const limit = tradeRiskLimit(currentDay ? plan : null, lot.plannedRiskPct);
+      return { limit, exceeds: exceedsTradeRisk(currentDay ? percent(risk[index]) : null, limit) };
+    });
+    const distinctLimits = [...new Set(limits.flatMap(({ limit }) => limit === null ? [] : [limit]))];
+    const offPlan = !matched ? null : limits.some(({ exceeds }) => exceeds === true) ? true :
+      limits.every(({ exceeds }) => exceeds === false) ? false : null;
     return {
       symbol: position.symbol, qty: position.qty, activeStop,
       stopStatus: activeStop == null ? "fehlt" : !fullStop ? "Teilmenge" : position.stopAtEntry ? "Einstand" :
@@ -27,7 +43,7 @@ export function reviewMetrics(snapshot: Snapshot, recordedClose: number | null, 
       stopSource: position.stopPrice !== undefined ? "IBKR / dokumentiert" : position.stopReference !== undefined ? "IBKR · REPLACED" : position.stopAtEntry ? "Dokumentierter Einstand" : null,
       heat: fullStop && activeStop != null && position.markPrice !== undefined ? (position.markPrice - activeStop) * direction * size : null,
       entryRisk: fullStop && activeStop != null && entry != null ? (entry - activeStop) * direction * size : null,
-      planned, initial, initialPct: percent(initial), floating, floatingPct: percent(floating), floatingR,
+      limits: distinctLimits, offPlan, initial, initialPct: percent(initial), floating, floatingPct: percent(floating), floatingR,
       missingEntries: lots.filter((lot) => initialRiskUsd(lot) === null),
     };
   });
@@ -42,7 +58,7 @@ export function reviewMetrics(snapshot: Snapshot, recordedClose: number | null, 
     const initial = initialRiskUsd(event);
     return { stamp: event.stamp, order: event.order_key, ticker: event.symbol, entry: event.price,
       size: Math.abs(event.qty), initialStop: event.initial_stop ?? null, initial,
-      initialPct: percent(initial), plannedPct: event.plannedRiskPct ?? plan };
+      initialPct: percent(initial), plannedPct: tradeRiskLimit(plan, event.plannedRiskPct) };
   });
   return {
     base, close, net, realized, positionChange, netPct: percent(net), realizedPct: percent(realized),
@@ -73,7 +89,7 @@ export function performanceLines(metrics: ReturnType<typeof reviewMetrics>) {
     `Offene Positionen (Δ heute): ${inUsd(m.positionChange)} · ${inPercent(m.positionChangePct)}`,
     `Floating seit Entry: ${inUsd(m.floating.value)} · ${r(m.floatingR.value)} (${m.floatingR.covered}/${m.rows.length})`,
     `Heat ab Kurs: ${inUsd(m.heat.value)} · ${inPercent(m.heat.value == null || !m.base ? null : m.heat.value / m.base * 100)}${!m.hasPositions || m.heat.covered < m.rows.length ? " (unvollständig)" : ""} · Offenes Risiko ab Entry: ${inUsd(m.entryRisk.value)}`,
-    ...m.entries.map((entry) => `${entry.ticker} ${eastern(entry.stamp).slice(11)} ET: Initialstop ${entry.initialStop ?? "—"} · ${inUsd(entry.initial)} · ${inPercent(entry.initialPct)} · Plan ${inPercent(entry.plannedPct)}`),
+    ...m.entries.map((entry) => `${entry.ticker} ${eastern(entry.stamp).slice(11)} ET: Initialstop ${entry.initialStop ?? "—"} · ${inUsd(entry.initial)} · ${inPercent(entry.initialPct)} · Trade-Limit ${inPercent(entry.plannedPct)}`),
     ...m.rows.map((row) => `${row.symbol}: Initial ${inUsd(row.initial)} · ${inPercent(row.initialPct)} · Floating ${inUsd(row.floating)} · Stop ${row.activeStop ?? "fehlt"}`),
   ];
 }

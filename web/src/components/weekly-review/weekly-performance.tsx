@@ -125,6 +125,14 @@ function NewWeeklyPerformance({ week, days, statistics }: {
       {" · "}Schluss-NLV {m.curve.at(-1)?.value && m.dollars ? amount.format(m.curve.at(-1)!.value) + " USD" : "—"}
     </p>
     {m.curve.length >= 2 && <WeeklyEquity points={m.curve} dollars={m.dollars} percentageAxis />}
+    {m.closedRisk.length > 0 && <details className="review-kpi">
+      <summary>Initialstops und Setup-R · {m.setupRCoverage}/{m.closedInWeek} belegt</summary>
+      <p className="text-sm text-muted-foreground">Setup-R je geschlossenem Einstieg, inklusive Gebühren und aller zugehörigen Teilverkäufe.</p>
+      <PerformanceTable heads={["Ticker", "Entry (ET)", "Close (ET)", "Initialstop", "Initialrisiko", "Netto", "Setup-R"]}
+        rows={m.closedRisk.map((row) => [row.ticker, row.opened, row.closed, row.stop == null ? "offen" : amount.format(row.stop) + " USD",
+          row.risk == null ? "—" : amount.format(row.risk) + " USD", inUsd(row.net), row.r == null ? "—" : signed.format(row.r) + " R"])}
+        rowKeys={m.closedRisk.map((row) => row.id)} />
+    </details>}
     {statistics?.entries.length ? <div className="review-kpi">
       <h3>Traktion der Woche</h3>
       <RiskBars entries={statistics.entries.map((entry) => ({
@@ -187,12 +195,12 @@ function WeeklyEquity({ points, dollars, percentageAxis = false }: { points: { d
   );
 }
 
-function PerformanceTable({ heads, rows }: { heads: string[]; rows: string[][] }) {
+function PerformanceTable({ heads, rows, rowKeys }: { heads: string[]; rows: string[][]; rowKeys?: string[] }) {
   return <div className="overflow-x-auto rounded-md border-2 border-foreground/30">
     <table className="w-full border-collapse text-left text-sm">
       <thead className="bg-surface-hover"><tr>{heads.map((head) => <th key={head} scope="col" className="px-3 py-2 font-bold">{head}</th>)}</tr></thead>
-      <tbody>{rows.map(([label, ...cells]) => (
-        <tr key={label} className={`border-t border-border ${label === "Woche" ? "bg-surface-hover font-bold" : ""}`}>
+      <tbody>{rows.map(([label, ...cells], rowIndex) => (
+        <tr key={rowKeys?.[rowIndex] ?? label} className={`border-t border-border ${label === "Woche" ? "bg-surface-hover font-bold" : ""}`}>
           <th scope="row" className="px-3 py-2 font-semibold">{label}</th>
           {cells.map((cell, index) => <td key={index} className="px-3 py-2">{cell}</td>)}
         </tr>

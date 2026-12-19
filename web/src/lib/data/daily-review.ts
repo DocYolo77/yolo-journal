@@ -398,7 +398,7 @@ export function buildMarkdownExport(data: DailyReviewData): string {
   const lines: string[] = [`# Daily Review — ${formatGermanDate(review.trade_date)}`];
 
   const riskLines: string[] = [];
-  if (review.risk_pct !== null) riskLines.push(`- Risk: ${plainNumber(review.risk_pct)} %`);
+  if (review.risk_pct !== null) riskLines.push(`- Max. Risiko je Trade: ${plainNumber(review.risk_pct)} %`);
   if (review.r_value_usd !== null) riskLines.push(`- 1% in USD: ${plainNumber(review.r_value_usd)}`);
   if (review.nlv_close !== null) riskLines.push(`- NLV Close: ${plainNumber(review.nlv_close)} USD`);
   if (review.traction_recent_trades) riskLines.push(`- Traktion (3/6/12 Trades): ${review.traction_recent_trades}`);

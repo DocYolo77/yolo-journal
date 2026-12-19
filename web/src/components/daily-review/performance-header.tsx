@@ -30,21 +30,18 @@ function RiskEntryEditor({ day, entry, onSaved }: { day: string; entry: Snapshot
   </form>;
 }
 
-export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules, plan, reading, showPositions, onSaved, tolerance, onTolerance }: {
+export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules, plan, reading, showPositions, onSaved }: {
   snapshot: Snapshot; nlv: number | null; override: number | null; grade: string; held: number; rules: number;
   plan: number | null; reading: boolean; showPositions: boolean; onSaved: () => void;
-  tolerance: number; onTolerance: (value: number) => void;
 }) {
   const [heatLimit, setHeatLimit] = useState(2);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const limit = Number(localStorage.getItem("journal-heat-limit"));
-      const sizing = Number(localStorage.getItem("journal-sizing-tolerance"));
       if (limit > 0) setHeatLimit(limit);
-      if (sizing > 0) onTolerance(sizing);
     });
     return () => cancelAnimationFrame(frame);
-  }, [onTolerance]);
+  }, []);
   const m = reviewMetrics(snapshot, nlv, plan);
   const { base, close, net, realized, positionChange, rows } = m;
   const percent = (value: number | null) => value == null || !base ? null : value / base * 100;
@@ -119,22 +116,21 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
     {showPositions && rows.length > 0 && <div className="review-positions">
       <h3>Offene Positionen</h3>
       <div className="overflow-x-auto"><table className="review-table">
-        <thead><tr>{["Ticker", "Plan", "Risiko ist", "1R initial", "Floating", "Floating R", "Stop"].map((head) => <th key={head} scope="col">{head}</th>)}</tr></thead>
-        <tbody>{rows.map((row) => {
-          const offPlan = row.initialPct != null && row.planned != null && Math.abs(row.initialPct - row.planned) / row.planned * 100 > tolerance;
-          return <tr key={row.symbol}>
+        <thead><tr>{["Ticker", "Limit je Trade", "Initialrisiko gesamt", "Initialrisiko USD", "Floating", "Floating R", "Stop"].map((head) => <th key={head} scope="col">{head}</th>)}</tr></thead>
+        <tbody>{rows.map((row) => (
+          <tr key={row.symbol}>
             <th scope="row">{row.symbol} <small>{row.qty}</small></th>
-            <td>{inPercent(row.planned).replace(/^\+/, "")}</td>
-            <td>{inPercent(row.initialPct).replace(/^\+/, "")} {row.initialPct != null && row.planned != null &&
-              <span className="review-pill" data-tone={offPlan ? "amber" : "green"}>{offPlan ? "Abweichung" : "im Plan"}</span>}</td>
+            <td>{row.limits.length ? row.limits.map((limit) => `${decimal.format(limit)} %`).join(" / ") : "—"}</td>
+            <td>{inPercent(row.initialPct).replace(/^\+/, "")} {row.offPlan !== null &&
+              <span className="review-pill" data-tone={row.offPlan ? "amber" : "green"}>{row.offPlan ? "Abweichung" : "im Soll"}</span>}</td>
             <td>{row.initial == null ? <span className="review-pill" data-tone="amber">nachtragen</span> : inUsd(row.initial).replace(/^\+/, "")}</td>
             <td className={tone(row.floating)}>{inUsd(row.floating)} · {inPercent(row.floatingPct)}</td>
             <td className={tone(row.floatingR)}>{r(row.floatingR)}</td>
             <td title={row.stopSource ?? undefined}>{row.activeStop == null ? <span className="review-pill" data-tone="red">ohne aktiven Stop</span>
               : row.stopStatus === "Teilmenge" ? <span className="review-pill" data-tone="red">${decimal.format(row.activeStop)} · nur Teilmenge</span>
                 : `${decimal.format(row.activeStop)} · ${row.stopStatus}`}</td>
-          </tr>;
-        })}</tbody>
+          </tr>
+        ))}</tbody>
         <tfoot><tr><th scope="row">Summe</th><td colSpan={3} /><td>{inUsd(m.floating.value)} · {inPercent(percent(m.floating.value))}</td>
           <td>{r(m.floatingR.value)} ({m.floatingR.covered}/{rows.length})</td><td /></tr></tfoot>
       </table></div>
@@ -150,9 +146,6 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
     {!reading && <details className="review-performance-settings"><summary>Anzeige-Einstellungen</summary>
       <label>Heat-Limit (%) <input aria-label="Heat-Limit in Prozent" type="number" step=".1" min=".1" value={heatLimit} onChange={(event) => {
         const n = event.target.valueAsNumber; if (n > 0) { setHeatLimit(n); localStorage.setItem("journal-heat-limit", String(n)); }
-      }} /></label>
-      <label>Sizing-Toleranz (%) <input aria-label="Sizing-Toleranz in Prozent" type="number" min="1" value={tolerance} onChange={(event) => {
-        const n = event.target.valueAsNumber; if (n > 0) { onTolerance(n); localStorage.setItem("journal-sizing-tolerance", String(n)); }
       }} /></label>
     </details>}
   </section>;
