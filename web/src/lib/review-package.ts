@@ -83,6 +83,7 @@ export function parsePack(raw: string, day: string): Pack {
       ) ||
       ids.has(f.id) ||
       !positive(f.price) ||
+      (f.initial_stop !== undefined && !positive(f.initial_stop)) ||
       !Number.isFinite(f.qty) ||
       !f.qty ||
       !Number.isFinite(f.fee) ||
@@ -100,6 +101,7 @@ export function parsePack(raw: string, day: string): Pack {
       price: f.price,
       qty: f.qty,
       fee: f.fee,
+      initial_stop: f.initial_stop,
       realized: Number.isFinite(f.realized) ? f.realized : undefined,
       ignored: f.ignored === true,
       closing: f.closing === true,

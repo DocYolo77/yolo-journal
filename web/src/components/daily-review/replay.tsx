@@ -53,7 +53,10 @@ export function Replay({
     );
     return i < 0 ? [] : [{ ...e, i }];
   });
-  const stop = marks.length ? chart?.stop : undefined;
+  const entryStops = daily ? [] : marks.filter((mark) =>
+    mark.initial_stop !== undefined && /^(Entry|Add) /.test(mark.action),
+  );
+  const stop = marks.length && !events.some((event) => event.initial_stop !== undefined) ? chart?.stop : undefined;
   const slots = new Map<number, number>();
   const placedMarks = marks.map((mark) => {
     const slot = slots.get(mark.i) ?? 0;
@@ -63,6 +66,7 @@ export function Replay({
   const markerRows = Math.max(0, ...slots.values());
   const prices = [
     ...(stop ? [stop] : []),
+    ...entryStops.map((mark) => mark.initial_stop!),
     ...data.flatMap((b) => [b.l, b.h, ...b.lines.filter((v) => v !== null)]),
   ];
   const low = Math.min(...prices),
@@ -204,6 +208,20 @@ export function Replay({
                     .join(" ")}
                 />
               ))}
+              {entryStops.map((mark) => {
+                const price = mark.initial_stop!;
+                const exit = marks.find((candidate) =>
+                  candidate.stamp > mark.stamp && candidate.closedEntries.includes(mark.id) &&
+                  candidate.action.startsWith("Exit"),
+                );
+                return (
+                  <g key={mark.id}>
+                    <line x1={x(mark.i)} x2={exit ? Math.max(x(mark.i) + dx / 2, x(exit.i)) : 1080}
+                      y1={y(price)} y2={y(price)} stroke="var(--negative)" strokeDasharray="5 5" />
+                    <text x={x(mark.i)} y={y(price) - 5}>Initialstop {price.toFixed(2)} USD</text>
+                  </g>
+                );
+              })}
               {stop && (
                 <g>
                   <line

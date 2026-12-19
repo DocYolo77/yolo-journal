@@ -1099,6 +1099,16 @@ export function DailyReviewForm({
                 : e.action === "Partial" ? "PARTIAL"
                 : e.action.startsWith("Exit →") ? "EXIT / NEW" : "EXIT";
               const realized = e.realized;
+              const entry = action === "NEW" || action === "ADD";
+              const singleLegacyEntry = entry && !snapshot.events.some((event) =>
+                event.symbol === e.symbol && event.id !== e.id && /^(Entry|Add) /.test(event.action),
+              );
+              const stop = entry
+                ? e.initial_stop ?? (singleLegacyEntry ? snapshot.local?.charts[e.symbol]?.stop : undefined)
+                : undefined;
+              const initialUsd = stop === undefined ? undefined
+                : Number(Math.abs((e.price - stop) * e.qty).toFixed(8));
+              const portfolioR = parseOptionalNumber(rValueUsd).value;
               return (
               <button
                 className="execution"
@@ -1115,15 +1125,14 @@ export function DailyReviewForm({
                   <small className="ml-2 text-muted-foreground" title={e.action}>
                     {Math.abs(e.qty)}
                   </small>
-                  {snapshot.local?.charts[e.symbol]?.stop &&
-                  e.action.startsWith("Entry")
-                    ? " · Initialrisiko " +
-                      Math.abs(
-                        (e.price - snapshot.local.charts[e.symbol].stop!) *
-                          e.qty,
-                      ).toFixed(2) +
-                      " USD"
-                    : ""}
+                  {initialUsd !== undefined && (
+                    <small className="block text-muted-foreground">
+                      Stop {stop?.toFixed(2)} USD · Initial $ {initialUsd.toFixed(2)}
+                      {portfolioR && portfolioR > 0
+                        ? ` · Initial R ${(initialUsd / portfolioR).toFixed(2)}`
+                        : " · Initial R —"}
+                    </small>
+                  )}
                 </span>
                 <span className={realized === undefined || realized === 0 ? "text-muted-foreground" : realized > 0 ? "text-positive" : "text-negative"}>
                   {realized === undefined || ((action === "NEW" || action === "ADD") && realized === 0)

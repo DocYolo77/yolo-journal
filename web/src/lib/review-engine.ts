@@ -11,6 +11,7 @@ export type Fill = {
   ignored?: boolean;
   closing?: boolean;
   order_type?: string;
+  initial_stop?: number;
 };
 export const fields = {
   market_context: "Marktkontext",
