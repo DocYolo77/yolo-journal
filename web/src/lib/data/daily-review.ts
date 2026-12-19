@@ -1,7 +1,7 @@
 import { dailyFocusMarkdown, readDailyFocus } from "@/lib/daily-report-card";
 import {extras} from "@/lib/review-engine";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
-import { shiftTradeDate } from "@/lib/trade-date";
+import { isTradingWeekday, shiftTradeDate } from "@/lib/trade-date";
 import type {
   DailyReviewRow,
   DailyReviewWatchlistRow,
@@ -55,6 +55,9 @@ export async function getOrCreateDailyReview(
 
     if (existing) {
       return { data: existing as DailyReviewRow, error: null };
+    }
+    if (!isTradingWeekday(tradeDate)) {
+      return { data: null, error: "Für Samstag und Sonntag wird kein Tagesreview angelegt." };
     }
 
     const { data: inserted, error: insertError } = await supabase

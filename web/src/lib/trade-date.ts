@@ -35,6 +35,17 @@ export function shiftTradeDate(dateStr: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+export function isTradingWeekday(dateStr: string): boolean {
+  const weekday = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
+  return weekday >= 1 && weekday <= 5;
+}
+
+export function adjacentTradingWeekday(dateStr: string, direction: -1 | 1): string {
+  let date = shiftTradeDate(dateStr, direction);
+  while (!isTradingWeekday(date)) date = shiftTradeDate(date, direction);
+  return date;
+}
+
 /** The Monday-Friday trading week (both YYYY-MM-DD) containing `dateStr`. */
 export function getTradingWeekBounds(dateStr: string): { weekStart: string; weekEnd: string } {
   const [year, month, day] = dateStr.split("-").map(Number);

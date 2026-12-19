@@ -55,7 +55,7 @@ export async function DailyReviewOverview({ today, year, month, week }: {
     weeks.push(monday);
   }
   const selectedWeek = week && weeks.includes(week) ? week : weeks.includes(currentWeek) ? currentWeek : firstMonday;
-  const sunday = shiftTradeDate(selectedWeek, 6);
+  const friday = shiftTradeDate(selectedWeek, 4);
   const { isoYear, isoWeek } = getIsoWeek(selectedWeek);
   const [currentReviews, legacyReviews, weeklyReview] = await Promise.all([
     db.from("daily_reviews").select(`
@@ -65,8 +65,8 @@ export async function DailyReviewOverview({ today, year, month, week }: {
       post_session_review, market_context, reminders, primary_goal, intraday_note,
       plays, doing, being, coach, daily_review_watchlist(id), daily_review_trades(id),
       daily_review_guardrails(id)
-    `).gte("trade_date", selectedWeek).lte("trade_date", sunday),
-    db.from("daily_reviews_legacy").select("trade_date, status").gte("trade_date", selectedWeek).lte("trade_date", sunday),
+    `).gte("trade_date", selectedWeek).lte("trade_date", friday),
+    db.from("daily_reviews_legacy").select("trade_date, status").gte("trade_date", selectedWeek).lte("trade_date", friday),
     db.from("weekly_reviews").select("self_grade,self_grade_begruendung,regel,brueche,regime,satz_der_woche,mental_text,hauptbefund,good_trade_text,worst_trade_text,gemeinsame_eigenschaften,regel_konkret")
       .eq("iso_year", isoYear).eq("iso_week", isoWeek).maybeSingle(),
   ]);
@@ -77,8 +77,7 @@ export async function DailyReviewOverview({ today, year, month, week }: {
     : (readWeeklyGrade(weekly.self_grade_begruendung, weekly.self_grade).grade || weekly.self_grade) ? statusStyles.complete : statusStyles.partial;
   const currentByDate = new Map(currentReviews.data?.map((row) => [row.trade_date, getDailyReviewStatus(row, row.trade_date)]));
   const legacyByDate = new Map(legacyReviews.data?.map((row) => [row.trade_date, row.status]));
-  const days = Array.from({ length: 7 }, (_, index) => shiftTradeDate(selectedWeek, index))
-    .filter((date, index) => index < 5 || date === today || currentByDate.has(date) || legacyByDate.has(date));
+  const days = Array.from({ length: 5 }, (_, index) => shiftTradeDate(selectedWeek, index));
   const statusUnavailable = Boolean(currentReviews.error || legacyReviews.error);
 
   return (
