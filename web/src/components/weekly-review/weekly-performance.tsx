@@ -1,6 +1,9 @@
 import { DECEMBER_BROKER_SNAPSHOT, DECEMBER_PERFORMANCE_HEADERS, DECEMBER_PERFORMANCE_NOTE, DECEMBER_THIRD_WEEK, JUNE_FIRST_WEEK } from "@/lib/weekly-performance";
 import type { WeeklyStatistics } from "@/lib/weekly-statistics";
 import type { WeeklyReviewData } from "@/lib/data/weekly-review";
+import { RiskBars } from "@/components/daily-review/risk-bars";
+import { inPercent, inUsd, tone, visualWeeklyStart } from "@/lib/review-visuals";
+import { weeklyPerformanceMetrics } from "@/lib/weekly-statistics";
 
 const amount = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const signed = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" });
@@ -11,6 +14,7 @@ export function WeeklyPerformance({ week, days, statistics }: {
   days: WeeklyReviewData["dailyPerformance"];
   statistics: WeeklyStatistics | null;
 }) {
+  if (week >= visualWeeklyStart) return <NewWeeklyPerformance week={week} days={days} statistics={statistics} />;
   const snapshot = week === "2026-12-14" ? DECEMBER_BROKER_SNAPSHOT : undefined;
   const stats = statistics?.days ? statistics : null;
   const balance = snapshot?.cashBalance ?? stats?.realized ?? null;
@@ -97,13 +101,72 @@ export function WeeklyPerformance({ week, days, statistics }: {
   );
 }
 
-function WeeklyEquity({ points, dollars }: { points: { day: string; value: number }[]; dollars: boolean }) {
+function NewWeeklyPerformance({ week, days, statistics }: {
+  week: string; days: WeeklyReviewData["dailyPerformance"]; statistics: WeeklyStatistics | null;
+}) {
+  const m = weeklyPerformanceMetrics(week, statistics, days);
+  const range = Math.max(1, ...m.breakdown.map((row) => Math.abs(row.fresh ?? 0) + Math.abs(row.carried ?? 0)));
+  return <div className="space-y-4">
+    <dl className="review-kpi-grid weekly-headlines">
+      {[
+        ["Woche · Anfangs-Equity", inPercent(m.weekPct), m.weekPct, m.navHint],
+        ["Geschlossene Trades · Setup-R", m.setupR == null ? "—" : `${signed.format(m.setupR)} R`, m.setupR, `${m.setupRCoverage}/${m.closedInWeek} mit Setup-R`],
+        ["Profit Factor", m.profitFactor == null ? "—" : amount.format(m.profitFactor), null, "Realisierte Gewinne ÷ Verluste"],
+        ["Winrate", m.winrate == null ? "—" : percent.format(m.winrate), null, `${m.won} Wins · ${m.lost} Losses · ${m.flat} Breakeven`],
+      ].map(([label, value, valueTone, hint]) => <div key={String(label)} className="review-kpi">
+        <dt className="review-eyebrow">{label}</dt>
+        <dd className={`review-kpi-number ${tone(typeof valueTone === "number" ? valueTone : null)}`}>{value}</dd>
+        <dd className="text-xs text-muted-foreground">{hint}</dd>
+      </div>)}
+    </dl>
+    <p className="review-performance-foot">
+      Realisiert <strong className={tone(m.realized)}>{inUsd(m.realized)}</strong> · Gewinne {inUsd(m.gains)} · Verluste {inUsd(m.losses)}
+      {" · "}Offen seit Entry {inUsd(m.floating)} · {statistics?.entries.length ?? "—"} Einstiege · {statistics?.counts.open ?? "—"} offen
+      {" · "}Schluss-NLV {m.curve.at(-1)?.value && m.dollars ? amount.format(m.curve.at(-1)!.value) + " USD" : "—"}
+    </p>
+    {m.curve.length >= 2 && <WeeklyEquity points={m.curve} dollars={m.dollars} percentageAxis />}
+    {statistics?.entries.length ? <div className="review-kpi">
+      <h3>Traktion der Woche</h3>
+      <RiskBars entries={statistics.entries.map((entry) => ({
+        key: entry.id, label: entry.ticker, day: entry.time.slice(0, 10),
+        sublabel: `${entry.direction} · ${entry.time.slice(5, 10)}`, value: entry.r, open: entry.open,
+      }))} />
+    </div> : null}
+    <div className="review-kpi">
+      <h3>Realisierungen pro Handelstag</h3>
+      <p className="text-xs text-muted-foreground">Diese Woche eröffnet · <strong>Vorwochenbestand</strong></p>
+      <div className="review-week-breakdown">
+        {m.breakdown.map((row) => <div key={row.day}>
+          <strong>{row.day.slice(8)}.{row.day.slice(5, 7)}.</strong>
+          <div className="review-zero-bar" aria-hidden="true">
+            {([row.fresh, row.carried] as const).map((value, i) => value != null && value !== 0 &&
+              <i key={i} data-negative={value < 0} style={{
+                width: `${Math.abs(value) / range * 48}%`, opacity: i === 1 ? 0.60 : 1,
+                transform: i === 1 && row.fresh != null && Math.sign(row.fresh) === Math.sign(value)
+                  ? `translateX(${row.fresh / Math.abs(value) * 100}%)` : undefined,
+              }} />)}
+          </div>
+          <span className={tone(row.net)}>{inUsd(row.net)}</span>
+          <small>{row.drivers.join(" · ") || "—"}</small>
+        </div>)}
+      </div>
+      <details><summary>Tagestabelle anzeigen</summary>
+        <PerformanceTable heads={["Tag", "Realisiert", "Diese Woche eröffnet", "Vorwochenbestand", "Treiber"]}
+          rows={m.breakdown.map((row) => [row.day, inUsd(row.net), inUsd(row.fresh), inUsd(row.carried), row.drivers.join(" · ")])} />
+      </details>
+    </div>
+    {m.importedDays < 5 && <p className="review-performance-foot">IBKR-Import für {m.importedDays}/5 Handelstage. Fehlende Daten bleiben offen.</p>}
+  </div>;
+}
+
+function WeeklyEquity({ points, dollars, percentageAxis = false }: { points: { day: string; value: number }[]; dollars: boolean; percentageAxis?: boolean }) {
   const first = points[0].value;
   const last = points.at(-1)!.value;
   const low = Math.min(...points.map(({ value }) => value));
   const high = Math.max(...points.map(({ value }) => value));
   const spread = high - low || 1;
-  const coords = points.map(({ value }, i) => [64 + i * 660 / (points.length - 1), 134 - (value - low) * 96 / spread]);
+  const end = percentageAxis ? 688 : 724;
+  const coords = points.map(({ value }, i) => [64 + i * (end - 64) / (points.length - 1), 134 - (value - low) * 96 / spread]);
   return (
     <section className="rounded-lg border-2 border-foreground/20 bg-background p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -111,8 +174,9 @@ function WeeklyEquity({ points, dollars }: { points: { day: string; value: numbe
         <span className="text-sm tabular-nums">{dollars ? `${signed.format(last - first)} USD` : percent.format(last / first - 1)}</span>
       </div>
       <svg viewBox="0 0 760 170" role="img" aria-label="Equity der Woche nach Datum" className="mt-2 block w-full text-foreground">
-        {[38, 86, 134].map((y) => <line key={y} x1={64} x2={724} y1={y} y2={y} stroke="var(--border)" />)}
+        {[38, 86, 134].map((y) => <line key={y} x1={64} x2={end} y1={y} y2={y} stroke="var(--border)" />)}
         {[high, (high + low) / 2, low].map((v, i) => <text key={i} x={59} y={42 + i * 48} textAnchor="end" fill="currentColor" fontSize="11">{amount.format(v)}</text>)}
+        {percentageAxis && [high, (high + low) / 2, low].map((v, i) => <text key={i} x={end + 8} y={42 + i * 48} fill="currentColor" fontSize="11">{inPercent((v / first - 1) * 100)}</text>)}
         <polyline points={coords.map(([x, y]) => `${x},${y}`).join(" ")} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinejoin="round" />
         {points.map(({ day, value }, i) => <g key={day}>
           <circle cx={coords[i][0]} cy={coords[i][1]} r="4" fill="var(--accent)"><title>{day} · {amount.format(value)}</title></circle>

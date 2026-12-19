@@ -6,7 +6,7 @@ import { defaultIntraday, readIntraday, writeIntraday, type DailyHabit, type Int
 const fieldClass = "w-full rounded-md border border-border bg-surface px-2.5 py-2 text-sm text-foreground";
 
 function Grade({ label, value, options, onChange }: { label: string; value: string; options: readonly string[]; onChange: (value: string) => void }) {
-  return <select aria-label={label} className={fieldClass} value={value} onChange={(event) => onChange(event.target.value)}>
+  return <select aria-label={label} data-grade={value} className={`${fieldClass} review-pill`} value={value} onChange={(event) => onChange(event.target.value)}>
     <option value="">—</option>
     {value && !options.includes(value) && <option value={value}>Archiv · {value}</option>}
     {options.map((grade) => <option key={grade} value={grade}>{grade} · {gradeMeaning[grade as keyof typeof gradeMeaning]}</option>)}

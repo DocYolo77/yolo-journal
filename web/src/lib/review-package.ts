@@ -116,6 +116,7 @@ export function parsePack(raw: string, day: string): Pack {
       qty: f.qty,
       fee: f.fee,
       initial_stop: f.initial_stop,
+      plannedRiskPct: Number.isFinite(f.plannedRiskPct) && f.plannedRiskPct! > 0 ? f.plannedRiskPct : undefined,
       realized: Number.isFinite(f.realized) ? f.realized : undefined,
       ignored: f.ignored === true,
       closing: f.closing === true,

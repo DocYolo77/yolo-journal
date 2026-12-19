@@ -12,6 +12,7 @@ export type Fill = {
   closing?: boolean;
   order_type?: string;
   initial_stop?: number;
+  plannedRiskPct?: number;
 };
 export const fields = {
   market_context: "Marktkontext",
@@ -71,10 +72,12 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
       g.qty += f.qty;
       g.fee += f.fee;
       g.stamp = f.stamp;
+      g.initial_stop ??= f.initial_stop;
+      g.plannedRiskPct ??= f.plannedRiskPct;
     }
   }
   const lots: Array<
-    Fill & { left: number; net: number; gross: number; partial: boolean; reducedToday: boolean }
+    Fill & { left: number; net: number; gross: number; partial: boolean; reducedToday: boolean; closedAt?: string }
   > = [];
   const performance = {
     trades: 0, wins: 0, losses: 0, breakeven: 0, partials: 0, open: 0,
@@ -93,6 +96,7 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
       open.length && open[0].qty * f.qty < 0 ? Math.min(size, total) : 0;
     const partial = close > 0 && total - close > 1e-8;
     const closedEntries = close ? open.map((lot) => lot.id) : [];
+    const reduction: Array<{ id: string; opened: string; share: number; r: number | null }> = [];
     const today = eastern(f.stamp).startsWith(day);
     if (today && partial && !f.ignored) performance.partials++;
     if (today && (close > 0 || f.closing)) {
@@ -106,14 +110,16 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
         const gain = (f.price - l.price) * Math.sign(l.qty) * q;
         const net = gain - q * (l.fee / Math.abs(l.qty) + f.fee / size);
         l.left -= q;
+        if (l.left <= 1e-8) l.closedAt = f.stamp;
         l.net += net;
         l.gross += gain;
         if (partial && net > 1e-8) l.partial = true;
+        const risk = initialRiskUsd(l);
+        const result = risk ? net / risk : null;
+        reduction.push({ id: l.id, opened: l.stamp, share: q / close, r: result });
         if (today && !l.ignored && !f.ignored) {
           l.reducedToday = true;
-          const risk = l.initial_stop === undefined ? 0 : Math.abs(l.price - l.initial_stop) * Math.abs(l.qty);
-          if (risk > 0) {
-            const result = net / risk;
+          if (result !== null) {
             performance.measuredR++;
             if (result > 0) performance.gainsR += result;
             else performance.lossesR += result;
@@ -144,7 +150,8 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
         reducedToday: false,
       });
     if (eastern(f.stamp).startsWith(day))
-      events.push({ ...f, closedEntries, action: orphan ? "Abbau · Einstieg fehlt" : action });
+      events.push({ ...f, closedEntries, reduction, exitR: reduction.length && reduction.every((row) => row.r !== null)
+        ? reduction.reduce((sum, row) => sum + row.r!, 0) : null, action: orphan ? "Abbau · Einstieg fehlt" : action });
   }
   for (const lot of lots) {
     if (lot.ignored) continue;
@@ -175,7 +182,13 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
               : "Verlust",
     }));
   const openEntries = lots.filter((lot) => !lot.ignored && lot.left > 1e-8);
-  return { events, pulse, incomplete, performance, openEntries };
+  const closedEntries = lots.filter((lot) => !lot.ignored && lot.closedAt != null);
+  return { events, pulse, incomplete, performance, openEntries, closedEntries };
+}
+export function initialRiskUsd(fill: Pick<Fill, "initial_stop" | "price" | "qty">) {
+  if (fill.initial_stop === undefined) return null;
+  const distance = (fill.price - fill.initial_stop) * Math.sign(fill.qty);
+  return distance > 0 ? Number((distance * Math.abs(fill.qty)).toFixed(8)) : null;
 }
 export type Snapshot = ReturnType<typeof compute> & {
   openingNlvUsd?: number;

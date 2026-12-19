@@ -35,6 +35,16 @@ export async function uploadPackage(day: string, raw: string) {
     return "Ungültige Datei oder falscher Handelstag.";
   }
   const db = await getSupabaseAuthServerClient();
+  const current = await latest(day);
+  if (current && Date.parse(current.pack.asOf) > Date.parse(pack.asOf))
+    return "Ein neuerer Datenstand ist bereits vorhanden.";
+  if (current) {
+    const savedEntries = new Map(current.pack.fills.map((fill) => [fill.id, fill]));
+    pack.fills = pack.fills.map((fill) => {
+      const saved = savedEntries.get(fill.id);
+      return { ...fill, initial_stop: saved?.initial_stop ?? fill.initial_stop, plannedRiskPct: saved?.plannedRiskPct ?? fill.plannedRiskPct };
+    });
+  }
   if (eastern(pack.asOf) >= day + " 16:00:00") {
     const { data: { user } } = await db.auth.getUser();
     if (!user) return "Bitte erneut anmelden.";
@@ -99,10 +109,7 @@ export async function uploadPackage(day: string, raw: string) {
   const digest = createHash("sha256")
     .update(JSON.stringify(pack))
     .digest("hex");
-  const current = await latest(day);
   if (current?.digest === digest) return "Bereits importiert.";
-  if (current && Date.parse(current.pack.asOf) > Date.parse(pack.asOf))
-    return "Ein neuerer Datenstand ist bereits vorhanden.";
   const { error } = await db
     .from("review_packages")
     .insert({ day, payload: pack, digest });
@@ -115,6 +122,30 @@ export async function uploadPackage(day: string, raw: string) {
     if (closeError) return "Import gespeichert. NLV Close konnte nicht übernommen werden.";
   }
   return error ? "Bereits im Archiv." : "Import gespeichert.";
+}
+export async function saveEntryRisk(day: string, fillId: string, stop: number | null, plan: number | null) {
+  const db = await getSupabaseAuthServerClient();
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) return "Bitte erneut anmelden.";
+  const current = await latest(day);
+  if (!current) return "IBKR-Import fehlt.";
+  const { pack } = current;
+  const entry = compute(pack.fills, day, Infinity).pulse.find((lot) => lot.id === fillId);
+  if (!entry) return "Einstieg fehlt.";
+  if (stop !== null && (!Number.isFinite(stop) || stop <= 0 ||
+      (entry.price - stop) * Math.sign(entry.qty) <= 0 || (entry.initial_stop !== undefined && entry.initial_stop !== stop))) {
+    return "Initialstop muss zur Einstiegsrichtung passen. Ein bereits belegter Initialstop bleibt fixiert.";
+  }
+  if (plan !== null && ![0.25, 0.5, 1].includes(plan)) return "Ungültiger Risk State.";
+  const fills = pack.fills.map((fill) => fill.order_key === entry.order_key && fill.symbol === entry.symbol &&
+    eastern(fill.stamp).slice(0, 10) === eastern(entry.stamp).slice(0, 10) && Math.sign(fill.qty) === Math.sign(entry.qty)
+    ? { ...fill, initial_stop: stop ?? fill.initial_stop, plannedRiskPct: plan ?? fill.plannedRiskPct }
+    : fill);
+  const payload = { ...pack, fills };
+  const digest = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+  if (digest === current.digest) return null;
+  const { error } = await db.from("review_packages").insert({ day, payload, digest });
+  return error && error.code !== "23505" ? "Initialrisiko konnte nicht gespeichert werden." : null;
 }
 export async function broker(day: string): Promise<Snapshot> {
   const current = await latest(day);

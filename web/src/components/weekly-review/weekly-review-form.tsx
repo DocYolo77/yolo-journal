@@ -1,7 +1,7 @@
 "use client";
 
 import { splitWeeklyArchive, type ArchiveSection } from "@/lib/weekly-archive";
-import type { WeeklyStatistics } from "@/lib/weekly-statistics";
+import { weeklyPerformanceMarkdown, weeklyPerformanceMetrics, type WeeklyStatistics } from "@/lib/weekly-statistics";
 import { coverageMarkdown, type CoverageData } from "@/lib/stock-coverage";
 import { StockCoverage } from "./stock-coverage";
 import { GradeLegend } from "@/components/daily-review/grade-legend";
@@ -826,9 +826,10 @@ export function WeeklyReviewForm({
     try {
       const title = "## 5 · Stock Selection & Coverage";
       const auto = coverageMarkdown(coverage);
-      const markdown = result.data.includes(title)
+      const base = result.data.includes(title)
         ? result.data.replace(title, `${title}\n\n${auto}`)
         : result.data.replace(/(?=## [6-9] · |## 10 · )/, `${title}\n\n${auto}\n\n`);
+      const markdown = visual ? base + "\n\n" + weeklyPerformanceMarkdown(weeklyPerformanceMetrics(review.week_start, statistics, dailyPerformance)) : base;
       if (downloadFile) {
         const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
         const link = document.createElement("a");
@@ -1232,7 +1233,7 @@ export function WeeklyReviewForm({
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Self Grade">
-              <select value={weeklyGrade.grade} onChange={(e) => onSelfGradeBegruendungChange(writeWeeklyGrade(weeklyGrade.note, e.target.value))} className={inputClass}>
+              <select value={weeklyGrade.grade} data-grade={weeklyGrade.grade} onChange={(e) => onSelfGradeBegruendungChange(writeWeeklyGrade(weeklyGrade.note, e.target.value))} className={inputClass}>
                 <option value="">—</option>
                 {reportGrades.map((grade) => <option key={grade} value={grade}>{grade} · {gradeMeaning[grade]}</option>)}
               </select>

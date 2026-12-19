@@ -3,6 +3,8 @@
 import { readDailyFocus, readIntraday } from "@/lib/daily-report-card";
 import {broker} from "./feeds"
 import {summaries} from "@/lib/review-engine"
+import { performanceLines, reviewMetrics } from "@/lib/performance-metrics";
+import { visualDailyStart } from "@/lib/review-visuals";
 import { revalidatePath } from "next/cache";
 import {
   addTradeCard,
@@ -104,8 +106,10 @@ export async function getFieldSuggestionsAction(field: TradeAutocompleteField): 
 export async function exportDaily(day:string){
  const result=await getDailyReviewData(day)
  if(!result.data)throw Error("Export fehlgeschlagen")
+ const metrics = day >= visualDailyStart ? reviewMetrics(await broker(day), result.data.review.nlv_close, result.data.review.risk_pct) : undefined;
  return {
    ...result.data,
+   performance: metrics,
    daily_focus: readDailyFocus(result.data.review.post_session_review).rows,
    intraday_segments: readIntraday(result.data.review.intraday_note).rows,
  }
@@ -115,5 +119,8 @@ export async function getMarkdownExportAction(tradeDate: string): Promise<{ data
   if (result.error || !result.data) {
     return { data: null, error: result.error ?? "Markdown-Export konnte nicht erstellt werden." };
   }
-  return { data: [buildMarkdownExport(result.data),"## IBKR",...summaries(await broker(tradeDate))].join("\n\n"), error: null };
+  const snapshot = await broker(tradeDate);
+  const performance = tradeDate >= visualDailyStart
+    ? ["## Performance", ...performanceLines(reviewMetrics(snapshot, result.data.review.nlv_close, result.data.review.risk_pct))] : [];
+  return { data: [buildMarkdownExport(result.data), ...performance, "## IBKR",...summaries(snapshot)].join("\n\n"), error: null };
 }

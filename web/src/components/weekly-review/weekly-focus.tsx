@@ -34,7 +34,7 @@ export function WeeklyFocusEditor({ value, previous, onChange }: {
             </label>
             <label className="space-y-1 text-sm">
               <span className="block font-medium">Note diese Woche</span>
-              <select className={fieldClass} value={habit.grade} onChange={(e) => changeHabit(index, { grade: e.target.value as FocusGrade })}>
+              <select className={fieldClass} value={habit.grade} data-grade={habit.grade} onChange={(e) => changeHabit(index, { grade: e.target.value as FocusGrade })}>
                 <option value="">—</option>
                 {reportGrades.map((grade) => <option key={grade} value={grade}>{grade} · {gradeMeaning[grade]}</option>)}
               </select>

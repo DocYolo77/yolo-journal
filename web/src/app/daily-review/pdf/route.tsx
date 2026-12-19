@@ -1,5 +1,7 @@
 import {broker} from "../feeds"
 import {summaries} from "@/lib/review-engine"
+import { performanceLines, reviewMetrics } from "@/lib/performance-metrics";
+import { visualDailyStart } from "@/lib/review-visuals";
 import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { getDailyReviewData } from "@/lib/data/daily-review";
@@ -42,7 +44,9 @@ export async function GET(request: Request) {
     // for instance), and the surrounding try/catch is exactly how that
     // gets turned into a JSON error response instead of a bare 500.
     // eslint-disable-next-line react-hooks/error-boundaries
-    const pdfBuffer = await renderToBuffer(<DailyReviewPdfDocument activity={summaries(await broker(tradeDate))} data={data} shadowlist={shadowlist} chartImages={chartImages} />);
+    const snapshot = await broker(tradeDate);
+    const performance = tradeDate >= visualDailyStart ? performanceLines(reviewMetrics(snapshot, data.review.nlv_close, data.review.risk_pct)) : [];
+    const pdfBuffer = await renderToBuffer(<DailyReviewPdfDocument activity={[...performance, ...summaries(snapshot)]} data={data} shadowlist={shadowlist} chartImages={chartImages} />);
 
     return new NextResponse(new Uint8Array(pdfBuffer), {
       headers: {

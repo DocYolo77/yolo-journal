@@ -10,6 +10,8 @@ import { visualDailyStart } from "@/lib/review-visuals";
 import { useRouter } from "next/navigation";
 import { GradeChip, ReviewReading, type ReadingGroup } from "./review-reading";
 import { PerformanceHeader } from "./performance-header";
+import { RiskBars } from "./risk-bars";
+import { tractionR } from "@/lib/performance-metrics";
 import { GradeLegend } from "./grade-legend";
 import { gradeMeaning, reportGrades } from "@/lib/report-grades";
 import { DailyFocusFields, IntradaySegments } from "./daily-report-card";
@@ -537,6 +539,7 @@ function GuardrailRow({
             <button
               key={option}
               aria-pressed={status === option}
+              data-status={status === option ? option : undefined}
               type="button"
               onClick={() => handleClick(option)}
               className={`rounded-md border px-2 py-1 text-xs transition-colors ${
@@ -1043,7 +1046,9 @@ export function DailyReviewForm({
           }}>{reading ? "Bearbeiten" : "Lesen"}</button>}
         </div>
         {visual && <PerformanceHeader snapshot={snapshot} nlv={parseOptionalNumber(nlvClose).value}
-          override={parseOptionalNumber(rValueUsd).value} grade={grade} held={held} rules={guardrailRules.length} />}
+          override={parseOptionalNumber(rValueUsd).value} grade={grade} held={held} rules={guardrailRules.length}
+          plan={parseOptionalNumber(riskPct).value} reading={reading} showPositions={tab === 2}
+          onSaved={() => retry((revision) => revision + 1)} />}
         <nav className="controls">
           {["Premarket", "Trading Session", "Postmarket", "Charts"].map(
             (title, i) => (
@@ -1098,6 +1103,13 @@ export function DailyReviewForm({
               </Field>
             </div>
             <h3>Deine letzten 12 Einstiege</h3>
+            {visual ? <RiskBars entries={snapshot.pulse.map((lot) => ({
+              key: lot.id, label: lot.symbol, sublabel: `${lot.qty > 0 ? "Long" : "Short"} · ${eastern(lot.stamp).slice(0, 10)}`,
+              value: tractionR(lot, snapshot), open: lot.left > 1e-8,
+            }))} onPick={(id) => {
+              const lot = snapshot.pulse.find((entry) => entry.id === id);
+              if (lot) jump(lot.symbol);
+            }} /> : <>
             <small>
               Ältester Einstieg links · Teilfills zählen einmal · grün bei
               profitablem Partial oder Nettogewinn · BE am Einstand
@@ -1120,6 +1132,7 @@ export function DailyReviewForm({
                 </button>
               ))}
             </div>
+            </>}
             {snapshot.equity && (
               <EquityCurve series={snapshot.equity} tradeDate={tradeDate} />
             )}
@@ -1256,8 +1269,8 @@ export function DailyReviewForm({
                   {initialUsd !== undefined && (
                     <small className="block text-muted-foreground">
                       Stop {stop?.toFixed(2)} USD · Initial $ {initialUsd.toFixed(2)}
-                      {referenceUsd && referenceUsd > 0
-                        ? ` · Initialrisiko ${(initialUsd / referenceUsd).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`
+                      {(visual ? snapshot.openingNlvUsd : referenceUsd ? referenceUsd * 100 : null)
+                        ? ` · Initialrisiko ${(initialUsd * 100 / (visual ? snapshot.openingNlvUsd! : referenceUsd! * 100)).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`
                         : ""}
                       {initialUsd > 0 ? " · Initial R 1,00" : ""}
                     </small>
@@ -1331,7 +1344,7 @@ export function DailyReviewForm({
         </div>
         <div hidden={tab !== 2 || reading}>
           <SectionDivider label="Postmarket" />
-          <SessionPerformance snapshot={snapshot} />
+          {!visual && <SessionPerformance snapshot={snapshot} />}
           <Block title="6 · Easiest Money · Move des Tages">
             <p className="text-xs text-muted-foreground">
               Universum: Ticker aus dem Marktausblick der Woche und den Watchlists bis zu diesem Handelstag.
@@ -1415,7 +1428,7 @@ export function DailyReviewForm({
               />
             </Field>
             <Field label="14 · Self Grade">
-              <select value={selfGrade} onChange={(e) => onSelfGradeChange(e.target.value)}
+              <select value={selfGrade} data-grade={selfGrade} onChange={(e) => onSelfGradeChange(e.target.value)}
                 className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground">
                 <option value="">—</option>
                 {selfGrade && !reportGrades.some((grade) => grade === selfGrade) && <option value={selfGrade}>Archiv · {selfGrade}</option>}

@@ -1,0 +1,71 @@
+import { alternatePerformance, eastern, initialRiskUsd, type Snapshot } from "./review-engine";
+import { inPercent, inUsd, signed } from "./review-visuals";
+
+type OpenEntry = Snapshot["openEntries"][number];
+
+export function reviewMetrics(snapshot: Snapshot, recordedClose: number | null, plan: number | null = null) {
+  const { base, close, net, realized, positionChange, percent } = alternatePerformance(snapshot, recordedClose);
+  const positions = snapshot.local?.positions;
+  const rows = (positions ?? []).map((position) => {
+    const lots = snapshot.openEntries.filter((entry) => entry.symbol === position.symbol && Math.sign(entry.qty) === Math.sign(position.qty));
+    const size = Math.abs(position.qty);
+    const direction = Math.sign(position.qty);
+    const matched = lots.length > 0 && Math.abs(lots.reduce((sum, lot) => sum + lot.left, 0) - size) < 1e-6;
+    const entry = matched ? lots.reduce((sum, lot) => sum + lot.price * lot.left, 0) / size : null;
+    const activeStop = position.stopPrice ?? position.stopReference ?? (position.stopAtEntry && entry != null ? entry : null);
+    const risk = lots.map(initialRiskUsd);
+    const initial = matched && risk.every((value) => value != null) ? risk.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null;
+    const floating = position.unrealizedUsd ?? null;
+    const floatingR = initial && floating != null ? floating / initial : null;
+    const plans = lots.map((lot) => lot.plannedRiskPct ?? (eastern(lot.stamp).startsWith(snapshot.local?.day ?? "!") ? plan : null));
+    const planned = matched && plans.every((value) => value !== null) ? plans.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null;
+    return {
+      symbol: position.symbol, qty: position.qty, activeStop,
+      stopStatus: activeStop == null ? "fehlt" : position.stopAtEntry ? "Einstand" :
+        matched && lots.some((lot) => lot.initial_stop !== undefined && Math.abs(lot.initial_stop - activeStop) > 1e-6) ? "nachgezogen" : "aktiv",
+      stopSource: position.stopPrice !== undefined ? "IBKR / dokumentiert" : position.stopReference !== undefined ? "IBKR · REPLACED" : position.stopAtEntry ? "Dokumentierter Einstand" : null,
+      heat: activeStop != null && position.markPrice !== undefined ? (position.markPrice - activeStop) * direction * size : null,
+      entryRisk: activeStop != null && entry != null ? (entry - activeStop) * direction * size : null,
+      planned, initial, initialPct: percent(initial), floating, floatingPct: percent(floating), floatingR,
+      missingEntries: lots.filter((lot) => initialRiskUsd(lot) === null),
+    };
+  });
+  const total = (key: "floating" | "floatingR" | "heat" | "entryRisk") => {
+    const values = rows.flatMap((row) => row[key] == null ? [] : [row[key]]);
+    return { value: values.length || positions?.length === 0 ? values.reduce((sum, value) => sum + value, 0) : null, covered: values.length };
+  };
+  const exits = snapshot.events.filter((event) => event.closedEntries.length > 0);
+  const closed = snapshot.closedEntries.filter((lot) => lot.closedAt && eastern(lot.closedAt).startsWith(snapshot.local?.day ?? "!"));
+  const realizedR = snapshot.performance.measuredR ? snapshot.performance.gainsR + snapshot.performance.lossesR : null;
+  return {
+    base, close, net, realized, positionChange, netPct: percent(net), realizedPct: percent(realized),
+    positionChangePct: percent(positionChange), rows, floating: total("floating"), floatingR: total("floatingR"),
+    heat: total("heat"), entryRisk: total("entryRisk"), hasPositions: positions != null,
+    realizedR, activity: snapshot.performance, closed, exits,
+  };
+}
+
+export function tractionR(lot: OpenEntry, snapshot: Snapshot) {
+  const risk = initialRiskUsd(lot);
+  if (!risk) return null;
+  if (lot.left <= 1e-8) return lot.net / risk;
+  const position = snapshot.local?.positions?.find((row) => row.symbol === lot.symbol);
+  if (!position || position.markPrice == null) return null;
+  const marked = Math.abs(Math.abs(position.qty) - lot.left) < 1e-8 && position.unrealizedUsd !== undefined
+    ? position.unrealizedUsd : (position.markPrice - lot.price) * Math.sign(lot.qty) * lot.left;
+  return marked / risk;
+}
+
+export function performanceLines(metrics: ReturnType<typeof reviewMetrics>) {
+  const m = metrics;
+  const r = (value: number | null) => value == null ? "—" : `${signed.format(value)} R`;
+  return [
+    `Tagesbasis: ${inUsd(m.base)} · 1 %: ${inUsd(m.base == null ? null : m.base / 100)}`,
+    `Netto: ${inUsd(m.net)} · ${inPercent(m.netPct)}`,
+    `Realisiert: ${inUsd(m.realized)} · ${inPercent(m.realizedPct)} · ${r(m.realizedR)}`,
+    `Offene Positionen (Δ heute): ${inUsd(m.positionChange)} · ${inPercent(m.positionChangePct)}`,
+    `Floating seit Entry: ${inUsd(m.floating.value)} · ${r(m.floatingR.value)} (${m.floatingR.covered}/${m.rows.length})`,
+    `Heat ab Kurs: ${inUsd(m.heat.value)}${m.heat.covered < m.rows.length ? " (unvollständig)" : ""} · Offenes Risiko ab Entry: ${inUsd(m.entryRisk.value)}`,
+    ...m.rows.map((row) => `${row.symbol}: Initial ${inUsd(row.initial)} · ${inPercent(row.initialPct)} · Floating ${inUsd(row.floating)} · Stop ${row.activeStop ?? "fehlt"}`),
+  ];
+}
