@@ -9,9 +9,11 @@ export function Replay({
   events,
   chart,
   initialDaily = false,
+  fixedTimeframe = initialDaily,
   entryStamp,
 }: {
   initialDaily?: boolean;
+  fixedTimeframe?: boolean;
   entryStamp?: string;
   chart?: Pack["charts"][string];
   day: string;
@@ -76,7 +78,7 @@ export function Replay({
     <section>
       <div className="controls">
         <b>{symbol}</b>
-        {entryStamp || initialDaily ? <span>{daily ? "Daily" : "m5"}</span> : <>
+        {entryStamp || fixedTimeframe ? <span>{daily ? "Daily" : "m5"}</span> : <>
         <button aria-pressed={daily} onClick={() => frame(true)}>
           Daily
         </button>

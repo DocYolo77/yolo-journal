@@ -678,6 +678,7 @@ export function DailyReviewForm({
   const [watchlist, setWatchlist] = useState(initialWatchlist);
   const [tab, select] = useState(0),
     [ticker, pick] = useState("");
+  const [chartStart, setChartStart] = useState({ daily: false, revision: 0 });
   const [snapshot, show] = useState<Snapshot>({
     events: [],
     incomplete: false,
@@ -712,10 +713,12 @@ export function DailyReviewForm({
       ...watchlist.map((w) => w.ticker),
       ...initialTrades.map((t) => t.ticker),
       ...snapshot.pulse.map((e) => e.symbol),
+      ticker,
     ]),
   ).filter(Boolean);
   const selected = symbols.includes(ticker) ? ticker : symbols[0];
-  function jump(symbol: string) {
+  function jump(symbol: string, daily = false) {
+    setChartStart((previous) => ({ daily, revision: previous.revision + 1 }));
     pick(symbol);
     select(3);
     window.scrollTo(0, 0);
@@ -1178,7 +1181,10 @@ export function DailyReviewForm({
         <div hidden={tab !== 2}>
           <SectionDivider label="Postmarket" />
           <Block title="6 · Easiest Money · Move des Tages">
-            <Extra openChart={jump} name="plays" review={review} />
+            <p className="text-xs text-muted-foreground">
+              Universum: Ticker aus dem Marktausblick der Woche und den Watchlists bis zu diesem Handelstag.
+            </p>
+            <Extra openChart={(symbol) => jump(symbol, true)} name="plays" review={review} />
           </Block>
           <Block title="Daily Report Card">
             <div className="space-y-2">
@@ -1319,7 +1325,9 @@ export function DailyReviewForm({
           </div>
           {tab === 3 && selected ? (
             <Replay
-              key={selected + reload}
+              key={`${selected}-${reload}-${chartStart.revision}`}
+              initialDaily={chartStart.daily}
+              fixedTimeframe={false}
               chart={snapshot.local?.charts[selected]}
               day={tradeDate}
               symbol={selected}

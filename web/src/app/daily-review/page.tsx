@@ -26,11 +26,11 @@ export default async function DailyReviewPage({ searchParams }: {
   const { weekStart } = getTradingWeekBounds(tradeDate);
 
   const dateNav = (
-    <div className="mb-4 space-y-3 text-sm">
-      <Link href={`/daily-review?year=${reviewYear}&month=${reviewMonth}&week=${weekStart}`} className="font-medium text-accent hover:underline">
+    <div className="mb-4 flex flex-col gap-3 text-sm">
+      <Link href={`/daily-review?year=${reviewYear}&month=${reviewMonth}&week=${weekStart}`} className="inline-flex self-start font-medium text-accent hover:underline">
         ← Zur Wochenübersicht
       </Link>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Link prefetch={false} href={`/daily-review?date=${shiftTradeDate(tradeDate, -1)}`} className="text-muted-foreground hover:text-foreground">
           ← Vorheriger Tag
         </Link>

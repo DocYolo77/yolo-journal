@@ -1,7 +1,7 @@
 "use server";
 import { getSupabaseAuthServerClient } from "@/lib/supabase/auth-server";
 import { compute, eastern, type Snapshot } from "@/lib/review-engine";
-import { parseEquity, parsePack, type Pack } from "@/lib/review-package";
+import { maxBytes, parseEquity, parsePack, type Pack } from "@/lib/review-package";
 import { checkDailyEntries } from "@/lib/daily-entry-check";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getAggregateBars } from "@/lib/market-data/massive-client";
@@ -40,33 +40,56 @@ export async function uploadPackage(day: string, raw: string) {
     if (!user) return "Bitte erneut anmelden.";
     const journal = getSupabaseAdmin();
     const { data, error } = await journal.from("daily_reviews")
-      .select("daily_review_watchlist(ticker)").eq("trade_date", day).maybeSingle();
+      .select("plays,daily_review_watchlist(ticker)").eq("trade_date", day).maybeSingle();
     if (error) return "Watchlist konnte nicht geprüft werden.";
     const tickers = Array.from(new Set((data?.daily_review_watchlist ?? []).map(({ ticker }) => ticker.trim().toUpperCase()).filter(Boolean)));
-    const checkCharts = { ...pack.charts };
+    let studyTickers: string[] = [];
+    try {
+      const plays: unknown = JSON.parse(data?.plays ?? "[]");
+      if (Array.isArray(plays)) {
+        studyTickers = plays.flatMap((play) => {
+          const ticker = Array.isArray(play) && typeof play[0] === "string" ? play[0].trim().toUpperCase() : "";
+          return /^[A-Z0-9][A-Z0-9.-]{0,13}$/.test(ticker) ? [ticker] : [];
+        });
+      }
+    } catch {
+      // Older reviews may store study notes as plain text.
+    }
+    const chartTickers = [...new Set([...tickers, ...studyTickers])];
     if (process.env.MASSIVE_API_KEY) {
-      for (let i = 0; i < tickers.length; i += 4) {
-        await Promise.all(tickers.slice(i, i + 4).map(async (ticker) => {
-          const chart = checkCharts[ticker];
+      for (let i = 0; i < chartTickers.length; i += 4) {
+        await Promise.all(chartTickers.slice(i, i + 4).map(async (ticker) => {
+          const chart = pack.charts[ticker];
           const regular = chart?.m5.filter((bar) => {
             const time = eastern(bar.t).slice(11, 16);
             return time >= "09:30" && time < "16:00";
           });
-          const hasPreviousClose = chart?.daily.some((bar) => eastern(bar.t).slice(0, 10) < day);
-          if (regular?.length === 78 && hasPreviousClose) return;
+          const hasDailyHistory = (chart?.daily.length ?? 0) >= 50;
+          if (regular?.length === 78 && hasDailyHistory) return;
           const [m5, daily] = await Promise.all([
             regular?.length === 78 ? chart!.m5 : getAggregateBars({
               ticker, multiplier: 5, timespan: "minute", from: day, to: day, adjusted: false, sort: "asc",
             }).catch(() => chart?.m5 ?? []),
-            hasPreviousClose ? chart!.daily : getAggregateBars({
-              ticker, multiplier: 1, timespan: "day", from: shiftTradeDate(day, -8), to: day, adjusted: false, sort: "asc",
+            hasDailyHistory ? chart!.daily : getAggregateBars({
+              ticker, multiplier: 1, timespan: "day", from: shiftTradeDate(day, -140), to: day, adjusted: false, sort: "asc",
             }).catch(() => chart?.daily ?? []),
           ]);
-          checkCharts[ticker] = { ...chart, m5, daily };
+          if (m5.length || daily.length) {
+            const asOf = Date.parse(pack.asOf);
+            const candidate = {
+              ...chart,
+              m5: m5.filter((bar) => bar.t + 300000 <= asOf),
+              daily: daily.filter((bar) => bar.t <= asOf),
+            };
+            const charts = { ...pack.charts, [ticker]: candidate };
+            if (Buffer.byteLength(JSON.stringify({ ...pack, charts })) <= maxBytes) {
+              pack.charts = charts;
+            }
+          }
         }));
       }
     }
-    pack.entryChecks = checkDailyEntries({ ...pack, charts: checkCharts }, tickers);
+    pack.entryChecks = checkDailyEntries(pack, tickers);
   }
   const digest = createHash("sha256")
     .update(JSON.stringify(pack))
