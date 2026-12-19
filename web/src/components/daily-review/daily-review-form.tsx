@@ -25,7 +25,7 @@ import { PackageImport } from "./package-import";
 import { EquityCurve } from "./equity-curve";
 import { WatchlistCoverage } from "./watchlist-coverage";
 import { FallbackReplay } from "./fallback-replay";
-import { coverageLabel, reasonsFor } from "@/lib/stock-coverage";
+import { needsDecision, normalizeDecision, signalFor } from "@/lib/stock-coverage";
 import "./sand.css";
 import {
   createContext,
@@ -1044,13 +1044,10 @@ export function DailyReviewForm({
   const graded = dailyHabits.filter((row) => row.grade).length;
   const guardrailsSet = guardrailRules.filter((rule) => guardrailLive.has(rule.key)).length;
   const entryChecks = snapshot.local?.entryChecks?.items ?? [];
-  // Shadowlist answers still missing: tickers whose status asks for a reason.
-  const reasonsOpen = watchlist.filter((row) => {
-    const code = entryChecks.find((item) => item.ticker === row.ticker.trim().toUpperCase())?.status;
-    if (code === "G") return false;
-    const status = row.coverage_status ?? coverageLabel(code);
-    return Boolean(reasonsFor(status ?? undefined)) && !row.coverage_reason;
-  }).map((row) => row.ticker);
+  // Shadowlist decisions still missing: tickers with a signal (or no check) that
+  // were neither traded nor marked Verpasst / Skip.
+  const signalOf = (ticker: string) => signalFor(entryChecks.find((item) => item.ticker === ticker.trim().toUpperCase())?.status ?? "?");
+  const reasonsOpen = watchlist.filter((row) => needsDecision(signalOf(row.ticker)) && !normalizeDecision(row.coverage_status)).map((row) => row.ticker);
   const intradayText = intradayMarkdown(intradayNote);
   type ChapterMeta = NavChapter & { summary?: string };
   const chapterMeta: ChapterMeta[][] = [
@@ -1079,9 +1076,11 @@ export function DailyReviewForm({
         summary: [selfGrade.trim() && `Note ${selfGrade.trim()}`, clip(overviewNote, 90)].filter(Boolean).join(" · ") },
       { id: "d-entry", label: "Entry-Check & Shadowlist", done: entryChecks.length > 0 && reasonsOpen.length === 0,
         summary: !entryChecks.length ? "Kommt mit dem Kurspaket nach Handelsschluss"
-          : reasonsOpen.length ? `Grund offen: ${reasonsOpen.join(", ")}`
-          : watchlist.map((row) => `${row.ticker} ${row.coverage_status ?? coverageLabel(entryChecks.find((item) => item.ticker === row.ticker.toUpperCase())?.status) ?? "—"}${row.coverage_reason ? ` (${row.coverage_reason})` : ""}`).join(" · ") },
-      { id: "d-coach", label: "AI-Coaching-Fazit", done: Boolean(coach.trim()), summary: clip(coach) },
+          : reasonsOpen.length ? `Entscheidung offen: ${reasonsOpen.join(", ")}`
+          : watchlist.filter((row) => normalizeDecision(row.coverage_status) || signalOf(row.ticker) === "traded")
+            .map((row) => `${row.ticker} ${signalOf(row.ticker) === "traded" ? "gehandelt" : normalizeDecision(row.coverage_status)}${row.coverage_reason ? ` (${row.coverage_reason})` : ""}`)
+            .join(" · ") || "Kein Signal auf der Watchlist" },
+      { id: "d-coach", label: "AI-Coaching-Fazit", optional: true, done: Boolean(coach.trim()), summary: clip(coach) || "Optional · separates Coaching einfügen" },
     ],
     [],
   ];
@@ -1630,9 +1629,14 @@ export function DailyReviewForm({
           )}
 
           <Block title={t("Entry-Check & Shadowlist", "15 · Long-Entry-Check · Watchlist")} {...chapter("d-entry")}>
-            {visual && <WatchlistCoverage rows={watchlist} checks={entryChecks}
+            {visual && <WatchlistCoverage rows={watchlist} checks={entryChecks} charts={snapshot.local?.charts ?? {}}
               onRowChange={(id, patch) => setWatchlist((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row))} />}
-            {visual && snapshot.local?.entryChecks?.items.length ? <EntryCheckGrid checks={snapshot.local.entryChecks} /> : snapshot.local?.entryChecks ? (
+            {visual && snapshot.local?.entryChecks?.items.length ? (
+              <details className="review-fold">
+                <summary>Entry-Modelle im Detail · {snapshot.local.entryChecks.items.length} Ticker</summary>
+                <EntryCheckGrid checks={snapshot.local.entryChecks} />
+              </details>
+            ) : snapshot.local?.entryChecks ? (
               <div className="space-y-2">
                 {snapshot.local.entryChecks.items.map(({ ticker, status, entries, fidelity, complete }) => (
                   <details key={ticker} className="rounded border border-border p-2">

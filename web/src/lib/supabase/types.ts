@@ -230,8 +230,9 @@ export type DailyReviewWatchlistRow = {
   sort_order: number;
   taken: boolean;
   note: string | null;
-  /** 20261219010000: per-day coverage answer from the Daily Long-Entry-Check
-   *  (a coverageStatuses label) and its reason; null = system status applies. */
+  /** 20261219010000: per-day shadowlist decision from the Daily Entry-Check
+   *  ("Verpasst" | "Skip"; older rows may hold "Guter Skip" etc., read via
+   *  normalizeDecision) and its optional reason; the free text goes to `note`. */
   coverage_status: string | null;
   coverage_reason: string | null;
 

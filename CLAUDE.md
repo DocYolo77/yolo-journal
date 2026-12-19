@@ -35,11 +35,19 @@ as "out of scope":
   `20261219020000_review_time_grants.sql` — this project does not grant new tables to
   service_role by default, so server-written tables need an explicit grant); the page degrades
   to 0 if the table is missing.
-- Shadowlist answers are clicked once per day in the Daily chapter "Entry-Check & Shadowlist"
-  (`components/daily-review/watchlist-coverage.tsx`) and stored on `daily_review_watchlist`
-  (`coverage_status`, `coverage_reason`, migration `20261219010000_watchlist_coverage_reason.sql`).
-  They override that day's system code in the weekly coverage matrix and prefill the weekly reason
-  ("aus dem Daily"); a status or reason set by hand in the weekly table still wins.
+- Shadowlist = decision plus signal, kept apart (2026-12-19): per watchlist ticker and day the trader
+  clicks only "Verpasst" (unconscious) or "Skip" (conscious) in the Daily chapter "Entry-Check &
+  Shadowlist" (`components/daily-review/watchlist-coverage.tsx`), optionally a reason chip
+  (`missReasons` / `skipReasons`) and a free note; "Gehandelt" comes from the fills. The signal
+  outcome (hielt / gescheitert / kein Signal / kein Check) comes from the system entry check and is
+  never clicked. Stored on `daily_review_watchlist` (`coverage_status`, `coverage_reason`, `note`;
+  migration `20261219010000_watchlist_coverage_reason.sql`). Old words are read through
+  `normalizeDecision` (Guter Skip → Skip; Fehlschlag/Fehlsignal/Schwach were outcomes → no decision).
+  Weekly day cells are decision letter + signal symbol (e.g. `S×`, `V+`, legend `coverageLegend`);
+  a status or reason set by hand in the weekly table still wins. Tickers without a signal need no
+  answer. Hovering a ticker shows a mini daily chart (`mini-daily-chart.tsx`).
+- Optional chapters (`optional` on a chapter: Intraday Report Card, AI-Coaching-Fazit) never count as
+  open work and start folded.
 - Weekly "Performance & Statistik" shows headline tiles, week curve, R distribution and an
   expandable "Mehr Kennzahlen" grid (`weeklyDeepStats` in `lib/weekly-statistics.ts`). These are
   display-only; the weekly IBKR Markdown lines are unchanged. The daily equity chart keeps

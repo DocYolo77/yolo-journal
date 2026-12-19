@@ -1,12 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { coverageStatuses, missReasons, readCoverage, reasonsFor, skipReasons, writeCoverage, type CoverageData, type CoverageEdit } from "@/lib/stock-coverage";
+import { coverageLegend, coverageStatuses, missReasons, readCoverage, reasonsFor, skipReasons, writeCoverage, type CoverageData, type CoverageEdit } from "@/lib/stock-coverage";
 import { entryModels } from "@/lib/daily-entry-check";
-import { coverageLabels } from "@/components/daily-review/execution-viz";
+
+// Day cell = optional decision letter (V/S) + signal symbol, or G / · .
+const decisionWord: Record<string, string> = { V: "Verpasst", S: "Skip" };
+const signalWord: Record<string, string> = { "+": "Signal hielt", "×": "Signal gescheitert", "–": "kein Signal", "?": "kein Check" };
+const cellTitle = (code: string | null) => code === null ? "nicht auf der Tages-Watchlist" : code === "G" ? "Gehandelt"
+  : [decisionWord[code.length > 1 ? code[0] : ""], signalWord[code.at(-1)!]].filter(Boolean).join(" · ");
+const hasCell = (row: { daily: (string | null)[] }, code: string) => row.daily.includes(code);
 
 const input = "w-full rounded border border-border bg-background px-2 py-1 text-sm";
 const percent = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2, signDisplay: "exceptZero" });
+const share = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
 const download = (name: string, text: string, type: string) => {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement("a");
@@ -56,14 +63,19 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
     const status = original.status === "Gehandelt" ? original.status : saved.status ?? original.status;
     // A reason clicked in the Daily Review counts unless the week overrides it.
     const fromDaily = !saved.reason && status === original.status ? original.dailyReason : null;
-    return { ...original, ...saved, status, reason: saved.reason || fromDaily || undefined, fromDaily: Boolean(fromDaily), week_pct: original.week_pct ?? saved.week_pct ?? null,
+    const dailyNote = status === original.status ? original.dailyNote : null;
+    return { ...original, ...saved, status, reason: saved.reason || fromDaily || undefined, fromDaily: Boolean(fromDaily || dailyNote), dailyNote,
+      week_pct: original.week_pct ?? saved.week_pct ?? null,
       rs_vs_qqq: original.rs_vs_qqq ?? saved.rs_vs_qqq ?? null, ems: saved.ems ?? status === "Verpasst" };
   }).sort((a, b) => (b.week_pct ?? -Infinity) - (a.week_pct ?? -Infinity) || a.ticker.localeCompare(b.ticker)).map((row, i) => ({
     ...row, rank: row.week_pct === null ? null : i + 1,
   }));
   const missed = rows.filter((row) => row.status === "Verpasst");
-  const skipped = rows.filter((row) => row.status === "Guter Skip");
-  const needsReason = [...missed, ...skipped].filter((row) => !row.reason);
+  const skipped = rows.filter((row) => row.status === "Skip");
+  const needsReason = [...missed, ...skipped].filter((row) => !row.reason && !row.note && !row.dailyNote);
+  const missedHeld = missed.filter((row) => hasCell(row, "V+")).length;
+  const skipFailed = skipped.filter((row) => hasCell(row, "S×")).length;
+  const skipHeld = skipped.filter((row) => hasCell(row, "S+")).length;
   const gaps = Array.from(new Set(settings.gap.split(/[\s,;]+/).filter(Boolean).map((ticker) => ticker.toUpperCase())));
   const already = gaps.filter((ticker) => data.watchlist.includes(ticker));
   const statusCounts = Object.fromEntries(coverageStatuses.map((status) => [status, rows.filter((row) => row.status === status).length]));
@@ -137,7 +149,8 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
                   onChange={(e) => change(row.ticker, { [key]: e.target.value === "" ? undefined : e.target.valueAsNumber })} />}
             </td>)}
             <td className="whitespace-nowrap p-2">{visual ? <div className="review-coverage-dots">{row.daily.map((code, i) =>
-              <span key={i} className="review-pill" data-coverage={code ?? "·"} title={`${days[i]} · ${coverageLabels[code ?? "·"]}`}>{code ?? "·"}</span>)}</div>
+              <span key={i} className="review-pill review-cell" data-decision={code === "G" ? "G" : code && code.length > 1 ? code[0] : undefined}
+                data-signal={code && code !== "G" ? code.at(-1) : undefined} title={`${days[i]} · ${cellTitle(code)}`}>{code ?? "·"}</span>)}</div>
               : row.daily.map((day) => day ?? "·").join("  ")}</td>
             <td className="p-2">{visual && row.entries.length ? <table className="review-signal-matrix">
               <thead><tr><th scope="col">Modell</th>{days.filter((day) => row.entries.some((entry) => entry.day === day)).map((day) => <th key={day} scope="col">{day}</th>)}</tr></thead>
@@ -154,10 +167,10 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
               {coverageStatuses.filter((status) => status !== "Gehandelt" || row.status === status).map((status) => <option key={status}>{status}</option>)}
             </select>}</td>
             <td className="p-2">{reading ? row.reason : reasonsFor(row.status) && <select aria-label={`${row.ticker} Grund`} className={input} value={row.reason ?? ""} onChange={(e) => change(row.ticker, { reason: e.target.value })}>
-              <option value="">{row.status === "Guter Skip" ? "Warum nicht?" : "Grund wählen"}</option>
+              <option value="">{row.status === "Skip" ? "Warum nicht?" : "Grund wählen"}</option>
               {row.reason && !reasonsFor(row.status)!.includes(row.reason) && <option value={row.reason}>{row.reason}</option>}
               {reasonsFor(row.status)!.map((reason) => <option key={reason}>{reason}</option>)}
-            </select>}{row.fromDaily && <small className="review-from-daily">aus dem Daily</small>}</td>
+            </select>}{row.fromDaily && <small className="review-from-daily">aus dem Daily{row.dailyNote ? ` · ${row.dailyNote}` : ""}</small>}</td>
             <td className="p-2">{reading ? row.note : <input aria-label={`${row.ticker} Notiz`} className={input} value={row.note ?? ""} onChange={(e) => change(row.ticker, { note: e.target.value })} />}</td>
             <td className="p-2">{reading ? row.ems ? "EMS" : "—" : visual ?
               <button type="button" className="review-pill" aria-label={`${row.ticker} EMS`} aria-pressed={row.ems} onClick={() => change(row.ticker, { ems: !row.ems })}>EMS</button> :
@@ -168,15 +181,17 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
       {!rows.length && <p className="p-3 text-sm">Keine datierten Daily-Watchlists verfügbar.</p>}
     </div>
     </details>
-    <p className="text-xs text-muted-foreground">G gehandelt · V verpasst · F Fehlschlag · S guter Skip · x schwach · ? offen · · außerhalb der Tages-Watchlist</p>
+    <p className="text-xs text-muted-foreground">{coverageLegend}</p>
     {visual && <p className="text-xs text-muted-foreground">Entry-Matrix: ● ausgelöst · × gestoppt · ? Stop offen</p>}
     <div className="space-y-1 text-sm">
       <h3 className="font-bold">Execution-Zusammenfassung</h3>
-      <p>{missed.map(({ rank, ticker, reason }) => `${rank ?? "–"}. ${ticker} (${reason || "Grund offen"})`).join(" · ") || "Keine bestätigten verpassten Chancen."}</p>
+      <p>{missed.map(({ rank, ticker, reason }) => `${rank ?? "–"}. ${ticker} (${reason || "Grund offen"})`).join(" · ") || "Keine verpassten Chancen."}
+        {missed.length > 0 && ` · davon Signal hielt ${missedHeld}`}</p>
       {missReasons.some((reason) => missed.some((row) => row.reason === reason)) && <p>{missReasons.map((reason) => [reason, missed.filter((row) => row.reason === reason).length] as const).filter(([, count]) => count > 0).map(([reason, count]) => `${reason} ${count}`).join(" · ")}</p>}
-      {skipped.length > 0 && <p>Gute Skips: {skipped.map(({ ticker, reason }) => `${ticker} (${reason || "Grund offen"})`).join(" · ")}</p>}
+      {skipped.length > 0 && <p>Skips: {skipped.map(({ ticker, reason }) => `${ticker} (${reason || "Grund offen"})`).join(" · ")}
+        {` · Signal gescheitert ${skipFailed} (Skip bestätigt) · Signal hielt ${skipHeld} (Chance ausgelassen)`}</p>}
       {skipReasons.some((reason) => skipped.some((row) => row.reason === reason)) && <p>Kontext-Filter: {skipReasons.map((reason) => [reason, skipped.filter((row) => row.reason === reason).length] as const).filter(([, count]) => count > 0).map(([reason, count]) => `${reason} ${count}`).join(" · ")}</p>}
-      <ul>{Object.entries(data.by_model).map(([model, stat]) => <li key={model}>{model}: {stat.missed} verpasst · {stat.triggered ? `${percent.format(stat.stopped / stat.triggered * 100)} % Fehlschläge (${stat.stopped}/${stat.triggered})` : "keine Auswertung"}{stat.ambiguous ? ` · ${stat.ambiguous} offen` : ""}</li>)}</ul>
+      <ul>{Object.entries(data.by_model).map(([model, stat]) => <li key={model}>{model}: {stat.missed} verpasst · {stat.triggered ? `${share.format(stat.stopped / stat.triggered * 100)} % gescheitert (${stat.stopped}/${stat.triggered})` : "keine Auswertung"}{stat.ambiguous ? ` · ${stat.ambiguous} offen` : ""}</li>)}</ul>
     </div>
     <div className="flex flex-wrap gap-2 text-sm">
       {!reading && <button type="button" className="rounded border border-border px-3 py-1" onClick={assertCompletion}>Abschluss prüfen</button>}

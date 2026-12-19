@@ -1,26 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { updateWatchlistTickerAction } from "@/app/daily-review/actions";
 import type { TickerCheck } from "@/lib/daily-entry-check";
-import { coverageLabel, reasonsFor } from "@/lib/stock-coverage";
+import type { Pack } from "@/lib/review-package";
+import { decisionChoices, needsDecision, normalizeDecision, reasonsFor, signalFor, signalText, type Signal } from "@/lib/stock-coverage";
 import type { DailyReviewWatchlistRow } from "@/lib/supabase/types";
+import { MiniDailyChart } from "./mini-daily-chart";
 
-type Patch = Pick<DailyReviewWatchlistRow, "coverage_status" | "coverage_reason">;
-const choices = ["Verpasst", "Fehlschlag", "Guter Skip", "Schwach"] as const;
+type Patch = Partial<Pick<DailyReviewWatchlistRow, "coverage_status" | "coverage_reason" | "note">>;
+const hint: Record<string, string> = { Verpasst: "unbewusst ausgelassen", Skip: "bewusst ausgelassen" };
 
-// "Warum (nicht) gehandelt?" — one click per watchlist ticker and day. The
-// system status from the review package is the preselection; a click stores
-// the answer on the watchlist row, and the weekly coverage table reads it.
-export function WatchlistCoverage({ rows, checks, onRowChange }: {
+// Shadowlist per day: for every watchlist ticker that the system saw trigger
+// (or could not check), one decision — Verpasst (unconscious) or Skip
+// (conscious); Gehandelt comes from the fills. A reason chip and a free note
+// are optional. Tickers without a signal need nothing and sit in one line.
+// The answers live on the watchlist row; the weekly coverage table reads them.
+export function WatchlistCoverage({ rows, checks, charts, onRowChange }: {
   rows: DailyReviewWatchlistRow[];
   checks: TickerCheck[];
+  charts: Pack["charts"];
   onRowChange: (id: string, patch: Patch) => void;
 }) {
   const [error, setError] = useState("");
+  const [expanded, setExpanded] = useState<string[]>([]);
   if (!rows.length) return <p className="text-sm text-muted-foreground">Keine Watchlist für diesen Tag.</p>;
   const save = async (row: DailyReviewWatchlistRow, patch: Patch) => {
-    const before = { coverage_status: row.coverage_status ?? null, coverage_reason: row.coverage_reason ?? null };
+    const before = Object.fromEntries(Object.keys(patch).map((key) => [key, row[key as keyof Patch] ?? null])) as Patch;
     onRowChange(row.id, patch);
     const result = await updateWatchlistTickerAction(row.id, patch);
     if (result.error) {
@@ -28,53 +34,105 @@ export function WatchlistCoverage({ rows, checks, onRowChange }: {
       setError(result.error);
     } else setError("");
   };
+  const items = rows.map((row) => {
+    const signal: Signal = signalFor(checks.find((check) => check.ticker === row.ticker.trim().toUpperCase())?.status ?? "?");
+    return { row, signal, decision: normalizeDecision(row.coverage_status) };
+  });
+  const quiet = items.filter(({ row, signal, decision }) => signal === "none" && !decision && !row.note && !expanded.includes(row.id));
+  const ticker = (row: DailyReviewWatchlistRow) => {
+    const bars = charts[row.ticker.trim().toUpperCase()]?.daily ?? [];
+    return (
+      <span className="review-why-ticker" tabIndex={0}>
+        <strong>{row.ticker}</strong>
+        {bars.length > 1 && <span className="review-why-pop" role="tooltip"><MiniDailyChart bars={bars} /></span>}
+      </span>
+    );
+  };
   return (
     <div className="review-why">
       <div>
-        <p className="review-field-label">Warum (nicht) gehandelt?</p>
-        <p className="text-sm text-muted-foreground">Einmal pro Ticker anklicken. Vorausgewählt ist der System-Check, das Weekly übernimmt deine Antwort.</p>
+        <p className="review-field-label">Shadowlist · warum (nicht) gehandelt?</p>
+        <p className="text-sm text-muted-foreground">Verpasst = unbewusst ausgelassen · Skip = bewusst ausgelassen. Grund und Notiz sind optional, das Weekly übernimmt alles.</p>
       </div>
-      {rows.map((row) => {
-        const code = checks.find((check) => check.ticker === row.ticker.trim().toUpperCase())?.status;
-        const system = coverageLabel(code);
-        const traded = code === "G";
-        const status = row.coverage_status ?? (system && system !== "Offen" && system !== "Gehandelt" ? system : null);
-        const reasons = traded ? null : reasonsFor(status ?? undefined);
-        const confirmed = Boolean(row.coverage_status);
-        return (
-          <div key={row.id} className="review-why-row" data-open={Boolean(reasons && !row.coverage_reason)}>
-            <div className="review-why-head">
-              <strong>{row.ticker}</strong>
-              <small>{traded ? "Gehandelt" : system ? `System: ${system}` : "Kein System-Check"}{confirmed ? " · bestätigt" : ""}</small>
-            </div>
-            {!traded && (
-              <div className="review-why-chips" role="radiogroup" aria-label={`${row.ticker} Status`}>
-                {choices.map((choice) => (
-                  <button key={choice} type="button" role="radio" aria-checked={status === choice}
-                    data-suggested={status === choice && !confirmed ? "true" : undefined}
-                    onClick={() => void save(row, confirmed && status === choice
+      {items.filter((item) => !quiet.includes(item)).map(({ row, signal, decision }) => (
+        <div key={row.id} className="review-why-row" data-open={needsDecision(signal) && !decision}>
+          <div className="review-why-head">
+            {ticker(row)}
+            <small data-signal={signal}>{signalText[signal]}</small>
+          </div>
+          {signal === "traded" ? <span className="review-why-traded">Genommen · Details im Trades-Kapitel</span> : (
+            <div className="review-why-body">
+              <div className="review-why-chips" role="radiogroup" aria-label={`${row.ticker} Entscheidung`}>
+                {decisionChoices.map((choice) => (
+                  <button key={choice} type="button" role="radio" aria-checked={decision === choice} title={hint[choice]}
+                    onClick={() => void save(row, decision === choice
                       ? { coverage_status: null, coverage_reason: null }
-                      : { coverage_status: choice, coverage_reason: status === choice ? row.coverage_reason ?? null : null })}>
+                      : { coverage_status: choice, coverage_reason: null })}>
                     {choice}
                   </button>
                 ))}
               </div>
-            )}
-            {reasons && (
-              <div className="review-why-reasons" role="group" aria-label={`${row.ticker} Grund`}>
-                {(row.coverage_reason && reasons.includes(row.coverage_reason) ? [row.coverage_reason] : reasons).map((reason) => (
-                  <button key={reason} type="button" aria-pressed={row.coverage_reason === reason}
-                    title={row.coverage_reason === reason ? "Klicken, um den Grund zu ändern" : undefined}
-                    onClick={() => void save(row, { coverage_status: status, coverage_reason: row.coverage_reason === reason ? null : reason })}>
-                    {reason}{row.coverage_reason === reason ? " ✕" : ""}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })}
+              {decision && <Reasons row={row} decision={decision} onPick={(reason) => void save(row, { coverage_status: decision, coverage_reason: reason })} />}
+              {decision && <NoteField key={row.id} row={row} onSave={(note) => void save(row, { note })} />}
+            </div>
+          )}
+        </div>
+      ))}
+      {quiet.length > 0 && (
+        <p className="review-why-quiet">
+          <span>Ohne Signal, nichts zu tun:</span>
+          {quiet.map(({ row }) => (
+            <span key={row.id} className="review-why-quiet-item">
+              {ticker(row)}
+              <button type="button" className="review-link" onClick={() => setExpanded((list) => [...list, row.id])}
+                aria-label={`${row.ticker} trotzdem bewerten`}>bewerten</button>
+            </span>
+          ))}
+        </p>
+      )}
       {error && <p className="text-sm text-negative" role="alert">{error}</p>}
     </div>
+  );
+}
+
+function Reasons({ row, decision, onPick }: { row: DailyReviewWatchlistRow; decision: string; onPick: (reason: string | null) => void }) {
+  const reasons = reasonsFor(decision) ?? [];
+  const chosen = row.coverage_reason;
+  const list = chosen ? [chosen] : reasons;
+  return (
+    <div className="review-why-reasons" role="group" aria-label={`${row.ticker} Grund`}>
+      {list.map((reason) => (
+        <button key={reason} type="button" aria-pressed={chosen === reason}
+          title={chosen === reason ? "Klicken, um den Grund zu ändern" : undefined}
+          onClick={() => onPick(chosen === reason ? null : reason)}>
+          {reason}{chosen === reason ? " ✕" : ""}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Free note on the same watchlist row (the Shadowlist's own note field), saved
+// on a short debounce and when the field loses focus.
+function NoteField({ row, onSave }: { row: DailyReviewWatchlistRow; onSave: (note: string | null) => void }) {
+  const [value, setValue] = useState(row.note ?? "");
+  const saved = useRef(row.note ?? "");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flush = (text: string) => {
+    if (timer.current) clearTimeout(timer.current);
+    if (text.trim() === saved.current.trim()) return;
+    saved.current = text;
+    onSave(text.trim() ? text : null);
+  };
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  return (
+    <input className="review-why-note" aria-label={`${row.ticker} Notiz`} placeholder="Notiz (optional)" value={value}
+      onChange={(event) => {
+        const text = event.target.value;
+        setValue(text);
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => flush(text), 800);
+      }}
+      onBlur={() => flush(value)} />
   );
 }

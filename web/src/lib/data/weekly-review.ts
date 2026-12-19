@@ -27,7 +27,7 @@ export type WeeklyReviewData = {
   studies: WeeklyStudy[];
   previousFocus: WeeklyFocus | null;
   earlierFocus: WeeklyFocus | null;
-  dailyWatchlists: { day: string; tickers: string[]; coverage: Record<string, { status: string | null; reason: string | null }> }[];
+  dailyWatchlists: { day: string; tickers: string[]; coverage: Record<string, { status: string | null; reason: string | null; note: string | null }> }[];
   dailyPerformance: { day: string; nlv: number | null; grade: string | null; portfolioR: number | null }[];
   dailyMental: { day: string; state: string | null; focus: number | null; being: string | null }[];
   dailyLearnings: { day: string; learned: string | null; change: string | null }[];
@@ -168,7 +168,7 @@ export async function getWeeklyReviewData(
       supabase.from("weekly_review_missed").select("*").eq("review_id", review.id).order("sort_order"),
       supabase.from("weekly_review_demons").select("*").eq("review_id", review.id),
       supabase.from("daily_reviews")
-        .select("trade_date,plays,personal_state,focus_level,being,nlv_close,self_grade,r_value_usd,what_went_well,what_to_improve,daily_review_watchlist(ticker,coverage_status,coverage_reason)").gte("trade_date", weekStart)
+        .select("trade_date,plays,personal_state,focus_level,being,nlv_close,self_grade,r_value_usd,what_went_well,what_to_improve,daily_review_watchlist(ticker,coverage_status,coverage_reason,note)").gte("trade_date", weekStart)
         .lte("trade_date", weekEnd).order("trade_date"),
       supabase.from("weekly_reviews").select("week_start,idea_capture").in("week_start", [previousMonday, earlierMonday]),
     ]);
@@ -201,7 +201,7 @@ export async function getWeeklyReviewData(
         dailyWatchlists: (daily.data ?? []).map((row) => ({
           day: row.trade_date,
           tickers: (row.daily_review_watchlist ?? []).map(({ ticker }) => ticker),
-          coverage: Object.fromEntries((row.daily_review_watchlist ?? []).map((item) => [item.ticker, { status: item.coverage_status ?? null, reason: item.coverage_reason ?? null }])),
+          coverage: Object.fromEntries((row.daily_review_watchlist ?? []).map((item) => [item.ticker, { status: item.coverage_status ?? null, reason: item.coverage_reason ?? null, note: item.note ?? null }])),
         })),
         dailyPerformance: (daily.data ?? []).filter((row) => row.nlv_close != null || row.self_grade || row.r_value_usd != null)
           .map((row) => ({ day: row.trade_date, nlv: row.nlv_close, grade: row.self_grade, portfolioR: row.r_value_usd })),

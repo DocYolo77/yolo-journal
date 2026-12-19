@@ -2,23 +2,37 @@ import { compute, dailySessionDate, eastern } from "@/lib/review-engine";
 import { entryModels, type EntryCheck, type TickerCheck } from "@/lib/daily-entry-check";
 import type { Pack } from "@/lib/review-package";
 
-// "Fehlschlag" (signal triggered and then failed) was called "Fehlsignal"
-// until 2026-12-19; saved rows with the old word are read as Fehlschlag.
-export const coverageStatuses = ["Gehandelt", "Verpasst", "Fehlschlag", "Guter Skip", "Schwach", "Offen"] as const;
+// Two separate questions per watchlist ticker and day (2026-12-19):
+// the decision is the trader's (Gehandelt from the fills, otherwise Verpasst =
+// unconscious, Skip = conscious), the signal outcome is the system's entry
+// check. The old five-way status mixed both; stored old words are read through
+// normalizeDecision (Guter Skip → Skip; Fehlschlag/Fehlsignal/Schwach were
+// outcomes, not decisions, and fall back to "no decision").
+export const coverageStatuses = ["Gehandelt", "Verpasst", "Skip", "Kein Signal", "Offen"] as const;
 type Status = typeof coverageStatuses[number];
-export const missReasons = ["Nicht gesehen", "Entry zu spät / zu extended", "Nicht verfügbar (Kliniktag)", "Gezögert", "Risk-/Heat-Limit erreicht", "Sonstiges"];
-// Why a mechanically valid trigger was rightly not taken — the context
-// filter, as opposed to missReasons for setups that should have been taken.
-export const skipReasons = ["Zu extended vom EMA", "Kein Pullback", "Regime", "Earnings", "Nicht tight genug",
-  "Optimaler Entry schon in den letzten Sessions abgelaufen", "Sonstiges"];
-export const reasonsFor = (status: string | undefined) => status === "Verpasst" ? missReasons : status === "Guter Skip" ? skipReasons : null;
-const labels: Record<string, Status> = { G: "Gehandelt", V: "Verpasst", F: "Fehlschlag", S: "Guter Skip", x: "Schwach", "?": "Offen" };
-export const coverageLabel = (code: string | null | undefined) => code ? labels[code] ?? null : null;
-const codeFor = (status: string | null | undefined) => {
-  const normalized = status === "Fehlsignal" ? "Fehlschlag" : status;
-  return Object.entries(labels).find(([, label]) => label === normalized)?.[0] ?? null;
+export const decisionChoices = ["Verpasst", "Skip"] as const;
+export type Decision = typeof decisionChoices[number];
+export const missReasons = ["Nicht gesehen", "Alarm vergessen", "Nicht verfügbar (Kliniktag)", "Gezögert", "Entry zu spät"];
+// Why a mechanically valid trigger was consciously not taken — the context filter.
+export const skipReasons = ["Zu extended vom EMA", "Kein Pullback", "Nicht tight genug", "Optimaler Entry schon abgelaufen",
+  "Regime", "Earnings", "Limit erreicht (Risk, Heat, Slots)"];
+export const reasonsFor = (status: string | null | undefined) => status === "Verpasst" ? missReasons : status === "Skip" ? skipReasons : null;
+export function normalizeDecision(status: string | null | undefined): Decision | null {
+  if (status === "Verpasst") return "Verpasst";
+  return status === "Skip" || status === "Guter Skip" ? "Skip" : null;
+}
+export type Signal = "traded" | "held" | "failed" | "none" | "unknown";
+// System entry-check codes: G traded, V a trigger held, F every trigger was
+// stopped, S/x no trigger (S = top-3 rank), ? data incomplete.
+export const signalFor = (code: string | null | undefined): Signal =>
+  code === "G" ? "traded" : code === "V" ? "held" : code === "F" ? "failed" : code === "S" || code === "x" ? "none" : "unknown";
+export const signalText: Record<Signal, string> = {
+  traded: "Gehandelt", held: "Signal hielt", failed: "Signal gescheitert", none: "Kein Signal", unknown: "Kein Check",
 };
-export type DailyCoverage = Record<string, { status: string | null; reason: string | null }>;
+export const signalSymbol: Record<Signal, string> = { traded: "G", held: "+", failed: "×", none: "–", unknown: "?" };
+export const needsDecision = (signal: Signal) => signal === "held" || signal === "failed" || signal === "unknown";
+export const coverageLegend = "G gehandelt · V verpasst · S Skip · + Signal hielt · × Signal gescheitert · – kein Signal · ? kein Check · · nicht auf der Tages-Watchlist";
+export type DailyCoverage = Record<string, { status: string | null; reason: string | null; note?: string | null }>;
 const weekdays = ["Mo", "Di", "Mi", "Do", "Fr"];
 
 export type CoverageData = ReturnType<typeof collectCoverage>;
@@ -32,7 +46,9 @@ export function readCoverage(value: string) {
     try {
       const settings = JSON.parse(value.slice(offset + header.length)) as CoverageSettings;
       for (const row of Object.values(settings.rows ?? {})) {
-        if ((row.status as string | undefined) === "Fehlsignal") row.status = "Fehlschlag";
+        const stored = row.status as string | undefined;
+        if (stored === "Guter Skip") row.status = "Skip";
+        else if (stored && !["Verpasst", "Skip", "Kein Signal", "Offen"].includes(stored)) delete row.status;
       }
       return { notes: value.slice(0, offset), settings };
     } catch {}
@@ -88,23 +104,29 @@ export function collectCoverage(days: { day: string; tickers: string[]; pack?: P
   const leadership = watchlist.map((ticker) => {
     const week_pct = pct(ticker);
     const entries: (EntryCheck & { day: string })[] = [];
-    // Answers clicked in the Daily Review win over the system status of that day.
-    const answers: { day: string; status: string; reason: string | null }[] = [];
+    // Decisions clicked in the Daily Review; the signal comes from the entry check.
+    const answers: { day: string; status: Decision; reason: string | null; note: string | null; signal: Signal }[] = [];
+    const signals: Signal[] = [];
     const daily = days.map(({ tickers, coverage }, i) => {
       if (!tickers.includes(ticker)) return null;
       const snapshot = snapshots[i];
       const check: TickerCheck | undefined = snapshot.checks.get(ticker);
       for (const entry of check?.entries ?? []) entries.push({ ...entry, day: weekdays[i] });
       if (snapshot.events.some((event) => event.symbol === ticker)) return "G";
+      const signal = signalFor(check?.status ?? "?");
+      signals.push(signal);
       const answer = coverage?.[ticker];
-      const code = codeFor(answer?.status);
-      if (answer?.status && code) answers.push({ day: weekdays[i], status: labels[code], reason: answer.reason?.trim() || null });
-      return code ?? check?.status ?? "?";
+      const decision = normalizeDecision(answer?.status);
+      if (decision) answers.push({ day: weekdays[i], status: decision, reason: answer?.reason?.trim() || null, note: answer?.note?.trim() || null, signal });
+      return (decision ? decision[0] : "") + signalSymbol[signal];
     });
-    const status = traded.includes(ticker) ? "Gehandelt" : coverageStatuses.find((choice) =>
-      choice !== "Gehandelt" && choice !== "Offen" && !(choice === "Schwach" && daily.includes("?")) && daily.some((state) => state && labels[state] === choice)) ?? "Offen";
-    const dailyReason = answers.filter((answer) => answer.status === status && answer.reason).at(-1)?.reason ?? null;
-    return { ticker, week_pct, rs_vs_qqq: benchmark !== null && week_pct !== null ? week_pct - benchmark : null, daily, status, entries, answers, dailyReason };
+    const decided = answers.map((answer) => answer.status);
+    const status: Status = traded.includes(ticker) ? "Gehandelt" : decided.includes("Verpasst") ? "Verpasst" : decided.includes("Skip") ? "Skip"
+      : signals.some(needsDecision) ? "Offen" : "Kein Signal";
+    const latest = answers.filter((answer) => answer.status === status && (answer.reason || answer.note)).at(-1);
+    const dailyReason = latest?.reason ?? null;
+    const dailyNote = latest?.note ?? null;
+    return { ticker, week_pct, rs_vs_qqq: benchmark !== null && week_pct !== null ? week_pct - benchmark : null, daily, status, entries, answers, dailyReason, dailyNote };
   });
   return { watchlist, traded, shadowlist, leadership, selection_quality: { hits, trading_days: tradingDays, evaluated_days: evaluatedDays },
     entry_fidelity: { system, total, evaluated }, by_model: byModel, imported_days: days.filter((day) => day.pack).length };
@@ -121,7 +143,8 @@ export function coverageMarkdown(data: CoverageData) {
     `- Selection Quality: ${data.selection_quality.hits}/${data.selection_quality.evaluated_days} auswertbare Tage`,
     `- Entry-Treue: ${data.entry_fidelity.system}/${data.entry_fidelity.evaluated} geprüft · ${data.entry_fidelity.total - data.entry_fidelity.evaluated} offen`,
     ...Object.entries(data.by_model).map(([model, entry]) => `- ${model}: ${entry.triggered} ausgelöst · ${entry.stopped} ausgestoppt · ${entry.missed} verpasst · ${entry.ambiguous} offen`),
-    ...data.leadership.map((row) => `- ${row.ticker}: ${row.status} · ${row.daily.map((day) => day ?? "·").join(" ")}${row.answers.some((answer) => answer.reason)
-      ? " · Daily: " + row.answers.filter((answer) => answer.reason).map((answer) => `${answer.day} ${answer.status} (${answer.reason})`).join(", ") : ""}${row.entries.length ? " · " + row.entries.map((entry) => `${entry.model} (${entry.day} ${entry.time} ET bei ${entry.level.toFixed(2)} USD${entry.stopped === true ? ", gestoppt" : entry.stopped === null ? ", Stop offen" : ""})`).join(", ") : ""}`),
+    `- Legende Tageszellen: ${coverageLegend}`,
+    ...data.leadership.map((row) => `- ${row.ticker}: ${row.status} · ${row.daily.map((day) => day ?? "·").join(" ")}${row.answers.length
+      ? " · Daily: " + row.answers.map((answer) => `${answer.day} ${answer.status}${[answer.reason, answer.note].filter(Boolean).length ? ` (${[answer.reason, answer.note].filter(Boolean).join("; ")})` : ""}`).join(", ") : ""}${row.entries.length ? " · " + row.entries.map((entry) => `${entry.model} (${entry.day} ${entry.time} ET bei ${entry.level.toFixed(2)} USD${entry.stopped === true ? ", gestoppt" : entry.stopped === null ? ", Stop offen" : ""})`).join(", ") : ""}`),
   ].join("\n");
 }

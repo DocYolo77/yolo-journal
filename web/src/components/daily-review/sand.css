@@ -433,7 +433,9 @@
 .review-v2 .review-r-lane i { position: absolute; width: 30%; left: 35%; background: var(--review-rise); border: 1px solid var(--positive); border-radius: 2px; }
 .review-v2 .review-r-lane i[data-negative="true"] { background: var(--review-fall); border-color: var(--negative); }
 .review-v2 .review-r-lane i[data-flat="true"] { background: var(--muted-foreground); border-color: var(--muted-foreground); }
-.review-v2 .review-r-lane i[data-open="true"] { background: transparent; border-width: 2px; }
+/* Open trades are filled too; fine light stripes keep them apart from closed ones. */
+.review-v2 .review-r-lane i[data-open="true"] { background: repeating-linear-gradient(135deg, var(--review-rise) 0 5px, color-mix(in srgb, var(--review-rise) 72%, #fff) 5px 8px); }
+.review-v2 .review-r-lane i[data-open="true"][data-negative="true"] { background: repeating-linear-gradient(135deg, var(--review-fall) 0 5px, color-mix(in srgb, var(--review-fall) 72%, #fff) 5px 8px); }
 .review-v2 .review-r-meter { display: flex; flex-wrap: wrap; justify-content: space-between; font-size: .7rem; color: var(--muted-foreground); }
 .review-v2 .review-r-meter div { width: 100%; height: 12px; position: relative; background: var(--surface-hover); border-radius: 3px; }
 .review-v2 .review-r-meter i { position: absolute; top: 2px; bottom: 2px; background: var(--review-rise); border-radius: 2px; }
@@ -757,14 +759,12 @@
 .review-status-bar i { min-width: 4px; }
 .review-status-bar i[data-status="Gehandelt"], .review-pill[data-coverage-status="Gehandelt"] { background: var(--positive); }
 .review-status-bar i[data-status="Verpasst"] { background: #c28a2c; }
-.review-status-bar i[data-status="Fehlschlag"] { background: var(--negative); }
-.review-status-bar i[data-status="Guter Skip"] { background: #5fae7e; }
-.review-status-bar i[data-status="Schwach"] { background: var(--muted-foreground); }
+.review-status-bar i[data-status="Skip"] { background: #6f8fa8; }
+.review-status-bar i[data-status="Kein Signal"] { background: var(--muted-foreground); opacity: .45; }
 .review-status-bar i[data-status="Offen"] { background: var(--border-strong, var(--border)); }
 .review-pill[data-coverage-status="Gehandelt"] { color: #fff; }
 .review-pill[data-coverage-status="Verpasst"] { background: var(--review-amber-bg, #f7ebcb); color: var(--review-amber-ink, #724a00); }
-.review-pill[data-coverage-status="Fehlschlag"] { background: var(--review-loss, #f9ded8); color: var(--negative); }
-.review-pill[data-coverage-status="Guter Skip"] { background: var(--review-win, #d7efe0); color: var(--positive); }
+.review-pill[data-coverage-status="Skip"] { background: #e2eaf0; color: #3f5d74; }
 .review-coverage-table .overflow-x-auto { margin-top: 4px; }
 @media (max-width: 640px) {
   .review-demon-text { grid-template-columns: 1fr; }
@@ -840,3 +840,39 @@
 }
 
 .review-chart-source { margin: 6px 0 0; color: var(--muted-foreground); font-size: 11.5px; }
+
+/* Coverage day cells: decision letter on a tinted pill, signal colour on the symbol */
+.review-v2 .review-pill.review-cell { min-width: 26px; justify-content: center; font-variant-numeric: tabular-nums; }
+.review-v2 .review-pill.review-cell[data-decision="G"] { background: var(--review-win); color: var(--positive); }
+.review-v2 .review-pill.review-cell[data-decision="V"] { background: var(--review-amber-bg); color: var(--review-amber-ink); }
+.review-v2 .review-pill.review-cell[data-decision="S"] { background: #e2eaf0; color: #3f5d74; }
+.review-v2 .review-pill.review-cell:not([data-decision])[data-signal="+"] { color: var(--positive); }
+.review-v2 .review-pill.review-cell:not([data-decision])[data-signal="×"] { color: var(--negative); }
+.review-v2 .review-pill.review-cell:not([data-decision])[data-signal="–"] { color: var(--muted-foreground); }
+.review-v2 .review-pill.review-cell[data-signal="+"] { box-shadow: inset 0 -2px 0 var(--positive); }
+.review-v2 .review-pill.review-cell[data-signal="×"] { box-shadow: inset 0 -2px 0 var(--negative); }
+.review-v2 .review-pill[data-signal="held"] { background: var(--review-win); color: var(--positive); }
+.review-v2 .review-pill[data-signal="failed"] { background: var(--review-loss); color: var(--negative); }
+.review-v2 .review-pill[data-signal="traded"] { background: var(--review-win); color: var(--positive); }
+.review-v2 .review-pill:is([data-signal="none"], [data-signal="unknown"]) { background: var(--review-open); color: var(--foreground); }
+
+/* Shadowlist rows: ticker with hover chart, signal, decision, optional reason and note */
+.sand-review .review-why-ticker { position: relative; display: inline-flex; align-items: center; gap: 4px; cursor: default; outline: none; }
+.sand-review .review-why-ticker strong { font-size: 15px; border-bottom: 1px dotted var(--border-strong, var(--border)); }
+.sand-review .review-why-pop { position: absolute; left: 0; top: calc(100% + 8px); z-index: 30; display: none; width: 290px; padding: 10px 12px 8px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--review-panel, var(--surface)); box-shadow: 0 10px 28px rgba(60, 45, 20, .16); }
+.sand-review .review-why-ticker:is(:hover, :focus-visible, :focus-within) .review-why-pop { display: block; }
+.sand-review .review-mini-daily { margin: 0; }
+.sand-review .review-mini-daily svg { display: block; width: 100%; height: auto; }
+.sand-review .review-mini-daily figcaption { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; color: var(--muted-foreground); font-size: 11px; }
+.sand-review .review-mini-daily figcaption strong { white-space: nowrap; }
+.sand-review .review-why-head small[data-signal="held"] { color: var(--positive); }
+.sand-review .review-why-head small[data-signal="failed"] { color: var(--negative); }
+.sand-review .review-why-body { display: grid; gap: 8px; min-width: 0; }
+.sand-review .review-why-body .review-why-reasons { grid-column: auto; }
+.sand-review .review-why-traded { color: var(--muted-foreground); font-size: 13px; }
+.sand-review .review-why-note { max-width: 460px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--review-panel, var(--surface)); font-size: 13px; }
+.sand-review .review-why-quiet { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 2px 0 0; padding: 8px 12px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted-foreground); font-size: 13px; }
+.sand-review .review-why-quiet-item { display: inline-flex; align-items: center; gap: 6px; }
+.sand-review .review-why-quiet-item strong { font-size: 13.5px; color: var(--foreground); }
+.sand-review .review-why-quiet .review-link { padding: 0; border: 0; background: none; font-size: 12px; }

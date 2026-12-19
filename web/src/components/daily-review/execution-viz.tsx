@@ -2,9 +2,11 @@ import { entryModels, type DailyEntryChecks } from "@/lib/daily-entry-check";
 import { berlinTime, eastern, type Snapshot } from "@/lib/review-engine";
 import { signed } from "@/lib/review-visuals";
 import { weeklyExitLabel } from "@/lib/weekly-execution";
+import { signalFor, signalSymbol, signalText } from "@/lib/stock-coverage";
 
+// System entry-check codes shown as signal outcomes (the decision is clicked separately).
 export const coverageLabels: Record<string, string> = {
-  G: "Gehandelt", V: "Verpasst", F: "Fehlschlag", S: "Guter Skip", x: "Schwach", "?": "Offen", "·": "Außerhalb der Watchlist",
+  G: "Gehandelt", V: "Signal hielt", F: "Signal gescheitert", S: "Kein Signal (Top 3)", x: "Kein Signal", "?": "Kein Check", "·": "Außerhalb der Watchlist",
 };
 
 export function ExecutionTimeline({ snapshot, pick }: { snapshot: Snapshot; pick: (symbol: string) => void }) {
@@ -46,7 +48,7 @@ export function ExecutionTimeline({ snapshot, pick }: { snapshot: Snapshot; pick
 export function EntryCheckGrid({ checks }: { checks: DailyEntryChecks }) {
   return <div className="review-entry-check">
     {checks.items.map(({ ticker, status, entries, fidelity, complete }) => <details key={ticker} className="review-kpi">
-      <summary><strong>{ticker}</strong> <span className="review-pill" data-coverage={status} title={coverageLabels[status]}>{status}</span>
+      <summary><strong>{ticker}</strong> <span className="review-pill" data-signal={signalFor(status)} title={coverageLabels[status]}>{signalSymbol[signalFor(status)]} {signalText[signalFor(status)]}</span>
         {fidelity && <small className="review-pill">{fidelity}</small>}</summary>
       <ul className="space-y-1 text-sm">{entryModels.map((model) => {
         const entry = entries.find((item) => item.model === model);
