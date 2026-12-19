@@ -90,15 +90,18 @@
 .home-cta-primary { border-color: var(--accent); background: var(--accent); color: var(--accent-foreground); }
 .home-cta-primary small { color: color-mix(in srgb, var(--accent-foreground) 82%, transparent); }
 .home-cta-primary:hover { filter: brightness(1.06); }
-.home-heat { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
-.home-heat-days { display: grid; grid-template-rows: 16px repeat(5, 16px); gap: 4px; color: var(--muted-foreground); font-size: 10.5px; }
-.home-heat-months { display: flex; gap: 12px; }
-.home-heat-block { display: grid; grid-template-rows: 16px auto; gap: 4px; padding-left: 12px; border-left: 1px solid var(--border); }
+.home-heat { --cell: 16px; --cell-gap: 4px; display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.home-heat[data-year="true"] { --cell: 12px; --cell-gap: 3px; }
+.home-heat-days { display: grid; grid-template-rows: 16px repeat(5, var(--cell)); gap: var(--cell-gap); color: var(--muted-foreground); font-size: 10.5px; line-height: var(--cell); }
+.home-heat-months { display: flex; gap: 10px; }
+.home-heat-block { display: grid; grid-template-rows: 16px auto; gap: var(--cell-gap); padding-left: 10px; border-left: 1px solid var(--border); }
 .home-heat-block:first-child { padding-left: 0; border-left: 0; }
-.home-heat-weeks { display: flex; gap: 4px; }
-.home-heat-week { display: grid; grid-template-rows: repeat(5, 16px); gap: 4px; }
+.home-heat-weeks { display: flex; gap: var(--cell-gap); }
+.home-heat-week { display: grid; grid-template-rows: repeat(5, var(--cell)); gap: var(--cell-gap); }
 .home-heat-month { color: var(--muted-foreground); font-size: 11px; font-weight: 650; white-space: nowrap; }
-.home-heat-gap { display: block; width: 16px; height: 16px; }
+.home-heat-gap { display: block; width: var(--cell); height: var(--cell); }
+.home-heat-cell { width: var(--cell) !important; height: var(--cell) !important; }
+.home-heat[data-year="true"] .home-heat-cell { border-radius: 3px; }
 .home-heat-cell, .home-legend i {
   display: block;
   width: 16px;
@@ -111,7 +114,7 @@
 [data-status="partial"]:is(.home-heat-cell, i) { background: var(--home-partial); }
 [data-status="missing"]:is(.home-heat-cell, i) { background: var(--home-missing); }
 [data-status="holiday"]:is(.home-heat-cell, i) { background: repeating-linear-gradient(45deg, var(--surface-hover) 0 3px, var(--border) 3px 5px); }
-.home-heat-cell[data-status="upcoming"] { border: 1px dashed var(--border-strong, var(--border)); background: transparent; }
+.home-heat-cell[data-status="upcoming"], .home-legend i[data-status="upcoming"] { border: 1px dashed var(--border-strong, var(--border)); background: transparent; }
 .home-legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted-foreground); font-size: 12.5px; }
 .home-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .home-legend i { width: 12px; height: 12px; }
@@ -119,3 +122,5 @@
   .home-actions { grid-template-columns: 1fr; }
   .home-big { font-size: 38px; }
 }
+
+.home-phase { margin: 0; color: var(--muted-foreground); font-size: 12.5px; }

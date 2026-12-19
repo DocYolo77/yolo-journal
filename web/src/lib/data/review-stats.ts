@@ -1,46 +1,43 @@
 import { getDailyReviewStatus } from "@/lib/daily-review-status";
 import { readWeeklyGrade } from "@/lib/report-grades";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
-import { getCurrentTradeDateET, getIsoWeek, getTradingWeekBounds, isTradingWeekday, shiftTradeDate } from "@/lib/trade-date";
+import { getCurrentTradeDateET, getIsoWeek, getTradingWeekBounds, isMarketHoliday, isSessionDay, isTradingWeekday,
+  JOURNAL_LIVE_START, shiftTradeDate } from "@/lib/trade-date";
 import { getReviewTimeByDay } from "./review-time";
-
-// NYSE full-day closures. A closed session never breaks the journaling
-// streak and is not shown as a missing review.
-const MARKET_HOLIDAYS = new Set([
-  "2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03",
-  "2026-09-07", "2026-11-26", "2026-12-25",
-  "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05",
-  "2027-09-06", "2027-11-25", "2027-12-24",
-]);
 
 export type DayStatus = "complete" | "partial" | "missing" | "holiday" | "upcoming";
 export type HomeDay = { day: string; status: DayStatus; seconds: number; missing: string[] };
 
 const WEEKS = 26;
 
-export function isSessionDay(day: string) {
-  return isTradingWeekday(day) && !MARKET_HOLIDAYS.has(day);
-}
+export { isSessionDay };
 
 export async function getHomeStats() {
   const today = getCurrentTradeDateET();
   const { weekStart } = getTradingWeekBounds(today);
-  const firstMonday = shiftTradeDate(weekStart, -(WEEKS - 1) * 7);
+  // From the live start on, the heatmap shows the whole calendar year and the
+  // streak, record and session count start fresh on January 1st; before
+  // that (learning phase) it is the last 26 weeks.
+  const live = today >= JOURNAL_LIVE_START;
+  const year = today.slice(0, 4);
+  const firstMonday = live ? getTradingWeekBounds(`${year}-01-01`).weekStart : shiftTradeDate(weekStart, -(WEEKS - 1) * 7);
+  const lastDay = live ? `${year}-12-31` : shiftTradeDate(weekStart, 4);
+  const countFrom = live ? `${year}-01-01` : null;
   const db = getSupabaseAdmin();
   const [reviews, weeklies, time] = await Promise.all([
     db.from("daily_reviews")
       .select("*, daily_review_watchlist(id), daily_review_trades(id), daily_review_guardrails(id)")
-      .gte("trade_date", firstMonday).lte("trade_date", shiftTradeDate(weekStart, 4)),
+      .gte("trade_date", firstMonday).lte("trade_date", lastDay),
     db.from("weekly_reviews").select("week_start, self_grade, self_grade_begruendung").gte("week_start", firstMonday),
     getReviewTimeByDay(firstMonday),
   ]);
   const byDay = new Map((reviews.data ?? []).map((row) => [row.trade_date as string, row]));
 
   const days: HomeDay[] = [];
-  for (let day = firstMonday; day <= shiftTradeDate(weekStart, 4); day = shiftTradeDate(day, 1)) {
-    if (!isTradingWeekday(day)) continue;
+  for (let day = firstMonday; day <= lastDay; day = shiftTradeDate(day, 1)) {
+    if (!isTradingWeekday(day) || (live && day.slice(0, 4) !== year)) continue;
     const seconds = time.get(day) ?? 0;
-    if (MARKET_HOLIDAYS.has(day)) { days.push({ day, status: "holiday", seconds, missing: [] }); continue; }
+    if (isMarketHoliday(day)) { days.push({ day, status: "holiday", seconds, missing: [] }); continue; }
     if (day > today) { days.push({ day, status: "upcoming", seconds, missing: [] }); continue; }
     const row = byDay.get(day);
     const result = row ? getDailyReviewStatus(row, day) : { status: "missing" as const, missing: [] as string[] };
@@ -50,7 +47,8 @@ export async function getHomeStats() {
   // Streak: consecutive sessions with a started review, counted back from
   // the latest session. Today does not break it while it is still open.
   const firstReviewed = days.find((entry) => entry.status === "complete" || entry.status === "partial")?.day ?? today;
-  const sessions = days.filter((entry) => entry.status !== "holiday" && entry.status !== "upcoming" && entry.day >= firstReviewed);
+  const sessions = days.filter((entry) => entry.status !== "holiday" && entry.status !== "upcoming"
+    && entry.day >= (countFrom ?? firstReviewed));
   let streak = 0, completeInStreak = 0;
   for (let i = sessions.length - 1; i >= 0; i--) {
     const entry = sessions[i];
@@ -87,7 +85,9 @@ export async function getHomeStats() {
     weekStart,
     isoWeek: getIsoWeek(weekStart).isoWeek,
     days,
-    thisWeek: days.filter((entry) => entry.day >= weekStart),
+    thisWeek: days.filter((entry) => entry.day >= weekStart && entry.day <= shiftTradeDate(weekStart, 4)),
+    live,
+    year,
     streak,
     completeInStreak,
     best,

@@ -7,7 +7,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { initialFocus, readFocus } from "@/lib/weekly-focus";
 import { getDailyReviewData, getFieldSuggestions } from "@/lib/data/daily-review";
 import { getReviewSeconds } from "@/lib/data/review-time";
-import { adjacentTradingWeekday, getCurrentTradeDateET, getTradingWeekBounds, isTradingWeekday, isValidTradeDate, shiftTradeDate } from "@/lib/trade-date";
+import { adjacentTradingWeekday, getCurrentTradeDateET, getTradingWeekBounds, isSessionDay, isValidTradeDate, shiftTradeDate } from "@/lib/trade-date";
 
 // Always reflects the live state of the selected date's review — a
 // pure capture tool, no draft/final distinction, never a build-time snapshot.
@@ -26,8 +26,9 @@ export default async function DailyReviewPage({ searchParams }: {
   const [reviewYear, reviewMonth] = tradeDate.split("-");
   const { weekStart } = getTradingWeekBounds(tradeDate);
   const overviewHref = `/daily-review?year=${reviewYear}&month=${reviewMonth}&week=${weekStart}`;
-  if (!isTradingWeekday(tradeDate)) redirect(overviewHref);
-  const showToday = tradeDate !== today && isTradingWeekday(today);
+  // Weekends and NYSE holidays have no review: back to the week overview.
+  if (!isSessionDay(tradeDate)) redirect(overviewHref);
+  const showToday = tradeDate !== today && isSessionDay(today);
 
   const dateLabel = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
     .format(new Date(`${tradeDate}T12:00:00Z`));

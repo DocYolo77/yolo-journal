@@ -263,6 +263,7 @@ export type WeeklyReviewFieldPatch = Partial<
     | "regel_konkret"
     | "regel_pruefung"
     | "idea_capture"
+    | "coach"
   >
 >;
 
@@ -660,6 +661,7 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
   if (focusLines.length || regelLines.length) lines.push("## Fokus", ...focusLines);
   if (regelLines.length) lines.push("### Frühere Regeln und Notizen", ...regelLines);
   if (rollenLines.length) lines.push("## 8 · Rollen-Check & Self-Grade", ...rollenLines);
+  if (review.coach?.trim()) lines.push("## AI-Coaching-Fazit", review.coach.trim());
 
   lines.push(WEEKLY_HANDOVER_MARKDOWN);
 

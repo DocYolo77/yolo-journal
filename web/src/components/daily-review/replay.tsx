@@ -35,14 +35,20 @@ export function Replay({
   const regular = useMemo(() => chart?.m5.filter((bar) => isRegular(bar.t)), [chart]);
   const intraday = extended || !regular?.length ? chart?.m5 : regular;
   const rows = daily ? chart?.daily : intraday;
-  const [position, seek] = useState<number | undefined>(() => {
-    if (!chart) return undefined;
-    if (initialDaily) return chart?.daily.length ?? 0;
+  // With an entry, both timeframes open "at the time of the entry": the daily
+  // chart up to the entry session, m5 a little past the entry bar.
+  const startAt = (isDaily: boolean) => {
+    if (isDaily) {
+      const entryDay = entryStamp ? eastern(entryStamp).slice(0, 10) : null;
+      const index = entryDay ? chart?.daily.findIndex((bar) => dailySessionDate(bar.t) === entryDay) ?? -1 : -1;
+      return index < 0 ? chart?.daily.length ?? 0 : index + 1;
+    }
     const time = entryStamp ? Date.parse(entryStamp) : NaN;
     const index = intraday?.findIndex((bar) => time >= bar.t && time < bar.t + 300000) ?? -1;
     return index < 0 || events.length > 1 ? intraday?.length ?? 0 : Math.min(intraday!.length, index + 13);
-  }),
-    [zoom, setZoom] = useState(entryStamp ? events.length === 1 ? 35 : chart?.m5.length || 120 : 80),
+  };
+  const [position, seek] = useState<number | undefined>(() => chart ? startAt(initialDaily) : undefined),
+    [zoom, setZoom] = useState(initialDaily && entryStamp ? 60 : entryStamp ? events.length === 1 ? 35 : chart?.m5.length || 120 : 80),
     [play, run] = useState(false);
   const cursor = Math.min(position ?? rows?.length ?? 0, rows?.length ?? 0);
   useEffect(() => {
@@ -55,7 +61,8 @@ export function Replay({
   }, [cursor, play, rows]);
   const frame = (v: boolean) => {
     if (v !== daily) {
-      seek((v ? chart?.daily : intraday)?.length ?? 0);
+      seek(entryStamp ? startAt(v) : (v ? chart?.daily : intraday)?.length ?? 0);
+      if (entryStamp) setZoom(v ? 60 : events.length === 1 ? 35 : chart?.m5.length || 120);
       run(false);
       setDaily(v);
     }
@@ -68,7 +75,9 @@ export function Replay({
     );
     return i < 0 ? [] : [{ ...e, i, number: index + 1, label: weeklyExitLabel(e) }];
   });
-  const entryStops = daily || cleanMarks ? [] : marks.filter((mark) =>
+  // Initial stops: the clean layout shows them as a short labelled stub next
+  // to the entry (design rule: no lines across the whole chart).
+  const entryStops = daily && !cleanMarks ? [] : marks.filter((mark) =>
     mark.initial_stop !== undefined && /^(Entry|Add) /.test(mark.action),
   );
   const stop = !cleanMarks && marks.length && !events.some((event) => event.initial_stop !== undefined) ? chart?.stop : undefined;
@@ -96,7 +105,7 @@ export function Replay({
     <section>
       <div className="controls">
         <b>{symbol}</b>
-        {entryStamp || fixedTimeframe ? <span>{daily ? "Daily" : "m5"}</span> : <>
+        {fixedTimeframe ? <span>{daily ? "Daily" : "m5"}</span> : <>
         <button aria-pressed={daily} onClick={() => frame(true)}>
           Daily
         </button>
@@ -187,14 +196,22 @@ export function Replay({
                   candidate.stamp > mark.stamp && candidate.closedEntries.includes(mark.id) &&
                   candidate.action.startsWith("Exit"),
                 );
-                const start = x(mark.i) + w / 2 + 2;
-                const end = exit ? x(exit.i) - w / 2 - 2 : 1080;
+                const limit = exit && exit.i > mark.i ? x(exit.i) - w / 2 - 2 : 1080;
+                // Daily: the entry bar sits at the right edge, so the stub reaches back
+                // over the last sessions; m5: a short stub forward from the entry.
+                const start = cleanMarks && daily ? Math.max(30, x(mark.i) - Math.max(70, 5 * dx)) : x(mark.i) + w / 2 + 2;
+                const end = cleanMarks ? daily ? x(mark.i) + w / 2 + 4 : Math.min(limit, start + Math.max(70, 8 * dx)) : limit;
+                const text = `Stop ${price.toFixed(2).replace(".", ",")}`;
                 return end > start && (
-                  <line key={mark.id} x1={start} x2={end}
-                    y1={y(price)} y2={y(price)} stroke="var(--negative)"
-                    strokeOpacity={0.65} strokeDasharray="5 5">
-                    <title>{`Initialstop ${price.toFixed(2)} USD`}</title>
-                  </line>
+                  <g key={mark.id}>
+                    <line x1={start} x2={end}
+                      y1={y(price)} y2={y(price)} stroke="var(--negative)"
+                      strokeOpacity={cleanMarks ? 0.85 : 0.65} strokeDasharray="5 5" strokeWidth={cleanMarks ? 1.5 : 1}>
+                      <title>{`Initialstop ${price.toFixed(2)} USD`}</title>
+                    </line>
+                    {cleanMarks && <text x={start} y={y(price) + (daily ? -6 : 15)} fill="var(--negative)" fontSize="12"
+                      stroke="var(--review-chart)" strokeWidth={4} paintOrder="stroke">{text}</text>}
+                  </g>
                 );
               })}
               {stop && (

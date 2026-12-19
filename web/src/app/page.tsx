@@ -39,7 +39,7 @@ function ClockIcon() {
 
 // One block per calendar month; a week that crosses a month boundary is
 // split, so every month starts in its own column with a gap before it.
-function Heatmap({ days }: { days: HomeDay[] }) {
+function Heatmap({ days, year }: { days: HomeDay[]; year?: string }) {
   const months: { key: string; label: string; weeks: (HomeDay | null)[][] }[] = [];
   for (const entry of days) {
     const key = entry.day.slice(0, 7);
@@ -58,7 +58,7 @@ function Heatmap({ days }: { days: HomeDay[] }) {
     week[weekday] = entry;
   }
   return (
-    <div className="home-heat" role="img" aria-label="Review-Status der letzten 26 Wochen">
+    <div className="home-heat" data-year={year ? "true" : undefined} role="img" aria-label={year ? `Review-Status ${year}` : "Review-Status der letzten 26 Wochen"}>
       <div className="home-heat-days" aria-hidden="true">
         <span />
         {["Mo", "Di", "Mi", "Do", "Fr"].map((label) => <span key={label}>{label}</span>)}
@@ -165,12 +165,13 @@ export default async function HomePage() {
 
       <section className="home-card">
         <div className="home-card-title home-card-title-split">
-          <span>Letzte 26 Wochen</span>
+          <span>{stats.live ? `Jahr ${stats.year}` : "Letzte 26 Wochen"}</span>
           <small>{stats.reviewedDays} von {stats.sessionCount} Sessions reviewt · {stats.weeklyCount} Weekly Reviews</small>
         </div>
-        <Heatmap days={stats.days} />
+        <Heatmap days={stats.days} year={stats.live ? stats.year : undefined} />
+        {!stats.live && <p className="home-phase">Lernphase bis 31.12.2026. Ab dem 1. Januar 2027 zeigt die Übersicht das ganze Jahr, Streak und Rekord starten dann neu.</p>}
         <div className="home-legend">
-          {(["complete", "partial", "missing", "holiday"] as const).map((status) => (
+          {(stats.live ? ["complete", "partial", "missing", "holiday", "upcoming"] as const : ["complete", "partial", "missing", "holiday"] as const).map((status) => (
             <span key={status}><i data-status={status} />{statusText[status]}</span>
           ))}
         </div>

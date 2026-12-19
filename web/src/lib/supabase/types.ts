@@ -453,6 +453,8 @@ export type WeeklyReviewRow = {
   rolle_operator_text: string | null;
   self_grade: WeeklySelfGrade | null;
   self_grade_begruendung: string | null;
+  /** 20261219030000: optional pasted AI-Coaching-Fazit (end of the review). */
+  coach: string | null;
 
   regel: string | null;
   regel_konkret: string | null;

@@ -142,19 +142,20 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Block({ title, children, id, step, done, auto, summary, defaultOpen }: {
+function Block({ title, children, id, step, done, auto, optional, summary, defaultOpen }: {
   title: string;
   children: React.ReactNode;
   id?: string;
   step?: number;
   done?: boolean;
   auto?: boolean;
+  optional?: boolean;
   summary?: React.ReactNode;
   defaultOpen?: boolean;
 }) {
   return (
     <Chapter id={id ?? `weekly-block-${title.split(" ")[0].replace(".", "")}`} step={step} title={title} done={done} auto={auto}
-      summary={summary} defaultOpen={defaultOpen}>
+      optional={optional} summary={summary} defaultOpen={defaultOpen}>
       {children}
     </Chapter>
   );
@@ -184,8 +185,9 @@ function ToggleYesNo({ value, onChange }: { value: boolean | null; onChange: (ne
         <button
           key={label}
           type="button"
+          aria-pressed={value === option}
           onClick={() => onChange(option)}
-          className={`rounded-md border px-2 py-1 text-xs transition-colors ${
+          className={`review-toggle rounded-md border px-2 py-1 text-xs transition-colors ${
             value === option
               ? "border-accent bg-accent/10 text-accent"
               : "border-border text-muted-foreground hover:border-accent/40 hover:text-foreground"
@@ -654,6 +656,7 @@ export function WeeklyReviewForm({
   }
 
   const [brueche, onBruecheChange] = useAutosaveTextWithContext(review.brueche ?? "", (v) => saveField({ brueche: v || null }), contextValue);
+  const [coach, onCoachChange] = useAutosaveTextWithContext(review.coach ?? "", (v) => saveField({ coach: v || null }), contextValue);
   const [biasFlip, onBiasFlipChange] = useInstantBooleanWithContext(review.bias_flip, (v) => saveField({ bias_flip: v }), contextValue);
   const [biasFlipText, onBiasFlipTextChange] = useAutosaveTextWithContext(
     review.bias_flip_text ?? "",
@@ -923,6 +926,7 @@ export function WeeklyReviewForm({
     { title: "Rollen & Self Grade", id: "weekly-block-8", fields: [
       ["Stockpicker", rolleStockpickerText], ["Allocator", rolleAllocatorText], ["Operator", rolleOperatorText], ["Begründung", weeklyGrade.note],
     ], content: weeklyGrade.grade ? <GradeChip grade={weeklyGrade.grade} /> : undefined },
+    { title: "AI-Coaching-Fazit", id: "weekly-coach", fields: [["Fazit", coach]] },
   ];
   function handleGrade(id: string, field: "grade_selektion" | "grade_entry" | "grade_management", value: string) {
     const patch = { [field]: value || null } as Partial<WeeklyReviewTradeRow>;
@@ -944,7 +948,7 @@ export function WeeklyReviewForm({
   const demonTexts = WEEKLY_DEMON_ITEMS.filter((item) => demonState[item.key]?.aktiv || demonState[item.key]?.text);
   const studyCount = studies.length + missed.length;
   const focusHabits = focus.habits.filter((habit) => habit.behavior.trim());
-  const chapterList = [
+  const chapterList: { id: string; label: string; done: boolean; auto?: boolean; optional?: boolean; summary?: string }[] = [
     { id: "weekly-block-1", label: "Performance", auto: true, done: Boolean(statistics),
       summary: performance ? "Kennzahlen, Equity und Traktion der Woche" : undefined },
     { id: "weekly-block-2", label: "Markt", done: Boolean(regime && satzDerWoche.trim()),
@@ -960,12 +964,15 @@ export function WeeklyReviewForm({
       summary: focusHabits.map((habit) => `${habit.behavior}${habit.grade ? ` (${habit.grade})` : ""}`).join(" · ") },
     { id: "weekly-block-8", label: "Rollen & Note", done: Boolean(weeklyGrade.grade),
       summary: weeklyGrade.grade ? `Note ${weeklyGrade.grade}${weeklyGrade.note ? " · " + clip(weeklyGrade.note, 80) : ""}` : undefined },
+    ...(visual ? [{ id: "weekly-coach", label: "AI-Coaching-Fazit", optional: true, done: Boolean(coach.trim()),
+      summary: clip(coach) || "Optional · separates Coaching einfügen" }] : []),
   ];
   const chapter = (id: string) => {
     const index = chapterList.findIndex((item) => item.id === id);
     const item = chapterList[index];
     return { id, step: visual ? index + 1 : undefined, done: visual ? item.done : undefined, auto: visual ? item.auto : undefined,
-      summary: item.summary || undefined, defaultOpen: !visual || Boolean(item.auto) || !item.done };
+      optional: visual ? item.optional : undefined, summary: item.summary || undefined,
+      defaultOpen: !visual || (item.optional ? false : Boolean(item.auto) || !item.done) };
   };
 
   return (
@@ -973,7 +980,7 @@ export function WeeklyReviewForm({
       <div className={visual ? "sand-review review-v2 weekly-visual" : "sand-review"}>
         <SectionNav
           label="Abschnitte im Weekly Review"
-          chapters={reading ? [] : chapterList.map(({ id, label, done, auto }) => ({ id, label, done, auto }))}
+          chapters={reading ? [] : chapterList.map(({ id, label, done, auto, optional }) => ({ id, label, done, auto, optional }))}
           right={<>
             <SaveStatusIndicator status={saveStatusState.status} error={saveStatusState.error} />
             {visual && <ReviewTimer day={review.week_start} area="weekly" initialSeconds={reviewSeconds} />}
@@ -1337,6 +1344,12 @@ export function WeeklyReviewForm({
           </div>
           {!visual && <GradeLegend />}
         </Block>
+        {visual && <Block title="AI-Coaching-Fazit" {...chapter("weekly-coach")}>
+          <Field label="Coaching-Fazit der Woche">
+            <textarea value={coach} onChange={(e) => onCoachChange(e.target.value)} rows={6} className={inputClass}
+              placeholder="Separates Coaching aus dem Chat einfügen (optional)" />
+          </Field>
+        </Block>}
         </div>
 
         <div className="review-export">
@@ -1365,9 +1378,10 @@ export function WeeklyReviewForm({
     const sameSession = exits.filter((event) => eastern(event.stamp).startsWith(entry.day));
     return <div className="space-y-3">
       <h3 className="review-subhead">{eastern(entry.fill.stamp)} ET · {entry.fill.action} {visual && <small>{berlinTime(entry.fill.stamp)} DE</small>}</h3>
-      {chart?.chart?.m5.length ? <Replay day={entry.day} symbol={entry.ticker} entryStamp={entry.fill.stamp}
-        chart={chart.chart} events={[entry.fill, ...sameSession]} cleanMarks={visual} />
-        : <p className="text-sm">m5-Kursdaten fehlen im Import.</p>}
+      {chart?.chart?.m5.length || (visual && chart?.chart?.daily.length) ? <Replay day={entry.day} symbol={entry.ticker} entryStamp={entry.fill.stamp}
+        chart={chart.chart} events={[entry.fill, ...(visual ? exits : sameSession)]} cleanMarks={visual}
+        initialDaily={visual && Boolean(chart.chart.daily.length)} fixedTimeframe={false} />
+        : <p className="text-sm">Kursdaten fehlen im Import.</p>}
       {exits.length > 0 && <ul className="space-y-1 text-sm">
         {exits.map((exit) => <li key={exit.id} className={exit.action === "Stop-Out" ? "font-semibold text-negative" : ""}>
           {eastern(exit.stamp)} ET · {exit.action} · {exit.price.toFixed(3)} USD {visual && <small>{berlinTime(exit.stamp)} DE</small>}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { loadWeeklyStudyChart } from "@/app/weekly-review/actions";
-import { shiftTradeDate } from "@/lib/trade-date";
+import { isSessionDay, shiftTradeDate } from "@/lib/trade-date";
 import { WeeklyCharts, type WeeklyChart } from "./weekly-charts";
 
 export function StudyChart({ ticker, monday, cached, initialDay, startDaily = false }: {
@@ -27,7 +27,7 @@ export function StudyChart({ ticker, monday, cached, initialDay, startDaily = fa
   return <div className="space-y-2">
     <label className="block text-sm">Chart-Session
       <select className="ml-2 rounded border border-border bg-surface p-1" value={day} onChange={(e) => setPicked(e.target.value)}>
-        {Array.from({ length: 5 }, (_, i) => shiftTradeDate(monday, i)).map((date) => <option key={date}>{date}</option>)}
+        {Array.from({ length: 5 }, (_, i) => shiftTradeDate(monday, i)).filter(isSessionDay).map((date) => <option key={date}>{date}</option>)}
       </select>
     </label>
     {chart ? <WeeklyCharts key={key} charts={[chart]} startDaily={startDaily} /> : <p className="text-sm text-muted-foreground">

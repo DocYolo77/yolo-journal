@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { getDailyReviewStatus } from "@/lib/daily-review-status";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
-import { getIsoWeek, getTradingWeekBounds, shiftTradeDate } from "@/lib/trade-date";
+import { getIsoWeek, getTradingWeekBounds, isMarketHoliday, shiftTradeDate } from "@/lib/trade-date";
 
 const monthFormat = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "UTC" });
 const weekdayFormat = new Intl.DateTimeFormat("de-DE", { weekday: "long", timeZone: "UTC" });
@@ -16,6 +16,7 @@ const statusStyles = {
   partial: { label: "Lückenhaft", color: "bg-accent/10 text-accent" },
   missing: { label: "Fehlt", color: "bg-negative/10 text-negative" },
   upcoming: { label: "Bevorstehend", color: "bg-surface-hover text-muted-foreground" },
+  holiday: { label: "Börse geschlossen", color: "bg-surface-hover text-muted-foreground" },
   unknown: { label: "Status unbekannt", color: "bg-surface-hover text-muted-foreground" },
 };
 
@@ -122,6 +123,13 @@ export async function DailyReviewOverview({ today, year, month, week }: {
           )}
           <ul className="divide-y divide-border border-t border-border">
             {days.map((date) => {
+              // NYSE holiday: no review to open, just a quiet line.
+              if (isMarketHoliday(date)) return (
+                <li key={date} className="flex items-center justify-between gap-3 px-4 py-4 text-muted-foreground">
+                  <span className="font-medium">{weekdayFormat.format(new Date(date))}, {dayFormat.format(new Date(date))}</span>
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusStyles.holiday.color}`}>{statusStyles.holiday.label}</span>
+                </li>
+              );
               const review = currentByDate.get(date);
               const legacy = legacyByDate.get(date);
               const archived = Boolean(legacy && (!review || review.status === "missing"));

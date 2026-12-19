@@ -20,7 +20,9 @@ as "out of scope":
 - Design rules: one sans font (Inter), tabular numbers, no monospace in the UI or charts, light
   sand palette (tokens in `app/globals.css`, components in `components/daily-review/sand.css`),
   green/amber/red only as accents, charts show entry/exit markers only — no trigger/stop lines
-  across the chart.
+  across the chart. The initial stop, where known, is a short labelled dashed stub next to the
+  entry (daily: reaching back over the last sessions), never a full-width line. Trade replays
+  with an entry open on the daily chart up to the entry session by default (m5 one click away).
 - A weekly focus habit that duplicates a guardrail (watchlist rule ↔ `source`, trigger rule ↔
   `own_trigger`) is graded once, as the habit; that guardrail is hidden in the daily UI but its
   rows stay untouched in the database and the export.
@@ -46,8 +48,16 @@ as "out of scope":
   Weekly day cells are decision letter + signal symbol (e.g. `S×`, `V+`, legend `coverageLegend`);
   a status or reason set by hand in the weekly table still wins. Tickers without a signal need no
   answer. Hovering a ticker shows a mini daily chart (`mini-daily-chart.tsx`).
-- Optional chapters (`optional` on a chapter: Intraday Report Card, AI-Coaching-Fazit) never count as
-  open work and start folded.
+- Optional chapters (`optional` on a chapter: Intraday Report Card, AI-Coaching-Fazit in the Daily,
+  AI-Coaching-Fazit in the Weekly = `weekly_reviews.coach`, migration
+  `20261219030000_weekly_review_coach.sql`, exported as its own last section) never count as open
+  work and start folded.
+- Calendar: `MARKET_HOLIDAYS` / `isSessionDay` / `adjacentTradingWeekday` in `lib/trade-date.ts`
+  (NYSE closures 2026–2028, extend yearly). Weekends and holidays are skipped by the Daily navigation,
+  shown as "Börse geschlossen" in the week overview and never get a review row.
+- `JOURNAL_LIVE_START` (2027-01-01): before it the start page shows the last 26 weeks as a learning
+  phase; from it on the heatmap shows the whole calendar year and streak, record and session count
+  start fresh on January 1st.
 - Weekly "Performance & Statistik" shows headline tiles, week curve, R distribution and an
   expandable "Mehr Kennzahlen" grid (`weeklyDeepStats` in `lib/weekly-statistics.ts`). These are
   display-only; the weekly IBKR Markdown lines are unchanged. The daily equity chart keeps
