@@ -33,7 +33,8 @@ export function Replay({
   const regular = useMemo(() => chart?.m5.filter((bar) => isRegular(bar.t)), [chart]);
   const intraday = extended || !regular?.length ? chart?.m5 : regular;
   const rows = daily ? chart?.daily : intraday;
-  const [cursor, seek] = useState(() => {
+  const [position, seek] = useState<number | undefined>(() => {
+    if (!chart) return undefined;
     if (initialDaily) return chart?.daily.length ?? 0;
     const time = entryStamp ? Date.parse(entryStamp) : NaN;
     const index = intraday?.findIndex((bar) => time >= bar.t && time < bar.t + 300000) ?? -1;
@@ -41,6 +42,7 @@ export function Replay({
   }),
     [zoom, setZoom] = useState(entryStamp ? events.length === 1 ? 35 : chart?.m5.length || 120 : 80),
     [play, run] = useState(false);
+  const cursor = Math.min(position ?? rows?.length ?? 0, rows?.length ?? 0);
   useEffect(() => {
     if (!play || !rows) return;
     const timer = setInterval(() => {
