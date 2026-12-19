@@ -31,8 +31,10 @@ as "out of scope":
   (`skipReasons` in `lib/stock-coverage.ts`).
 - `/` is a start page (streak, review time, week, 26-week heatmap). Active review time is
   counted by `components/review/review-timer.tsx` into `review_time`
-  (`supabase/migrations/20261219000000_review_time.sql`); the page degrades to 0 if the table
-  is missing.
+  (`supabase/migrations/20261219000000_review_time.sql`, plus the service_role grant in
+  `20261219020000_review_time_grants.sql` — this project does not grant new tables to
+  service_role by default, so server-written tables need an explicit grant); the page degrades
+  to 0 if the table is missing.
 - Shadowlist answers are clicked once per day in the Daily chapter "Entry-Check & Shadowlist"
   (`components/daily-review/watchlist-coverage.tsx`) and stored on `daily_review_watchlist`
   (`coverage_status`, `coverage_reason`, migration `20261219010000_watchlist_coverage_reason.sql`).
