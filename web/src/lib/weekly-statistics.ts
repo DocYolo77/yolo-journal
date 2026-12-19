@@ -125,7 +125,7 @@ export function weeklyPerformanceMetrics(week: string, stats: WeeklyStatistics |
     realized: archived?.cashBalance ?? stats?.realized ?? null,
     floating: stats?.finalOpen ?? archived?.unrealized ?? null,
     importedDays: stats?.days ?? 0,
-    navHint: last ? `Bis ${last.day}${last.day < shiftTradeDate(week, 4) ? " · vorläufig" : ""}` : "Schluss-NLV fehlt",
+    navHint: last ? `Bis ${last.day}${last.day < shiftTradeDate(week, 4) || week === "2026-12-14" ? " · vorläufig" : ""}` : "Schluss-NLV fehlt",
   };
 }
 

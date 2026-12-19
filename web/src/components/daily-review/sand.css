@@ -223,7 +223,10 @@
 .review-v2 .review-r-meter i[data-negative="true"] { background: var(--review-fall); }
 .review-v2 .review-r-meter b { position: absolute; height: 100%; border-left: 1px dashed var(--negative); }
 .review-v2 .review-week-breakdown > div { display: grid; grid-template-columns: 3.2rem minmax(0,1.3fr) 6.5rem minmax(0,1fr); align-items: center; gap: .5rem; padding: 5px 0; }
-.review-v2 select[data-grade] { width: auto; }
+.review-v2 :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+.review-v2 select[data-grade] { width: 100%; }
+.review-v2 :is(.grid > *, .review-kpi, .review-reading-card) { min-width: 0; }
+.review-v2 .review-kpi small { overflow-wrap: anywhere; }
 .review-v2 .review-timeline-inner { min-width: 460px; padding: 1rem 1.4rem .5rem 3.5rem; }
 .review-v2 .review-timeline-scale { position: relative; height: 24px; }
 .review-v2 .review-timeline-scale b { position: absolute; left: -3rem; font-size: .73rem; }

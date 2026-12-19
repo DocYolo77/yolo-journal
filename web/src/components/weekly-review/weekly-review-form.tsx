@@ -19,6 +19,7 @@ import { Replay } from "@/components/daily-review/replay";
 import { joinWeeklyTradeNotes, splitWeeklyTradeNotes } from "@/lib/weekly-trade-notes";
 import { berlinTime, eastern } from "@/lib/review-engine";
 import type { WeeklyChart, WeeklyEntry } from "./weekly-charts";
+import { WeeklyCharts } from "./weekly-charts";
 import { StudyChart } from "./study-chart";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useTransition } from "react";
 import type {
@@ -903,7 +904,7 @@ export function WeeklyReviewForm({
           [item.label, demonState[item.key]?.text || "Beobachtet"] as const),
       ...dailyMental.map((row) => [row.day, [row.focus == null ? "" : `Fokus ${row.focus}/5`, row.state, row.being].filter(Boolean).join("\n")] as const)] },
     { title: "Trade-Karten", id: "weekly-block-4", fields: [],
-      content: trades.length ? <div className="review-read-trades">{trades.map((trade) =>
+      content: trades.length ? <div className="review-read-trades">{charts?.length ? <WeeklyCharts charts={charts} /> : null}{trades.map((trade) =>
         <details key={trade.id}><summary>{trade.ticker} · {trade.seite}</summary>
           <div className="review-inline">{[trade.grade_selektion, trade.grade_entry, trade.grade_management].map((value, i) =>
             value && <span key={i}>{["Selektion", "Entry", "Management"][i]} <GradeChip grade={value} /></span>)}</div>

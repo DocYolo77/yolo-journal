@@ -5,7 +5,7 @@ import { maxBytes, parseEquity, parsePack, type Pack } from "@/lib/review-packag
 import { checkDailyEntries } from "@/lib/daily-entry-check";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getAggregateBars } from "@/lib/market-data/massive-client";
-import { shiftTradeDate } from "@/lib/trade-date";
+import { adjacentTradingWeekday, shiftTradeDate } from "@/lib/trade-date";
 import { visualDailyStart } from "@/lib/review-visuals";
 import { createHash } from "node:crypto";
 async function latest(day: string) {
@@ -150,11 +150,19 @@ export async function saveEntryRisk(day: string, fillId: string, stop: number | 
 export async function broker(day: string): Promise<Snapshot> {
   const current = await latest(day);
   let openingNlvUsd = current?.pack.openingNlvUsd;
+  let openingNlvSource: Snapshot["openingNlvSource"] = openingNlvUsd == null ? undefined : "IBKR";
   if (day >= visualDailyStart && openingNlvUsd === undefined) {
-    const { data } = await getSupabaseAdmin().from("daily_reviews").select("nlv_close")
-      .lt("trade_date", day).gte("trade_date", shiftTradeDate(day, -7))
-      .gt("nlv_close", 0).order("trade_date", { ascending: false }).limit(1).maybeSingle();
-    openingNlvUsd = data?.nlv_close ?? undefined;
+    const previousDay = adjacentTradingWeekday(day, -1);
+    const previous = await latest(previousDay).catch(() => null);
+    if (previous?.pack.closingNlvUsd !== undefined) {
+      openingNlvUsd = previous.pack.closingNlvUsd;
+      openingNlvSource = "IBKR";
+    } else {
+      const { data } = await getSupabaseAdmin().from("daily_reviews").select("nlv_close")
+        .eq("trade_date", previousDay).gt("nlv_close", 0).maybeSingle();
+      openingNlvUsd = data?.nlv_close ?? undefined;
+      if (openingNlvUsd !== undefined) openingNlvSource = "Journal";
+    }
   }
   let equity = current?.pack.equity;
   if (!equity) {
@@ -175,6 +183,7 @@ export async function broker(day: string): Promise<Snapshot> {
     return {
       ...compute([], day),
       openingNlvUsd,
+      openingNlvSource,
       equity,
       notice: "Noch kein lokaler Import für diesen Tag.",
     };
@@ -186,6 +195,7 @@ export async function broker(day: string): Promise<Snapshot> {
   return {
     ...result,
     openingNlvUsd,
+    openingNlvSource,
     equity,
     local: pack,
     notice:

@@ -202,6 +202,7 @@ export function initialRiskUsd(fill: Pick<Fill, "initial_stop" | "price" | "qty"
 }
 export type Snapshot = ReturnType<typeof compute> & {
   openingNlvUsd?: number;
+  openingNlvSource?: "IBKR" | "Journal";
   notice: string;
   local?: import("./review-package").Pack;
   equity?: import("./review-package").EquitySeries;

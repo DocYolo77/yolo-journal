@@ -59,7 +59,7 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
     <header className="review-panel-heading">
       <div><p className="review-eyebrow">Daily Review</p><h2>Performance</h2></div>
       <div className="review-inline">
-        <span className="review-pill">Tagesbasis {base == null ? "—" : `${decimal.format(base)} USD · 1 % = ${decimal.format(base / 100)} USD`}</span>
+        <span className="review-pill" title={snapshot.openingNlvSource === "Journal" ? "Schlusswert des vorherigen Handelstags aus dem Journal" : "IBKR-Schlusswert als Tagesbasis"}>Tagesbasis {base == null ? "—" : `${decimal.format(base)} USD · 1 % = ${decimal.format(base / 100)} USD`}</span>
         {base != null && override != null && override !== Math.floor(base / 100) &&
           <span className="review-pill" data-tone="amber">Override für Sizing: {decimal.format(override)} USD</span>}
         {rules > 0 && <span className="review-pill">{held}/{rules} Guardrails eingehalten</span>}
