@@ -743,8 +743,10 @@ export function DailyReviewForm({
       live = false;
     };
   }, [tradeDate, reload]);
+  const benchmarks = ["QQQ", "SPY"];
   const symbols = Array.from(
     new Set([
+      ...benchmarks,
       ...Object.keys(snapshot.local?.charts ?? {}),
       ...snapshot.events.map((e) => e.symbol),
       ...watchlist.map((w) => w.ticker),
@@ -753,7 +755,8 @@ export function DailyReviewForm({
       ticker,
     ]),
   ).filter(Boolean);
-  const selected = symbols.includes(ticker) ? ticker : symbols[0];
+  const selected = symbols.includes(ticker) ? ticker
+    : symbols.find((symbol) => snapshot.local?.charts[symbol]) ?? symbols[0];
   function jump(symbol: string, daily = false) {
     setChartStart((previous) => ({ daily, revision: previous.revision + 1 }));
     pick(symbol);
@@ -1373,6 +1376,7 @@ export function DailyReviewForm({
             {symbols.map((sym) => (
               <button
                 key={sym}
+                className={benchmarks.includes(sym) ? "benchmark-ticker" : undefined}
                 aria-pressed={sym === selected}
                 onClick={() => pick(sym)}
               >
@@ -1382,7 +1386,7 @@ export function DailyReviewForm({
           </div>
           {tab === 3 && selected ? (
             <Replay
-              key={`${selected}-${reload}-${chartStart.revision}`}
+              key={`${selected}-${snapshot.local?.asOf ?? ""}-${reload}-${chartStart.revision}`}
               initialDaily={chartStart.daily}
               fixedTimeframe={false}
               chart={snapshot.local?.charts[selected]}

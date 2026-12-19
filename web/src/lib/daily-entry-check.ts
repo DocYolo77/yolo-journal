@@ -1,4 +1,4 @@
-import { compute, eastern } from "@/lib/review-engine";
+import { compute, dailySessionDate, eastern } from "@/lib/review-engine";
 import type { Pack } from "@/lib/review-package";
 
 export const entryModels = ["m5 ORB", "m15 ORB", "m30 ORB", "SVWAP Reclaim"] as const;
@@ -32,7 +32,7 @@ export function checkDailyEntries(pack: Pack, watchlist: string[]): DailyEntryCh
       const t = eastern(bar.t);
       return t.slice(0, 10) === pack.day && t.slice(11, 16) >= "09:30" && t.slice(11, 16) < "16:00";
     }) ?? [];
-    const previous = chart?.daily.findLast((bar) => eastern(bar.t).slice(0, 10) < pack.day);
+    const previous = chart?.daily.findLast((bar) => dailySessionDate(bar.t) < pack.day);
     const complete = closed && bars.length === 78 && bars.every((bar, i) => !i || bar.t === bars[i - 1].t + barMs) && eastern(bars[0].t).endsWith("09:30:00");
     return { ticker, bars, complete, change: complete && previous ? bars[77].c / previous.c - 1 : null };
   });

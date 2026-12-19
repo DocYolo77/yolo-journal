@@ -1,5 +1,5 @@
 import type { DailyEntryChecks } from "@/lib/daily-entry-check";
-import { eastern, type Fill } from "./review-engine";
+import { dailySessionDate, eastern, type Fill } from "./review-engine";
 import type { MassiveAggBar as Bar } from "./market-data/massive-client";
 export type EquitySeries = { points: { day: string; value: number }[] };
 
@@ -137,8 +137,14 @@ export function parsePack(raw: string, day: string): Pack {
         return { t, o, h, l, c, v, vw };
       });
     }
+    const dailyDays = new Set<string>();
     charts[s] = {
-      daily: rows(c.daily, true),
+      daily: rows(c.daily, true).filter((bar) => {
+        const session = dailySessionDate(bar.t);
+        if (dailyDays.has(session)) return false;
+        dailyDays.add(session);
+        return true;
+      }),
       m5: rows(c.m5, false),
       stop: c.stop,
     };

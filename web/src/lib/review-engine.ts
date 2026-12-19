@@ -47,6 +47,7 @@ const clock = new Intl.DateTimeFormat("sv-SE", {
 });
 export const eastern = (stamp: string | number) =>
   clock.format(new Date(stamp));
+export const dailySessionDate = (stamp: number) => new Date(stamp).toISOString().slice(0, 10);
 export function compute(input: Fill[], day: string, pulseLimit = 12) {
   const grouped = new Map<string, Fill>();
   for (const f of [...new Map(input.map((f) => [f.id, f])).values()].sort(

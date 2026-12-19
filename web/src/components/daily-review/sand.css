@@ -94,6 +94,13 @@
   border-bottom: 2px solid var(--border);
   padding-bottom: 12px;
 }
+.sand-review button.benchmark-ticker {
+  border: 2px solid var(--accent);
+  font-weight: 750;
+}
+.sand-review button.benchmark-ticker + button:not(.benchmark-ticker) {
+  margin-inline-start: 8px;
+}
 .sand-review .pulses {
   display: grid;
   grid-template-columns: repeat(12, 1fr);

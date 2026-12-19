@@ -1,7 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Pack } from "@/lib/review-package";
-import { eastern, type Snapshot } from "@/lib/review-engine";
+import { dailySessionDate, eastern, type Snapshot } from "@/lib/review-engine";
 import type { MassiveAggBar as Bar } from "@/lib/market-data/massive-client";
+import { weeklyExitLabel } from "@/lib/weekly-execution";
+
+function isRegular(stamp: string | number) {
+  const time = eastern(stamp).slice(11, 16);
+  return time >= "09:30" && time < "16:00";
+}
 
 export function Replay({
   day,
@@ -21,12 +27,17 @@ export function Replay({
   events: Snapshot["events"];
 }) {
   const [daily, setDaily] = useState(initialDaily);
-  const rows = daily ? chart?.daily : chart?.m5;
+  const [extended, setExtended] = useState(() =>
+    events.some((event) => !isRegular(event.stamp)) || (entryStamp !== undefined && !isRegular(entryStamp)),
+  );
+  const regular = useMemo(() => chart?.m5.filter((bar) => isRegular(bar.t)), [chart]);
+  const intraday = extended || !regular?.length ? chart?.m5 : regular;
+  const rows = daily ? chart?.daily : intraday;
   const [cursor, seek] = useState(() => {
     if (initialDaily) return chart?.daily.length ?? 0;
     const time = entryStamp ? Date.parse(entryStamp) : NaN;
-    const index = chart?.m5.findIndex((bar) => time >= bar.t && time < bar.t + 300000) ?? -1;
-    return index < 0 || events.length > 1 ? chart?.m5.length ?? 0 : Math.min(chart!.m5.length, index + 13);
+    const index = intraday?.findIndex((bar) => time >= bar.t && time < bar.t + 300000) ?? -1;
+    return index < 0 || events.length > 1 ? intraday?.length ?? 0 : Math.min(intraday!.length, index + 13);
   }),
     [zoom, setZoom] = useState(entryStamp ? events.length === 1 ? 35 : chart?.m5.length || 120 : 80),
     [play, run] = useState(false);
@@ -40,18 +51,18 @@ export function Replay({
   }, [cursor, play, rows]);
   const frame = (v: boolean) => {
     if (v !== daily) {
-      seek((v ? chart?.daily : chart?.m5)?.length ?? 0);
+      seek((v ? chart?.daily : intraday)?.length ?? 0);
       run(false);
       setDaily(v);
     }
   };
   const data = indicators(rows || [], cursor, daily, zoom);
-  const marks = events.flatMap((e) => {
+  const marks = events.flatMap((e, index) => {
     const t = Date.parse(e.stamp);
     const i = data.findIndex((b) =>
       daily ? b.label === eastern(e.stamp).slice(0, 10) : t >= b.t && t < b.t + 300000,
     );
-    return i < 0 ? [] : [{ ...e, i }];
+    return i < 0 ? [] : [{ ...e, i, number: index + 1, label: weeklyExitLabel(e) }];
   });
   const entryStops = daily ? [] : marks.filter((mark) =>
     mark.initial_stop !== undefined && /^(Entry|Add) /.test(mark.action),
@@ -63,7 +74,6 @@ export function Replay({
     slots.set(mark.i, slot + 1);
     return { ...mark, slot };
   });
-  const markerRows = Math.max(0, ...slots.values());
   const prices = [
     ...(stop ? [stop] : []),
     ...entryStops.map((mark) => mark.initial_stop!),
@@ -71,7 +81,7 @@ export function Replay({
   ];
   const low = Math.min(...prices),
     high = Math.max(...prices),
-    top = 30 + marks.length * 21;
+    top = 44 + Math.max(0, ...slots.values()) * 14;
   const dx = 1050 / data.length,
     x = (i: number) => 30 + (i + 0.5) * dx,
     y = (p: number) => top + (315 * (high - p)) / (high - low || 1);
@@ -93,6 +103,15 @@ export function Replay({
         <button onClick={() => setZoom(Math.max(10, zoom - 20))}>+ Zoom</button>
         <button onClick={() => setZoom(zoom + 20)}>− Zoom</button>
         <button onClick={() => setZoom(rows?.length || 80)}>Gesamt</button>
+        {!daily && !!regular?.length && regular.length !== chart?.m5.length && (
+          <button aria-pressed={extended} onClick={() => {
+            run(false);
+            seek((extended ? regular : chart?.m5)?.length ?? 0);
+            setExtended(!extended);
+          }}>
+            Vor-/Nachbörse
+          </button>
+        )}
       </div>
       {!rows?.length ? (
         "Keine Kursdaten für diesen Zeitraum im Import."
@@ -143,7 +162,7 @@ export function Replay({
           <div style={{ overflowX: "auto" }}>
             <svg
               style={{ minWidth: 740, background: "var(--review-chart)" }}
-              viewBox={"0 0 1160 " + (top + 425 + markerRows * 15)}
+              viewBox={"0 0 1160 " + (top + 425)}
               role="img"
               aria-label={symbol + " Candlesticks"}
             >
@@ -158,6 +177,28 @@ export function Replay({
                   </text>
                 </g>
               ))}
+              {entryStops.map((mark) => {
+                const price = mark.initial_stop!;
+                const exit = marks.find((candidate) =>
+                  candidate.stamp > mark.stamp && candidate.closedEntries.includes(mark.id) &&
+                  candidate.action.startsWith("Exit"),
+                );
+                const start = x(mark.i) + w / 2 + 2;
+                const end = exit ? x(exit.i) - w / 2 - 2 : 1080;
+                return end > start && (
+                  <line key={mark.id} x1={start} x2={end}
+                    y1={y(price)} y2={y(price)} stroke="var(--negative)"
+                    strokeOpacity={0.65} strokeDasharray="5 5">
+                    <title>Initialstop {price.toFixed(2)} USD</title>
+                  </line>
+                );
+              })}
+              {stop && (
+                <line x1={30} x2={1080} y1={y(stop)} y2={y(stop)}
+                  stroke="var(--negative)" strokeOpacity={0.65} strokeDasharray="5 5">
+                  <title>Initialstop {stop} USD</title>
+                </line>
+              )}
               {data.map((b, i) => (
                 <g key={b.t}>
                   <title>
@@ -208,51 +249,25 @@ export function Replay({
                     .join(" ")}
                 />
               ))}
-              {entryStops.map((mark) => {
-                const price = mark.initial_stop!;
-                const exit = marks.find((candidate) =>
-                  candidate.stamp > mark.stamp && candidate.closedEntries.includes(mark.id) &&
-                  candidate.action.startsWith("Exit"),
-                );
-                return (
-                  <g key={mark.id}>
-                    <line x1={x(mark.i)} x2={exit ? Math.max(x(mark.i) + dx / 2, x(exit.i)) : 1080}
-                      y1={y(price)} y2={y(price)} stroke="var(--negative)" strokeDasharray="5 5" />
-                    <text x={x(mark.i)} y={y(price) - 5}>Initialstop {price.toFixed(2)} USD</text>
-                  </g>
-                );
-              })}
-              {stop && (
-                <g>
-                  <line
-                    x1={30}
-                    x2={1080}
-                    y1={y(stop)}
-                    y2={y(stop)}
-                    stroke="var(--negative)"
-                    strokeDasharray="5 5"
-                  />
-                  <text x={35} y={y(stop) - 4}>
-                    Initialstop {stop} USD
-                  </text>
-                </g>
-              )}
               {placedMarks.map((e) => {
-                const stopOut = e.action === "Stop-Out";
+                const stopOut = e.label === "Stop-Out";
                 const c = stopOut || e.qty < 0 ? "var(--negative)" : "var(--positive)";
+                const candle = data[e.i];
                 const a = x(e.i);
-                const b = top + 423 + e.slot * 15;
-                const description = `${eastern(e.stamp)} ET · ${e.action} · ${e.price.toFixed(3)} USD`;
+                const below = stopOut ? e.qty < 0 : e.qty > 0;
+                const b = below ? y(candle.l) + 12 + e.slot * 14 : y(candle.h) - 12 - e.slot * 14;
+                const description = `${eastern(e.stamp)} ET · ${e.label} · ${e.price.toFixed(3)} USD`;
                 return (
                   <g key={e.id} tabIndex={0} role="img" aria-label={description}>
                     <title>{description}</title>
                     <rect x={a - 7} y={b - 7} width="14" height="14" fill="transparent" />
+                    <circle cx={a} cy={b} r="7" fill="var(--review-chart)" stroke={c} />
                     {stopOut ? (
                       <path d={`M${a - 4} ${b - 4}l8 8m0 -8l-8 8`} stroke={c} strokeWidth={2} />
                     ) : (
-                      <path d={e.qty > 0
-                        ? `M${a} ${b - 5}l-4 8h8z`
-                        : `M${a - 4} ${b - 3}h8l-4 8z`} fill={c} />
+                      <text x={a} y={b + 3.5} textAnchor="middle" style={{ fill: c, fontSize: 9, fontWeight: 700 }}>
+                        {e.number}
+                      </text>
                     )}
                   </g>
                 );
@@ -268,19 +283,23 @@ export function Replay({
                 {l}
               </span>
             ))}{" "}
-            · Volumen · Kauf grün / Verkauf rot · Stop-Out ×
+            · Volumen · Ausführungen nummeriert · Stop-Out ×
+            {stop ? ` · Initialstop ${stop.toFixed(2)} USD` : ""}
           </div>
           {placedMarks.length > 0 && (
-            <details className="mt-2 text-sm">
-              <summary className="cursor-pointer">Ausführungen im sichtbaren Ausschnitt ({placedMarks.length})</summary>
+            <div className="mt-2 text-sm" aria-label="Ausführungen im sichtbaren Ausschnitt">
               <ul className="mt-2 flex flex-wrap gap-2">
                 {placedMarks.map((e) => (
                   <li key={e.id} className="rounded border border-border px-2 py-1 font-mono text-xs">
-                    {eastern(e.stamp).slice(11)} ET · {e.action} · {e.price.toFixed(3)} USD
+                    <strong className={e.qty > 0 ? "text-positive" : "text-negative"}>
+                      {e.label === "Stop-Out" ? "×" : e.number} · {e.label}
+                    </strong>
+                    {" · "}{eastern(e.stamp).slice(11)} ET · {e.price.toFixed(3)} USD
+                    {e.initial_stop !== undefined ? ` · Initialstop ${e.initial_stop.toFixed(2)} USD` : ""}
                   </li>
                 ))}
               </ul>
-            </details>
+            </div>
           )}
         </>
       )}
@@ -313,7 +332,7 @@ function indicators(rows: Bar[], cursor: number, daily: boolean, zoom: number) {
               : null,
           ]
         : [regular && volume ? sum / volume : null];
-      return { ...b, lines, label: daily ? time.slice(0, 10) : hm };
+      return { ...b, lines, label: daily ? dailySessionDate(b.t) : hm };
     })
     .slice(-zoom);
   return data;

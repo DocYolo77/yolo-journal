@@ -1,4 +1,4 @@
-import { compute, eastern } from "@/lib/review-engine";
+import { compute, dailySessionDate, eastern } from "@/lib/review-engine";
 import { entryModels, type EntryCheck, type TickerCheck } from "@/lib/daily-entry-check";
 import type { Pack } from "@/lib/review-package";
 
@@ -38,8 +38,8 @@ export function collectCoverage(days: { day: string; tickers: string[]; pack?: P
     const pack = days.find((item) => item.day === end)?.pack;
     if (!pack || eastern(pack.asOf) < end + " 16:00:00") return null;
     const daily = pack.charts[ticker]?.daily ?? [];
-    const previous = daily.findLast((bar) => eastern(bar.t).slice(0, 10) < start);
-    const close = daily.find((bar) => eastern(bar.t).slice(0, 10) === end);
+    const previous = daily.findLast((bar) => dailySessionDate(bar.t) < start);
+    const close = daily.find((bar) => dailySessionDate(bar.t) === end);
     return previous && close ? (close.c / previous.c - 1) * 100 : null;
   };
   const benchmark = pct("QQQ");

@@ -55,7 +55,7 @@ export async function uploadPackage(day: string, raw: string) {
     } catch {
       // Older reviews may store study notes as plain text.
     }
-    const chartTickers = [...new Set([...tickers, ...studyTickers])];
+    const chartTickers = [...new Set(["QQQ", "SPY", ...tickers, ...studyTickers])];
     if (process.env.MASSIVE_API_KEY) {
       for (let i = 0; i < chartTickers.length; i += 4) {
         await Promise.all(chartTickers.slice(i, i + 4).map(async (ticker) => {
