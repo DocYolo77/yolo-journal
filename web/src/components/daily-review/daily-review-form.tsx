@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { GrowText } from "@/components/review/grow-text";
 import { broker } from "@/app/daily-review/feeds";
 import { exportDaily } from "@/app/daily-review/actions";
 import { berlinTime, compute, extras, fields, eastern, floatingPerformance, type Snapshot } from "@/lib/review-engine";
@@ -584,7 +585,7 @@ function GuardrailRow({
       </div>
       {status ? (
         noteOpen ? (
-          <input
+          <GrowText
             value={note}
             onChange={(e) => handleNoteChange(e.target.value)}
             placeholder="Notiz (optional)"

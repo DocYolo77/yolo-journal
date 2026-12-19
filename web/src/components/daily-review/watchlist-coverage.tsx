@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { GrowText } from "@/components/review/grow-text";
 import { updateWatchlistTickerAction } from "@/app/daily-review/actions";
 import type { TickerCheck } from "@/lib/daily-entry-check";
 import type { Pack } from "@/lib/review-package";
@@ -143,7 +144,7 @@ function NoteField({ row, onSave }: { row: DailyReviewWatchlistRow; onSave: (not
   };
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   return (
-    <input className="review-why-note" aria-label={`${row.ticker} Notiz`} placeholder="Notiz (optional)" value={value}
+    <GrowText className="review-why-note" aria-label={`${row.ticker} Notiz`} placeholder="Notiz (optional)" value={value}
       onChange={(event) => {
         const text = event.target.value;
         setValue(text);

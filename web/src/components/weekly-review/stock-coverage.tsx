@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { GrowText } from "@/components/review/grow-text";
 import { coverageLegend, coverageStatuses, missReasons, readCoverage, reasonsFor, skipReasons, writeCoverage, type CoverageData, type CoverageEdit } from "@/lib/stock-coverage";
 import { entryModels } from "@/lib/daily-entry-check";
 
@@ -128,7 +129,7 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
     )}
     {notes && <details className="rounded border border-border p-3 text-sm"><summary className="cursor-pointer font-semibold">Bisherige Leadership-Notizen</summary><p className="mt-2 whitespace-pre-wrap">{notes}</p></details>}
     {!reading && <label className="block text-sm font-semibold">Coverage-Lücke
-      <input className={input} value={settings.gap} onChange={(e) => onChange(writeCoverage(notes, { ...settings, gap: e.target.value }))}
+      <GrowText className={input} value={settings.gap} onChange={(e) => onChange(writeCoverage(notes, { ...settings, gap: e.target.value }))}
         placeholder="Leader der Woche außerhalb deiner Watchlist" />
     </label>}
     {reading && settings.gap && <p>Coverage-Lücke · {settings.gap}</p>}
@@ -173,7 +174,7 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
               {row.reason && !reasonsFor(row.status)!.includes(row.reason) && <option value={row.reason}>{row.reason}</option>}
               {reasonsFor(row.status)!.map((reason) => <option key={reason}>{reason}</option>)}
             </select>}{row.fromDaily && <small className="review-from-daily">aus dem Daily{row.dailyNote ? ` · ${row.dailyNote}` : ""}</small>}</td>
-            <td className="p-2">{reading ? row.note : <input aria-label={`${row.ticker} Notiz`} className={input} value={row.note ?? ""} onChange={(e) => change(row.ticker, { note: e.target.value })} />}</td>
+            <td className="p-2">{reading ? row.note : <GrowText aria-label={`${row.ticker} Notiz`} className={input} value={row.note ?? ""} onChange={(e) => change(row.ticker, { note: e.target.value })} />}</td>
             <td className="p-2">{reading ? row.ems ? "EMS" : "—" : visual ?
               <button type="button" className="review-pill" aria-label={`${row.ticker} EMS`} aria-pressed={row.ems} onClick={() => change(row.ticker, { ems: !row.ems })}>EMS</button> :
               <input type="checkbox" aria-label={`${row.ticker} EMS`} checked={row.ems} onChange={(e) => change(row.ticker, { ems: e.target.checked })} />}</td>

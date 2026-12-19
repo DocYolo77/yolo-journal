@@ -1,3 +1,4 @@
+import { DAILY_TICKER_LIMIT, slotTickers } from "@/lib/slots";
 import { compute, eastern, initialRiskUsd, type Fill } from "@/lib/review-engine";
 import type { EquitySeries, Pack } from "@/lib/review-package";
 import { adjacentTradingWeekday, shiftTradeDate } from "@/lib/trade-date";
@@ -96,6 +97,8 @@ export function buildWeeklyStatistics(
     winners: realized.length && realized.length === executions.length ? realized.filter((value) => value > 0).reduce((sum, value) => sum + value, 0) : null,
     losers: realized.length && realized.length === executions.length ? realized.filter((value) => value < 0).reduce((sum, value) => sum + value, 0) : null,
     curve, nav, breakdown,
+    // Ticker slots per imported session (limit 3, see lib/slots.ts).
+    slots: [...days].filter((day) => day >= start && day <= end).sort().map((day) => ({ day, tickers: slotTickers(compute(fills, day).events) })),
     setupR: rTotals.length ? rTotals.reduce((sum, value) => sum + value, 0) : null,
     setupRCoverage: rTotals.length, closedInWeek: closedByWeek.length, closedRisk,
     finalOpen: latest?.positions?.every((row) => row.unrealizedUsd !== undefined)
@@ -179,6 +182,9 @@ export function weeklyDeepStats(metrics: ReturnType<typeof weeklyPerformanceMetr
   const days = metrics.breakdown.filter((row): row is typeof row & { net: number } => row.net != null);
   const bestDay = days.reduce<(typeof days)[number] | null>((top, row) => !top || row.net > top.net ? row : top, null);
   const worstDay = days.reduce<(typeof days)[number] | null>((low, row) => !low || row.net < low.net ? row : low, null);
+  const slotDays = (stats?.slots ?? []).filter((row) => row.tickers.length > 0);
+  const slotsAvg = slotDays.length ? slotDays.reduce((total, row) => total + row.tickers.length, 0) / slotDays.length : null;
+  const overLimit = (stats?.slots ?? []).filter((row) => row.tickers.length > DAILY_TICKER_LIMIT);
   const sum = (values: (number | null)[]) => values.every((value) => value != null) && values.length ? values.reduce<number>((a, b) => a + (b ?? 0), 0) : null;
   return {
     count: trades.length,
@@ -193,6 +199,7 @@ export function weeklyDeepStats(metrics: ReturnType<typeof weeklyPerformanceMetr
     bestDay, worstDay,
     perDay: stats?.days ? stats.entries.length / stats.days : null,
     orders: stats?.orders ?? null, fills: stats?.fills ?? null,
+    slotsAvg, slotsMax: slotDays.length ? Math.max(...slotDays.map((row) => row.tickers.length)) : null, overLimit,
     fresh: sum(metrics.breakdown.map((row) => row.fresh)),
     carried: sum(metrics.breakdown.map((row) => row.carried)),
     buckets: rBuckets.map((bucket) => {

@@ -21,6 +21,7 @@ import { berlinTime, eastern } from "@/lib/review-engine";
 import type { WeeklyChart, WeeklyEntry } from "./weekly-charts";
 import { WeeklyCharts } from "./weekly-charts";
 import { StudyChart } from "./study-chart";
+import { GrowText } from "@/components/review/grow-text";
 import { TradeGallery } from "./trade-gallery";
 import { Chapter } from "@/components/review/chapter";
 import { SectionNav } from "@/components/review/section-nav";
@@ -368,11 +369,11 @@ function WeeklyTradeCard({
       </Field>
 
       <Field label="Struktur / Setup">
-        <input defaultValue={trade.setup ?? ""} onChange={(e) => handleFieldChange("setup", e.target.value)} className={inputClass} />
+        <GrowText defaultValue={trade.setup ?? ""} onChange={(e) => handleFieldChange("setup", e.target.value)} className={inputClass} />
       </Field>
 
       <Field label="Trigger / Taktik">
-        <input
+        <GrowText
           defaultValue={trade.trigger_tactic ?? ""}
           onChange={(e) => handleFieldChange("trigger_tactic", e.target.value)}
           className={inputClass}
@@ -528,7 +529,7 @@ function DemonRow({
   if (mode === "text") {
     return <label className="review-demon-text">
       <span>{label}</span>
-      <input value={current.text} onChange={(e) => handleText(e.target.value)} placeholder="Wo / wie" className={inputClass} />
+      <GrowText value={current.text} onChange={(e) => handleText(e.target.value)} placeholder="Wo / wie" className={inputClass} />
     </label>;
   }
   return (
@@ -538,7 +539,7 @@ function DemonRow({
         <input type="checkbox" checked={current.aktiv} onChange={toggleAktiv} className="h-4 w-4" />
         {label}
       </label>}
-      <input value={current.text} onChange={(e) => handleText(e.target.value)} placeholder="Wo / wie" className={inputClass} />
+      <GrowText value={current.text} onChange={(e) => handleText(e.target.value)} placeholder="Wo / wie" className={inputClass} />
     </div>
   );
 }
@@ -562,7 +563,7 @@ function RoleRow({
         <span className="text-sm font-semibold text-foreground">{label}</span>
         <ToggleYesNo value={value} onChange={onValueChange} />
       </div>
-      <input value={text} onChange={(e) => onTextChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.rolleWarum} className={inputClass} />
+      <GrowText value={text} onChange={(e) => onTextChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.rolleWarum} className={inputClass} />
     </div>
   );
 }
@@ -1023,7 +1024,7 @@ export function WeeklyReviewForm({
                 <ToggleYesNo value={biasFlip} onChange={onBiasFlipChange} />
               </Field>
               <div className="min-w-48 flex-1">
-                <input
+                <GrowText
                   value={biasFlipText}
                   onChange={(e) => onBiasFlipTextChange(e.target.value)}
                   placeholder={WEEKLY_SHADOW_TEXTS.biasFlipText}
@@ -1032,7 +1033,7 @@ export function WeeklyReviewForm({
               </div>
             </div>
             <Field label="Leadership">
-              <input value={leadership} onChange={(e) => onLeadershipChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.leadership} className={inputClass} />
+              <GrowText value={leadership} onChange={(e) => onLeadershipChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.leadership} className={inputClass} />
             </Field>
           </div>
           <Field label="Kommentar zum Wochenverlauf">
@@ -1118,7 +1119,7 @@ export function WeeklyReviewForm({
               <ToggleYesNo value={wiederholung} onChange={onWiederholungChange} />
             </Field>
             <div className="min-w-48 flex-1">
-              <input
+              <GrowText
                 value={wiederholungText}
                 onChange={(e) => onWiederholungTextChange(e.target.value)}
                 placeholder={WEEKLY_SHADOW_TEXTS.wiederholungText}
@@ -1339,7 +1340,7 @@ export function WeeklyReviewForm({
               {weeklyGrade.grade && <p className="mt-2 text-sm text-muted-foreground">{gradeMeaning[weeklyGrade.grade as keyof typeof gradeMeaning]}</p>}
             </div>
             <Field label="Begründung">
-              <input value={weeklyGrade.note} onChange={(e) => onSelfGradeBegruendungChange(writeWeeklyGrade(e.target.value, weeklyGrade.grade))} className={inputClass} />
+              <GrowText value={weeklyGrade.note} onChange={(e) => onSelfGradeBegruendungChange(writeWeeklyGrade(e.target.value, weeklyGrade.grade))} className={inputClass} />
             </Field>
           </div>
           {!visual && <GradeLegend />}

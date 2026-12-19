@@ -1,6 +1,7 @@
 "use client";
 
 import { GradePicker } from "@/components/review/grade-picker";
+import { GrowText } from "@/components/review/grow-text";
 import { emptyHabit, recurringChanges, type FocusDecision, type FocusGrade, type FocusHabit, type WeeklyFocus } from "@/lib/weekly-focus";
 
 const fieldClass = "w-full";
@@ -30,7 +31,7 @@ export function WeeklyFocusEditor({ value, previous, onChange }: {
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
             <label className="space-y-1 text-sm">
               <span className="review-field-label">Gewohnheit {index + 1} · Verhalten</span>
-              <input className={fieldClass} value={habit.behavior} onChange={(e) => changeHabit(index, { behavior: e.target.value })} placeholder="Woran arbeite ich, bis es sitzt?" />
+              <GrowText className={fieldClass} value={habit.behavior} onChange={(e) => changeHabit(index, { behavior: e.target.value })} placeholder="Woran arbeite ich, bis es sitzt?" />
             </label>
             <div className="space-y-1 text-sm">
               <span className="review-field-label">Note diese Woche</span>
@@ -39,7 +40,7 @@ export function WeeklyFocusEditor({ value, previous, onChange }: {
           </div>
           <label className="block space-y-1 text-sm">
             <span className="review-field-label">Ein Satz zur Woche</span>
-            <input className={fieldClass} value={habit.reflection} onChange={(e) => changeHabit(index, { reflection: e.target.value })} />
+            <GrowText className={fieldClass} value={habit.reflection} onChange={(e) => changeHabit(index, { reflection: e.target.value })} />
           </label>
           <div className="flex flex-wrap items-center gap-2">
             {decisions.map((decision) => (
@@ -55,7 +56,7 @@ export function WeeklyFocusEditor({ value, previous, onChange }: {
           </div>
           {habit.decision === "wird ersetzt" && <label className="block space-y-1 text-sm">
             <span className="review-field-label">Neues Verhalten für nächste Woche</span>
-            <input className={fieldClass} value={habit.replacement} onChange={(e) => changeHabit(index, { replacement: e.target.value })} placeholder="Woran arbeite ich, bis es sitzt?" />
+            <GrowText className={fieldClass} value={habit.replacement} onChange={(e) => changeHabit(index, { replacement: e.target.value })} placeholder="Woran arbeite ich, bis es sitzt?" />
           </label>}
         </fieldset>
       ))}

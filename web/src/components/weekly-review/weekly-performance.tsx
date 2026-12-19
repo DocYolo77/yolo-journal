@@ -133,8 +133,9 @@ function NewWeeklyPerformance({ week, days, statistics }: {
     { label: "Max. Drawdown der Woche", value: inPercent(deep.maxDrawdown), hint: "Hoch bis Tief der Schluss-NLV", tone: deep.maxDrawdown },
     { label: "Bester / schwächster Tag", value: `${inUsd(deep.bestDay?.net)} / ${inUsd(deep.worstDay?.net)}`,
       hint: deep.bestDay && deep.worstDay ? `${dayText(deep.bestDay.day)} / ${dayText(deep.worstDay.day)} · realisiert` : "—" },
-    { label: "Einstiege pro Handelstag", value: deep.perDay == null ? "—" : amount.format(deep.perDay),
-      hint: deep.orders == null ? "—" : `${deep.orders} Orders · ${deep.fills} Ausführungen` },
+    { label: "Ticker-Slots je Tag", value: deep.slotsAvg == null ? "—" : `Ø ${oneDecimal.format(deep.slotsAvg)} · max ${deep.slotsMax}`,
+      hint: `${deep.overLimit.length ? `Über Limit 3: ${deep.overLimit.map((row) => `${dayText(row.day)} (${row.tickers.length})`).join(", ")}` : "Limit 3 an jedem Tag eingehalten"}${deep.perDay == null ? "" : ` · ${amount.format(deep.perDay)} Einstiege je Tag`}`,
+      tone: deep.overLimit.length ? -1 : null },
     { label: "Diese Woche / Vorwochenbestand", value: `${inUsd(deep.fresh)} / ${inUsd(deep.carried)}`, hint: "Realisiert nach Einstiegswoche" },
   ];
   return <div className="space-y-4 weekly-perf">
@@ -192,7 +193,7 @@ function NewWeeklyPerformance({ week, days, statistics }: {
     <details className="review-kpi weekly-more">
       <summary>
         <span>Mehr Kennzahlen</span>
-        <small>Erwartungswert {rText(deep.expectancy)} · Max. DD {inPercent(deep.maxDrawdown)} · Verlustserie {deep.count ? deep.longestLossRun : "—"}</small>
+        <small>Erwartungswert {rText(deep.expectancy)} · Max. DD {inPercent(deep.maxDrawdown)} · {deep.overLimit.length} {deep.overLimit.length === 1 ? "Tag" : "Tage"} über dem Slot-Limit</small>
       </summary>
       <dl className="weekly-more-grid">
         {more.map((cell) => <div key={cell.label}>

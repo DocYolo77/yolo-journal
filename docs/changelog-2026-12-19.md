@@ -107,6 +107,13 @@ All additive and nullable. No existing row was changed or deleted. Applied with 
 - Lint: `equity-curve.tsx` reassignment, `pdf/route.tsx` directive placement (both pre-existing).
 - Package import box is compact; "Fehlsignal" was renamed "Fehlschlag" mid-day and is now superseded by the signal model above.
 
+## Late additions (evening 2026-12-19)
+
+- **Ticker slots** (`lib/slots.ts`): distinct tickers with a fresh entry per day, hard limit 3 (adds and re-entries are free). Daily activity line shows a slot pill (amber at 3, red above); weekly "Mehr Kennzahlen" replaces "Einstiege pro Handelstag" with "Ticker-Slots je Tag" (average, max, days over the limit).
+- **Growing text fields**: new `components/review/grow-text.tsx`. All single-line free-text inputs in Daily and Weekly (role "Warum?", self-grade "Begründung", demon notes, trade card setup/trigger, coverage gap and notes, focus habit fields, report card comments, guardrail notes, shadowlist note) are now auto-height textareas. Tickers, numbers, dates, URLs and legacy autocomplete fields stay inputs.
+- **Monthly Review beta** (`/monthly-review?month=YYYY-MM`): Tom Dante / Lance Breitstein structure, numbers automatic, answers by click. New table `monthly_reviews` (migration `20261219040000_monthly_reviews.sql`, with `service_role` grant). Own Markdown export (`lib/monthly-review.ts` → `monthlyMarkdown`). Details in CLAUDE.md.
+- **CLAUDE.md rewritten** as a current-state document; the superseded "v2 capture tool, computes nothing" sections are gone.
+
 ## Known issues and open points
 
 - `node --experimental-strip-types --test tests/*.mjs` fails with `ERR_MODULE_NOT_FOUND '@/lib'` on Node 22, identically on the pre-change `main`. `docs/daily-v3.md` says Node 24 is required. Typecheck, lint and build pass.

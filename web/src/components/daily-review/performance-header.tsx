@@ -5,6 +5,16 @@ import { reviewMetrics } from "@/lib/performance-metrics";
 import { decimal, inPercent, inUsd, signed, tone } from "@/lib/review-visuals";
 import { GradeChip } from "./review-reading";
 import { SignedRBar } from "./risk-bars";
+import { DAILY_TICKER_LIMIT, slotTickers } from "@/lib/slots";
+
+// Ticker slots used today against the hard limit of three.
+function SlotPill({ tickers }: { tickers: string[] }) {
+  const over = tickers.length > DAILY_TICKER_LIMIT;
+  return <span className="review-pill" data-tone={over ? "red" : tickers.length === DAILY_TICKER_LIMIT ? "amber" : undefined}
+    title={tickers.length ? `Neue Ticker heute: ${tickers.join(", ")}` : "Heute kein neuer Ticker"}>
+    Slots {tickers.length}/{DAILY_TICKER_LIMIT}{tickers.length ? ` · ${tickers.join(", ")}` : ""}
+  </span>;
+}
 
 function RiskEntryEditor({ day, entry, onSaved }: { day: string; entry: Snapshot["openEntries"][number]; onSaved: () => void }) {
   const [message, setMessage] = useState("");
@@ -139,7 +149,7 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
       </details>}
     </div>}
     {snapshot.local && <p className="review-performance-foot">
-      <strong>Aktivität</strong> · {active.trades} Einstiege inkl. Adds · {active.wins} Wins · {active.losses} Losses · {active.partials} Partials · {active.open} offen
+      <strong>Aktivität</strong> · <SlotPill tickers={slotTickers(snapshot.events)} /> · {active.trades} Einstiege inkl. Adds · {active.wins} Wins · {active.losses} Losses · {active.partials} Partials · {active.open} offen
       {active.breakeven ? ` · ${active.breakeven} Breakeven` : ""} · Winrate im Weekly
     </p>}
     <p className="review-performance-foot">R = Ergebnis ÷ Initialrisiko · % = Anteil der Tagesbasis · Heat = Abstand vom aktuellen Kurs zum aktiven Stop. REPLACED zählt mit.</p>

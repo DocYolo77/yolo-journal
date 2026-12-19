@@ -614,3 +614,31 @@ export type CryptoWeeklyReviewRow = {
 // table was never applied to the live database and its whole feature
 // (manual IBKR JSON import) is deleted in the v2 rewrite — no type
 // needed here.
+
+/** 20261219040000: Monthly Review beta, one row per month (first day). */
+export type MonthlyReviewRow = {
+  id: string;
+  month: string;
+  clicks: MonthlyClicks;
+  went_well: string | null;
+  went_wrong: string | null;
+  whats_next: string | null;
+  best_common: string | null;
+  worst_prevent: string | null;
+  one_thing: string | null;
+  grade: string | null;
+  grade_note: string | null;
+  coach: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type MonthlyClicks = {
+  aces?: Record<string, string>;
+  size?: Record<string, string>;
+  cause?: Record<string, string>;
+  demons?: Record<string, string>;
+  sit?: string;
+  strike?: string;
+  drawdown?: string;
+};

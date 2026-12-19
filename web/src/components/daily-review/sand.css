@@ -883,3 +883,30 @@
 .sand-review .review-rvol[data-high="up"] { background: var(--review-win); color: var(--positive); }
 .sand-review .review-rvol[data-high="down"] { background: var(--review-loss); color: var(--negative); }
 .review-v2 .review-pill.review-cell[data-rvol="high"] { outline: 1.5px solid color-mix(in srgb, var(--foreground) 35%, transparent); outline-offset: 1px; }
+
+/* Short text fields that grow with their content (GrowText) */
+.sand-review textarea.review-grow { min-block-size: 2.4rem; resize: none; overflow: hidden; line-height: 1.45; }
+
+/* Monthly Review beta */
+.monthly-review .monthly-tiles, .monthly-review .monthly-edge { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; margin: 0 0 14px; }
+.monthly-review .monthly-tiles > div, .monthly-review .monthly-edge > div { display: grid; align-content: start; gap: 3px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--review-inner, var(--surface)); }
+.monthly-review dt { color: var(--muted-foreground); font-size: 11.5px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; }
+.monthly-review dd { margin: 0; font-variant-numeric: tabular-nums; }
+.monthly-review .monthly-tiles dd:not(.monthly-hint) { font-size: 28px; font-weight: 750; letter-spacing: -0.02em; }
+.monthly-review .monthly-edge dd:not(.monthly-hint) { font-size: 20px; font-weight: 700; }
+.monthly-review .monthly-hint { color: var(--muted-foreground); font-size: 12.5px; }
+.monthly-review .monthly-weeks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.monthly-review .monthly-trade { display: grid; gap: 8px; margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--review-inner, var(--surface)); }
+.monthly-review .monthly-trade-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.monthly-review .monthly-trade-head strong { font-size: 15px; }
+.monthly-review .monthly-trade-head small { color: var(--muted-foreground); }
+.monthly-review .monthly-trade-head .review-link { margin-left: auto; font-size: 13px; }
+.monthly-review .monthly-trade-body { display: grid; gap: 6px; }
+.monthly-review .monthly-chiprow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 4px 0; }
+.monthly-review .monthly-chiprow > span { min-width: 9rem; color: var(--muted-foreground); font-size: 13px; }
+.monthly-review .monthly-demons { display: grid; gap: 8px; }
+.monthly-review .monthly-demon { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--review-inner, var(--surface)); }
+.monthly-review .monthly-demon > span { display: grid; gap: 1px; font-size: 14px; }
+.monthly-review .monthly-demon small { color: var(--review-amber-ink, var(--muted-foreground)); font-size: 12px; }
+.monthly-review .monthly-field { display: grid; gap: 4px; margin: 10px 0; }
+.monthly-review .monthly-field textarea, .monthly-review .monthly-review-coach { width: 100%; }
