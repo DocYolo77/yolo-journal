@@ -106,7 +106,7 @@ export async function getDailyReviewData(
       const { data: close } = await supabase.from("daily_reviews").select("nlv_close")
         .lt("trade_date", tradeDate).gte("trade_date", shiftTradeDate(tradeDate, -7))
         .gt("nlv_close", 0).order("trade_date", { ascending: false }).limit(1).maybeSingle();
-      const reference = Math.floor(Number(close?.nlv_close) / 100);
+      const reference = Number((Number(close?.nlv_close) / 100).toFixed(2));
       if (reference > 0) {
         const { data: updated } = await supabase.from("daily_reviews")
           .update({ r_value_usd: reference }).eq("id", review.id).is("r_value_usd", null).select("*").maybeSingle();

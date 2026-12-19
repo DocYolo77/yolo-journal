@@ -110,7 +110,7 @@ function NewWeeklyPerformance({ week, days, statistics }: {
     <dl className="review-kpi-grid weekly-headlines">
       {[
         ["Woche · Anfangs-Equity", inPercent(m.weekPct), m.weekPct, m.navHint],
-        ["Geschlossene Trades · Setup-R", m.setupR == null ? "—" : `${signed.format(m.setupR)} R`, m.setupR, `${m.setupRCoverage}/${m.closedInWeek} mit Setup-R`],
+        ["Geschlossene Trades · Setup-R", m.setupR == null ? "—" : `${signed.format(m.setupR)} R`, m.setupR, `${m.setupRCoverage}/${m.closedInWeek} mit Setup-R · inkl. Vorwochenbestand`],
         ["Profit Factor", m.profitFactor == null ? "—" : amount.format(m.profitFactor), null, "Realisierte Gewinne ÷ Verluste"],
         ["Winrate", m.winrate == null ? "—" : percent.format(m.winrate), null, `${m.won} Wins · ${m.lost} Losses · ${m.flat} Breakeven`],
       ].map(([label, value, valueTone, hint]) => <div key={String(label)} className="review-kpi">
