@@ -15,6 +15,10 @@ import { SignedRBar } from "./risk-bars";
 import { EntryCheckGrid, ExecutionTimeline } from "./execution-viz";
 import { exceedsTradeRisk, tractionR, tradeRiskLimit } from "@/lib/performance-metrics";
 import { GradeLegend } from "./grade-legend";
+import { Chapter } from "@/components/review/chapter";
+import { SectionNav, type NavChapter } from "@/components/review/section-nav";
+import { GradePicker } from "@/components/review/grade-picker";
+import { ReviewTimer } from "@/components/review/review-timer";
 import { gradeMeaning, reportGrades } from "@/lib/report-grades";
 import { DailyFocusFields, IntradaySegments } from "./daily-report-card";
 import { PackageImport } from "./package-import";
@@ -119,7 +123,7 @@ function SaveStatusIndicator({
   error: string | null;
 }) {
   if (status === "idle")
-    return <span className="text-xs text-muted-foreground">&nbsp;</span>;
+    return <span className="review-save">&nbsp;</span>;
   const label =
     status === "saving"
       ? "Speichert…"
@@ -127,9 +131,7 @@ function SaveStatusIndicator({
         ? (error ?? "Fehler beim Speichern")
         : "Gespeichert";
   return (
-    <span
-      className={`text-xs ${status === "error" ? "text-negative" : "text-muted-foreground"}`}
-    >
+    <span className="review-save" data-state={status} role="status">
       {label}
     </span>
   );
@@ -168,7 +170,7 @@ function Field({
 }) {
   return (
     <div>
-      <label className="mb-1 block text-xs font-medium text-muted-foreground">
+      <label className="review-field-label">
         {label}
       </label>
       {children}
@@ -179,16 +181,41 @@ function Field({
 function Block({
   title,
   children,
+  id,
+  step,
+  done,
+  auto,
+  summary,
+  defaultOpen,
 }: {
   title: string;
   children: React.ReactNode;
+  id?: string;
+  step?: number;
+  done?: boolean;
+  auto?: boolean;
+  summary?: React.ReactNode;
+  defaultOpen?: boolean;
 }) {
   return (
-    <section className="rounded-lg border border-border bg-surface/40 p-4">
-      <h2 className="mb-3 text-sm font-semibold text-foreground">{title}</h2>
-      <div className="space-y-4">{children}</div>
-    </section>
+    <Chapter id={id} step={step} title={title} done={done} auto={auto} summary={summary} defaultOpen={defaultOpen}>
+      {children}
+    </Chapter>
   );
+}
+
+const clip = (value: string | null | undefined, length = 110) => {
+  const text = (value ?? "").replace(/\s+/g, " ").trim();
+  return text.length > length ? text.slice(0, length - 1) + "…" : text;
+};
+
+function readPlays(value: string): string[][] {
+  try {
+    const parsed = value ? JSON.parse(value) : null;
+    return Array.isArray(parsed) ? parsed.filter(Array.isArray) : [];
+  } catch {
+    return [];
+  }
 }
 
 /** Marks the start of a new session-phase group (e.g. "Trading Session", "Postmarket") — presentational only, not a numbered block. */
@@ -261,17 +288,16 @@ function WatchlistChips({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="review-chipset">
       {items.map((item) => (
         <span
           key={item.id}
-          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-sm text-foreground"
+          className="review-ticker-chip"
         >
           {item.ticker}
           <button
             type="button"
             onClick={() => handleRemove(item.id)}
-            className="text-muted-foreground hover:text-negative"
             aria-label={`${item.ticker} entfernen`}
           >
             ×
@@ -296,7 +322,7 @@ function WatchlistChips({
         }}
         onBlur={() => importTickers(draft)}
         placeholder="Ticker(s) einfügen + Enter"
-        className="w-28 rounded-full border border-dashed border-border bg-transparent px-3 py-1 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
+        className="review-ticker-input"
       />
     </div>
   );
@@ -483,11 +509,13 @@ function GuardrailRow({
   guardrailKey,
   label,
   current,
+  onStatus,
 }: {
   reviewId: string;
   guardrailKey: string;
   label: string;
   current: DailyReviewGuardrailRow | undefined;
+  onStatus?: (key: string, status: DailyReviewGuardrailStatus | null) => void;
 }) {
   const { reportSaving, reportDone } = useReportSave();
   const [status, setStatus] = useState<DailyReviewGuardrailStatus | null>(
@@ -501,6 +529,7 @@ function GuardrailRow({
     if (status === next) {
       // Clicking the active state again resets to empty — the default.
       setStatus(null);
+      onStatus?.(guardrailKey, null);
       reportSaving();
       void clearGuardrailStatusAction(reviewId, guardrailKey).then((result) =>
         reportDone(result.error),
@@ -508,6 +537,7 @@ function GuardrailRow({
       return;
     }
     setStatus(next);
+    onStatus?.(guardrailKey, next);
     reportSaving();
     void setGuardrailStatusAction(
       reviewId,
@@ -533,47 +563,34 @@ function GuardrailRow({
   }
 
   return (
-    <div className="rounded-md border border-border bg-background p-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm text-foreground">{label}</span>
-        <div className="flex flex-wrap gap-1">
-          {GUARDRAIL_STATUS_ORDER.map((option) => (
-            <button
-              key={option}
-              aria-pressed={status === option}
-              data-status={status === option ? option : undefined}
-              type="button"
-              onClick={() => handleClick(option)}
-              className={`rounded-md border px-2 py-1 text-xs transition-colors ${
-                status === option
-                  ? "border-accent bg-accent/10 text-accent"
-                  : "border-border text-muted-foreground hover:border-accent/40 hover:text-foreground"
-              }`}
-            >
-              {GUARDRAIL_STATUS_LABELS[option]}
-            </button>
-          ))}
-        </div>
+    <div className="review-guardrail" data-status={status ?? undefined}>
+      <span className="review-guardrail-label">{label}</span>
+      <div className="review-segmented" role="group" aria-label={label}>
+        {GUARDRAIL_STATUS_ORDER.map((option) => (
+          <button
+            key={option}
+            aria-pressed={status === option}
+            data-status={status === option ? option : undefined}
+            type="button"
+            onClick={() => handleClick(option)}
+          >
+            {GUARDRAIL_STATUS_LABELS[option]}
+          </button>
+        ))}
       </div>
       {status ? (
-        <div className="mt-2">
-          {noteOpen ? (
-            <input
-              value={note}
-              onChange={(e) => handleNoteChange(e.target.value)}
-              placeholder="Notiz (optional)"
-              className="w-full rounded-md border border-border bg-surface px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
-            />
-          ) : (
-            <button
-              type="button"
-              onClick={() => setNoteOpen(true)}
-              className="text-xs text-muted-foreground hover:text-foreground"
-            >
-              + Notiz
-            </button>
-          )}
-        </div>
+        noteOpen ? (
+          <input
+            value={note}
+            onChange={(e) => handleNoteChange(e.target.value)}
+            placeholder="Notiz (optional)"
+            className="review-guardrail-note"
+          />
+        ) : (
+          <button type="button" className="review-link review-guardrail-add" onClick={() => setNoteOpen(true)}>
+            + Notiz
+          </button>
+        )
       ) : null}
     </div>
   );
@@ -585,20 +602,28 @@ function Extra({
   review,
   hint = "",
   openChart,
+  renderChart,
   label,
+  value: controlledValue,
+  onChange: controlledChange,
 }: {
   label?: string;
   openChart?: (ticker: string) => void;
+  renderChart?: (ticker: string) => React.ReactNode;
   name: ExtraKey;
   review: DailyReviewRow;
   hint?: string;
+  value?: string;
+  onChange?: (value: string) => void;
 }) {
   const ctx = useContext(SaveStatusContext)!;
-  const [value, set] = useAutosaveTextWithContext(
+  const [ownValue, ownSet] = useAutosaveTextWithContext(
     review[name] ?? "",
     (v) => updateReviewFieldsAction(review.id, { [name]: v }),
     ctx,
   );
+  const value = controlledValue ?? ownValue;
+  const set = controlledChange ?? ownSet;
   if (name !== "plays")
     return (
       <Field label={label ?? fields[name]}>
@@ -620,27 +645,31 @@ function Extra({
           set(JSON.stringify(copy));
         }
         return (
-          <div key={i}>
-            <input
-              aria-label="Ticker"
-              placeholder="Ticker"
-              value={ticker}
-              onChange={(e) => update(0, e.target.value.toUpperCase())}
-            />
-            <button
-              disabled={!ticker.trim()}
-              onClick={() => openChart?.(ticker.trim())}
-            >
-              Charts ↗
-            </button>
-            <details open>
-              <summary>Kommentar zum Play</summary>
+          <div key={i} className="review-play">
+            <div className="review-inline">
+              <input
+                aria-label="Ticker"
+                placeholder="Ticker"
+                value={ticker}
+                className="review-play-ticker"
+                onChange={(e) => update(0, e.target.value.toUpperCase())}
+              />
+              <button
+                type="button"
+                disabled={!ticker.trim()}
+                onClick={() => openChart?.(ticker.trim())}
+              >
+                Im Chart-Tab öffnen
+              </button>
+            </div>
+            {ticker.trim() && renderChart ? renderChart(ticker.trim()) : null}
+            <Field label="Kommentar zum Play">
               <ShadowTextarea
                 value={note}
                 onChange={(v) => update(1, v)}
                 placeholder="Hier frei diktieren oder schreiben …"
               />
-            </details>
+            </Field>
             {i > 0 && (
               <button
                 onClick={() =>
@@ -654,11 +683,13 @@ function Extra({
         );
       })}
       {(!plays[0][0].trim() || !plays[0][1].trim()) && (
-        <p>Für den Abschluss fehlen noch ein Move oder ein Kommentar.</p>
+        <p className="review-missing">Für den Abschluss fehlen noch ein Move oder ein Kommentar.</p>
       )}
-      <button onClick={() => set(JSON.stringify([...plays, ["", ""]]))}>
-        + Weiteres Play
-      </button>
+      <div>
+        <button type="button" onClick={() => set(JSON.stringify([...plays, ["", ""]]))}>
+          + Weiteres Play
+        </button>
+      </div>
     </>
   );
 }
@@ -739,8 +770,10 @@ export function DailyReviewForm({
   guardrails: initialGuardrails,
   tradeFieldSuggestions,
   focusHabits = [],
+  reviewSeconds = 0,
 }: {
   focusHabits?: string[];
+  reviewSeconds?: number;
   tradeDate: string;
   review: DailyReviewRow;
   watchlist: DailyReviewWatchlistRow[];
@@ -940,15 +973,117 @@ export function DailyReviewForm({
     (value) => saveField({ intraday_note: value || null }),
     contextValue,
   );
+  // Fields that used to live inside <Extra> are lifted here so the
+  // chapter status (done / summary) updates live while typing.
+  const [plays, onPlaysChange] = useAutosaveTextWithContext(
+    review.plays ?? "",
+    (value) => saveField({ plays: value }),
+    contextValue,
+  );
+  const [reminders, onRemindersChange] = useAutosaveTextWithContext(
+    review.reminders ?? "",
+    (value) => saveField({ reminders: value }),
+    contextValue,
+  );
+  const [doing, onDoingChange] = useAutosaveTextWithContext(
+    review.doing ?? "",
+    (value) => saveField({ doing: value }),
+    contextValue,
+  );
+  const [being, onBeingChange] = useAutosaveTextWithContext(
+    review.being ?? "",
+    (value) => saveField({ being: value }),
+    contextValue,
+  );
+  const [coach, onCoachChange] = useAutosaveTextWithContext(
+    review.coach ?? "",
+    (value) => saveField({ coach: value }),
+    contextValue,
+  );
+  const [guardrailLive, setGuardrailLive] = useState(
+    () => new Map(initialGuardrails.map((row) => [row.guardrail_key, row.status])),
+  );
+  const onGuardrailStatus = useCallback((key: string, status: DailyReviewGuardrailStatus | null) => {
+    setGuardrailLive((previous) => {
+      const next = new Map(previous);
+      if (status) next.set(key, status);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
   const { note: overviewNote, rows: savedHabits } = readDailyFocus(postSessionReview);
   const dailyHabits = savedHabits ?? focusHabits.map((behavior) => ({ behavior, grade: "", comment: "" }));
   const grade = selfGrade.trim();
-  const guardrailRules = DAILY_REVIEW_GUARDRAILS.filter((rule) => !["freq_stop", "stop_sacred"].includes(rule.key));
+  // A weekly focus habit and a guardrail can describe the same rule
+  // ("Nur Ticker aus der Watchlist" / "Nur Namen von der Vorab-Watchlist").
+  // From the visual layout on, such a guardrail is graded once — as the
+  // focus habit — and no longer asked a second time. Its rows stay in the
+  // database and in the export untouched.
+  const habitText = dailyHabits.map((row) => row.behavior.toLocaleLowerCase("de")).join(" ");
+  const focusGuardrails = visual ? [
+    ...(/watchlist/.test(habitText) ? ["source"] : []),
+    ...(/trigger/.test(habitText) ? ["own_trigger"] : []),
+  ] : [];
+  const guardrailLabel = (key: string, label: string) =>
+    key === "own_trigger" ? "Entry abgewartet" : key === "daily_limit" ? "Vereinbartes Entry-Limit eingehalten" : label;
+  const guardrailRules = DAILY_REVIEW_GUARDRAILS.filter((rule) =>
+    !["freq_stop", "stop_sacred"].includes(rule.key) && !focusGuardrails.includes(rule.key));
   const guardrailStatus = new Map(initialGuardrails.map((row) => [row.guardrail_key, row]));
   const held = guardrailRules.filter((rule) => {
-    const status = guardrailStatus.get(rule.key)?.status;
+    const status = guardrailLive.get(rule.key);
     return status === "held" || status === "override";
   }).length;
+  const playRows = readPlays(plays);
+  const commentedPlays = playRows.filter(([ticker, note]) => ticker?.trim() && note?.trim());
+  const graded = dailyHabits.filter((row) => row.grade).length;
+  const guardrailsSet = guardrailRules.filter((rule) => guardrailLive.has(rule.key)).length;
+  const entryChecks = snapshot.local?.entryChecks?.items ?? [];
+  const intradayText = intradayMarkdown(intradayNote);
+  type ChapterMeta = NavChapter & { summary?: string };
+  const chapterMeta: ChapterMeta[][] = [
+    [
+      { id: "d-risk", label: "Risiko & Watchlist", done: Boolean((riskPct || rValueUsd) && watchlist.length),
+        summary: [riskPct && `${riskPct} % je Trade`, watchlist.length ? `${watchlist.length} Ticker · ${watchlist.map((row) => row.ticker).join(", ")}` : "Watchlist leer"].filter(Boolean).join(" · ") },
+      { id: "d-traction", label: "Traktion & Equity", auto: true, done: Boolean(snapshot.pulse.length || snapshot.equity),
+        summary: "Letzte 12 Einstiege und Equity-Kurve" },
+      { id: "d-plan", label: "Premarket Plan", done: Boolean(sessionPlan.trim()), summary: clip(sessionPlan) },
+      { id: "d-temp", label: "Morning Temperature", done: Boolean(personalState.trim() && focusLevel),
+        summary: [focusLevel && `Fokus ${focusLevel}/5`, clip(personalState, 90)].filter(Boolean).join(" · ") },
+    ],
+    [
+      { id: "d-intraday", label: "Intraday Report Card", done: Boolean(intradayText.trim()), summary: clip(intradayText) },
+      { id: "d-trades", label: "Trades & Portfolio", done: Boolean(tradesNotes.trim() || trades.length),
+        summary: `${snapshot.events.length} Ausführungen${tradesNotes.trim() ? " · " + clip(tradesNotes, 80) : ""}` },
+    ],
+    [
+      { id: "d-ems", label: "Easiest Money", done: commentedPlays.length > 0, summary: commentedPlays.map(([ticker]) => ticker).join(", ") },
+      { id: "d-card", label: "Fokus & Guardrails",
+        done: graded === dailyHabits.length && guardrailsSet === guardrailRules.length,
+        summary: `${graded}/${dailyHabits.length} Fokus benotet · ${held}/${guardrailRules.length} Guardrails eingehalten` },
+      { id: "d-learn", label: "Learnings", done: Boolean(whatWentWell.trim() && whatToImprove.trim()), summary: clip(whatWentWell) },
+      { id: "d-close", label: "Abschluss & Note", done: Boolean(selfGrade.trim() && overviewNote.trim()),
+        summary: [selfGrade.trim() && `Note ${selfGrade.trim()}`, clip(overviewNote, 90)].filter(Boolean).join(" · ") },
+      { id: "d-entry", label: "Long-Entry-Check", auto: true, done: entryChecks.length > 0,
+        summary: entryChecks.length ? entryChecks.map((item) => `${item.ticker} ${item.status}`).join(" · ") : "Kommt mit dem Kurspaket nach Handelsschluss" },
+      { id: "d-coach", label: "AI-Coaching-Fazit", done: Boolean(coach.trim()), summary: clip(coach) },
+    ],
+    [],
+  ];
+  const tabMeta = ["Premarket", "Trading Session", "Postmarket", "Charts"].map((label, index) => {
+    const counted = chapterMeta[index].filter((chapter) => !chapter.auto);
+    return { label, total: counted.length, done: counted.filter((chapter) => chapter.done).length };
+  });
+  const chapter = (id: string) => {
+    for (const list of chapterMeta) {
+      const index = list.findIndex((item) => item.id === id);
+      if (index >= 0) {
+        const item = list[index];
+        return { id, step: visual ? index + 1 : undefined, done: visual ? item.done : undefined, auto: visual ? item.auto : undefined,
+          summary: item.summary || undefined, defaultOpen: !visual || reading || item.auto || !item.done };
+      }
+    }
+    return { id };
+  };
   const reviewReading: ReadingGroup[][] = [
     [
       { title: "Risk Assessment", fields: [
@@ -957,7 +1092,7 @@ export function DailyReviewForm({
       ] },
       { title: "Premarket Plan", fields: [["Gameplan", sessionPlan], ["Marktkontext", review.market_context], ["Opportunity Spike", opportunitySpike]] },
       { title: "Morning Temperature", content: focusLevel ? <span className="review-pill">Fokus {focusLevel}/5</span> : undefined,
-        fields: [["Persönliche Lage", personalState], ["Reminders", review.reminders], ["Fokus für heute", focusHabits.join(" · ")]] },
+        fields: [["Persönliche Lage", personalState], ["Reminders", reminders], ["Fokus für heute", focusHabits.join(" · ")]] },
     ],
     [
       { title: "Intraday Report Card", fields: [["Verlauf", intradayMarkdown(intradayNote)]] },
@@ -966,7 +1101,7 @@ export function DailyReviewForm({
         ...snapshot.events.map((event) => [event.symbol, `${eastern(event.stamp).slice(11)} ET · ${berlinTime(event.stamp)} DE · ${event.action} · ${event.price.toFixed(3)} USD`] as const)] },
     ],
     [
-      { title: "Easiest Money", fields: extras({ plays: review.plays }).map(([label, value]) => [label, value]) },
+      { title: "Easiest Money", fields: extras({ plays }).map(([label, value]) => [label, value]) },
       { title: "Fokus", fields: [], content: dailyHabits.some((row) => row.grade || row.comment) ?
         <ul className="review-focus-read">{dailyHabits.map((row) => <li key={row.behavior}><strong>{row.behavior}</strong>
           {row.grade && <GradeChip grade={row.grade} />} {row.comment}</li>)}</ul> : undefined },
@@ -974,19 +1109,20 @@ export function DailyReviewForm({
         <strong>{held}/{guardrailRules.length} eingehalten</strong>
         {guardrailRules.map((rule) => {
           const row = guardrailStatus.get(rule.key);
-          return <span key={rule.key} className="review-pill" data-status={row?.status} title={row?.note ?? undefined}>
-            {rule.key === "own_trigger" ? "Entry abgewartet" : rule.label} · {row ? GUARDRAIL_STATUS_LABELS[row.status] : "offen"}
+          const status = guardrailLive.get(rule.key);
+          return <span key={rule.key} className="review-pill" data-status={status} title={row?.note ?? undefined}>
+            {guardrailLabel(rule.key, rule.label)} · {status ? GUARDRAIL_STATUS_LABELS[status] : "offen"}
           </span>;
         })}
       </div>, fields: [["Notizen", guardrailsNote], ...initialGuardrails.filter((row) => row.note).map((row) =>
         [guardrailRules.find((rule) => rule.key === row.guardrail_key)?.label ?? row.guardrail_key, row.note] as const)] },
       { title: "Was ich heute gelernt habe", fields: [["", whatWentWell]] },
       { title: "Was ich ab heute ändern muss", fields: [["", whatToImprove]] },
-      { title: "Doing", fields: [["", review.doing]] },
-      { title: "Being", fields: [["", review.being]] },
+      { title: "Doing", fields: [["", doing]] },
+      { title: "Being", fields: [["", being]] },
       { title: "Gesamtüberblick", fields: [["", overviewNote], ["Was nicht gut lief", whatWentWrong]] },
       { title: "Self Grade", fields: [], content: grade ? <GradeChip grade={grade} /> : undefined },
-      { title: "AI-Coaching-Fazit", fields: [["", review.coach]] },
+      { title: "AI-Coaching-Fazit", fields: [["", coach]] },
       { title: "Long-Entry-Check", fields: [], content: snapshot.local?.entryChecks?.items.length
         ? <EntryCheckGrid checks={snapshot.local.entryChecks} /> : undefined },
     ],
@@ -1037,47 +1173,45 @@ export function DailyReviewForm({
     }
   }
 
+  const t = (visualTitle: string, legacyTitle: string) => (visual ? visualTitle : legacyTitle);
+  const fieldLabel = (number: string, text: string) => (visual ? text : `${number} · ${text}`);
+  const coveredHabits = (behavior: string) => {
+    const lower = behavior.toLocaleLowerCase("de");
+    return focusGuardrails.filter((key) => (key === "source" ? /watchlist/ : /trigger/).test(lower));
+  };
+
   return (
     <SaveStatusContext.Provider value={contextValue}>
-      <div className={visual ? "space-y-4 review-v2" : "space-y-4"}>
-        <div className="flex items-center justify-end">
-          <SaveStatusIndicator
-            status={saveStatusState.status}
-            error={saveStatusState.error}
-          />
-          {visual && <button type="button" className="ml-3" aria-pressed={reading} onClick={() => {
-            if (!reading) router.refresh();
-            setReading(!reading);
-          }}>{reading ? "Bearbeiten" : "Lesen"}</button>}
-        </div>
+      <div className={visual ? "review-v2" : undefined}>
         {visual && <PerformanceHeader snapshot={snapshot} nlv={parseOptionalNumber(nlvClose).value}
           override={parseOptionalNumber(rValueUsd).value} grade={grade} held={held} rules={guardrailRules.length}
           plan={parseOptionalNumber(riskPct).value} reading={reading} showPositions={tab === 2}
           onSaved={() => retry((revision) => revision + 1)} />}
-        <nav className="controls">
-          {["Premarket", "Trading Session", "Postmarket", "Charts"].map(
-            (title, i) => (
-              <button
-                key={title}
-                aria-pressed={tab === i}
-                onClick={() => select(i)}
-              >
-                {title}
-              </button>
-            ),
-          )}
-        </nav>
-        <div className="controls">
-          <small>{snapshot.notice}</small>
-        </div>
+        <SectionNav
+          label="Abschnitte im Daily Review"
+          tabs={tabMeta}
+          activeTab={tab}
+          onTab={(index) => select(index)}
+          chapters={reading ? [] : chapterMeta[tab].map(({ id, label, done, auto }) => ({ id, label, done, auto }))}
+          right={<>
+            <SaveStatusIndicator status={saveStatusState.status} error={saveStatusState.error} />
+            {visual && <ReviewTimer day={tradeDate} area="daily" initialSeconds={reviewSeconds} />}
+            {visual && <button type="button" aria-pressed={reading} onClick={() => {
+              if (!reading) router.refresh();
+              setReading(!reading);
+            }}>{reading ? "Bearbeiten" : "Lesen"}</button>}
+          </>}
+        />
+        {snapshot.notice && <p className="review-notice">{snapshot.notice}</p>}
         <div hidden={reading}><PackageImport
           day={tradeDate}
           snapshot={snapshot}
           done={() => retry((r) => r + 1)}
         /></div>
         {reading && tab < 3 && <ReviewReading groups={reviewReading[tab]} />}
+
         <div hidden={tab !== 0 || reading}>
-          <Block title="1 · Risk Assessment">
+          <Block title={t("Risiko & Watchlist", "1 · Risk Assessment")} {...chapter("d-risk")}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Field label={visual ? "Max. Risiko je Trade (%)" : "Risk %"}>
                 <input
@@ -1085,7 +1219,7 @@ export function DailyReviewForm({
                   onChange={(e) => onRiskPctChange(e.target.value)}
                   placeholder="z.B. 0,5"
                   inputMode="decimal"
-                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
+                  className="w-full"
                 />
               </Field>
               <Field label="1% in USD">
@@ -1094,7 +1228,7 @@ export function DailyReviewForm({
                   onChange={(e) => onRValueUsdChange(e.target.value)}
                   placeholder="z.B. 35"
                   inputMode="decimal"
-                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
+                  className="w-full"
                 />
               </Field>
               <Field label="NLV Close (optional)">
@@ -1103,58 +1237,12 @@ export function DailyReviewForm({
                   onChange={(e) => onNlvCloseChange(e.target.value)}
                   placeholder="wird im Gespräch live gezogen"
                   inputMode="decimal"
-                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
+                  className="w-full"
                 />
               </Field>
             </div>
-            <h3>Deine letzten 12 Einstiege</h3>
-            {visual ? <RiskBars entries={snapshot.pulse.map((lot) => ({
-              key: lot.id, label: lot.symbol, sublabel: `${lot.qty > 0 ? "Long" : "Short"} · ${eastern(lot.stamp).slice(0, 10)}`,
-              value: tractionR(lot, snapshot), open: lot.left > 1e-8,
-            }))} onPick={(id) => {
-              const lot = snapshot.pulse.find((entry) => entry.id === id);
-              if (lot) jump(lot.symbol);
-            }} /> : <>
-            <small>
-              Ältester Einstieg links · Teilfills zählen einmal · grün bei
-              profitablem Partial oder Nettogewinn · BE am Einstand
-            </small>
-            <div className="pulses">
-              {snapshot.pulse.map((e) => (
-                <button
-                  key={e.id}
-                  className="bubble"
-                  data-result={e.status}
-                  onClick={() => jump(e.symbol)}
-                  title={
-                    eastern(e.stamp) + " ET · " + e.net.toFixed(2) + " USD"
-                  }
-                >
-                  <b>{e.symbol}</b>
-                  <small>{e.qty > 0 ? "Long" : "Short"}</small>
-                  <small>{e.status}</small>
-                  <small>{eastern(e.stamp).slice(5, 10)}</small>
-                </button>
-              ))}
-            </div>
-            </>}
-            {snapshot.equity && (
-              <EquityCurve series={snapshot.equity} tradeDate={tradeDate} />
-            )}
-            {review.traction_recent_trades && (
-              <>
-                <Field label="Traktion in den letzten 3, 6, 12 Trades?">
-                  <ShadowTextarea
-                    value={tractionRecentTrades}
-                    onChange={onTractionRecentTradesChange}
-                    placeholder={SHADOW_TEXTS.tractionRecentTrades}
-                    rows={2}
-                  />
-                </Field>
-              </>
-            )}
             <Field label="Watchlist">
-              <p className="mb-2 text-xs text-muted-foreground">
+              <p className="mb-2 text-sm text-muted-foreground">
                 {SHADOW_TEXTS.watchlist}
               </p>
               <WatchlistChips
@@ -1163,9 +1251,14 @@ export function DailyReviewForm({
                 onListChange={setWatchlist}
               />
             </Field>
+            {!visual && tractionContent()}
           </Block>
 
-          <Block title="2 · Premarket Plan">
+          {visual && <Block title="Traktion & Equity" {...chapter("d-traction")}>
+            {tractionContent()}
+          </Block>}
+
+          <Block title={t("Premarket Plan", "2 · Premarket Plan")} {...chapter("d-plan")}>
             <Field label="Plan, Gedankengänge & Marktumgebung">
               <ShadowTextarea
                 value={sessionPlan}
@@ -1174,22 +1267,20 @@ export function DailyReviewForm({
                 rows={7}
               />
             </Field>
-            <Extra name="market_context" review={review} />
+            {review.market_context && <Extra name="market_context" review={review} />}
             {review.opportunity_spike && (
-              <>
-                <Field label="Opportunity Spike">
-                  <ShadowTextarea
-                    value={opportunitySpike}
-                    onChange={onOpportunitySpikeChange}
-                    placeholder={SHADOW_TEXTS.opportunitySpike}
-                    rows={2}
-                  />
-                </Field>
-              </>
+              <Field label="Opportunity Spike">
+                <ShadowTextarea
+                  value={opportunitySpike}
+                  onChange={onOpportunitySpikeChange}
+                  placeholder={SHADOW_TEXTS.opportunitySpike}
+                  rows={2}
+                />
+              </Field>
             )}
           </Block>
 
-          <Block title="3 · Morning Temperature">
+          <Block title={t("Morning Temperature", "3 · Morning Temperature")} {...chapter("d-temp")}>
             <Field label="Persönliche Lage / Mentales">
               <ShadowTextarea
                 value={personalState}
@@ -1198,48 +1289,70 @@ export function DailyReviewForm({
               />
             </Field>
             <Field label="Fokus">
-              <select
-                aria-label="Fokus"
-                value={focusLevel}
-                onChange={(e) => onFocusLevelChange(e.target.value)}
-                className="w-full max-w-sm rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
-              >
-                <option value="">—</option>
-                {focusLevel && !["1", "2", "3", "4", "5"].includes(focusLevel) && (
-                  <option value={focusLevel}>{focusLevel} · bisheriger Wert</option>
-                )}
-                <option value="1">1 · Unfokussiert, gedanklich woanders</option>
-                <option value="2">2 · Deutlich eingeschränkt, etwa müde oder abgelenkt</option>
-                <option value="3">3 · Normal</option>
-                <option value="4">4 · Klar und präsent</option>
-                <option value="5">5 · Maximale Stärke</option>
-              </select>
+              {visual ? (
+                <div className="review-focus-scale" role="radiogroup" aria-label="Fokus">
+                  {focusLevel && !["1", "2", "3", "4", "5"].includes(focusLevel) && <span className="review-pill">bisher · {focusLevel}</span>}
+                  {[
+                    ["1", "Unfokussiert, gedanklich woanders"],
+                    ["2", "Deutlich eingeschränkt, etwa müde oder abgelenkt"],
+                    ["3", "Normal"],
+                    ["4", "Klar und präsent"],
+                    ["5", "Maximale Stärke"],
+                  ].map(([level, meaning]) => (
+                    <button key={level} type="button" role="radio" aria-checked={focusLevel === level} title={meaning}
+                      onClick={() => onFocusLevelChange(focusLevel === level ? "" : level)}>
+                      <strong>{level}</strong><small>{meaning}</small>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <select
+                  aria-label="Fokus"
+                  value={focusLevel}
+                  onChange={(e) => onFocusLevelChange(e.target.value)}
+                  className="w-full max-w-sm"
+                >
+                  <option value="">—</option>
+                  {focusLevel && !["1", "2", "3", "4", "5"].includes(focusLevel) && (
+                    <option value={focusLevel}>{focusLevel} · bisheriger Wert</option>
+                  )}
+                  <option value="1">1 · Unfokussiert, gedanklich woanders</option>
+                  <option value="2">2 · Deutlich eingeschränkt, etwa müde oder abgelenkt</option>
+                  <option value="3">3 · Normal</option>
+                  <option value="4">4 · Klar und präsent</option>
+                  <option value="5">5 · Maximale Stärke</option>
+                </select>
+              )}
             </Field>
             <Extra
               name="reminders"
               review={review}
+              value={reminders}
+              onChange={onRemindersChange}
               hint="Woran soll ich noch denken? Was will ich heute bewusst machen?"
             />
-            <div className="space-y-2">
-              <h3 className="font-bold">Fokus für heute</h3>
+            <div className="review-focus-today">
+              <span className="review-field-label">Fokus für heute</span>
               {dailyHabits.length ? (
-                <ul className="list-disc space-y-1 pl-5 text-sm">
+                <ul>
                   {dailyHabits.map(({ behavior }) => <li key={behavior}>{behavior}</li>)}
                 </ul>
               ) : <p className="text-sm text-muted-foreground">Für diese Woche sind noch keine Fokus-Gewohnheiten eingetragen.</p>}
             </div>
           </Block>
         </div>
-        <div hidden={tab !== 1 || reading}>
-          <SectionDivider label="Trading Session" />
 
-          <Block title="4 · Intraday Report Card">
+        <div hidden={tab !== 1 || reading}>
+          {!visual && <SectionDivider label="Trading Session" />}
+
+          <Block title={t("Intraday Report Card", "4 · Intraday Report Card")} {...chapter("d-intraday")}>
             <IntradaySegments value={intradayNote} onChange={setIntradayNote} day={visual ? tradeDate : undefined} />
           </Block>
 
-          <Block title="5 · Trades & Portfolio">
-            <h3>{visual ? "Ausführungen · ET / deutsche Zeit" : "Ausführungen · deutsche Zeit"}</h3>
+          <Block title={t("Trades & Portfolio", "5 · Trades & Portfolio")} {...chapter("d-trades")}>
+            <h3 className="review-subhead">{visual ? "Ausführungen · ET / deutsche Zeit" : "Ausführungen · deutsche Zeit"}</h3>
             {visual && <ExecutionTimeline snapshot={snapshot} pick={jump} />}
+            <div className="review-executions">
             {snapshot.events.map((e) => {
               const action = e.action.startsWith("Entry") ? "NEW"
                 : e.action.startsWith("Add") ? "ADD"
@@ -1262,7 +1375,9 @@ export function DailyReviewForm({
               const offPlan = exceedsTradeRisk(actualPct, planned);
               return (
               <button
+                type="button"
                 className="execution"
+                data-action={action}
                 key={e.id}
                 onClick={() => jump(e.symbol)}
               >
@@ -1272,7 +1387,7 @@ export function DailyReviewForm({
                   })}
                 </span>
                 <span>
-                  <b>{e.symbol} {action}</b>
+                  <b>{e.symbol} <span className="review-action">{action}</span></b>
                   <small className="ml-2 text-muted-foreground" title={e.action}>
                     {Math.abs(e.qty)}
                   </small>
@@ -1296,6 +1411,7 @@ export function DailyReviewForm({
               </button>
               );
             })}
+            </div>
             {tradeDate >= TRADES_FREITEXT_CUTOVER_DATE ? (
               <Field label="Trades und Portfolio Management">
                 <ShadowTextarea
@@ -1308,17 +1424,10 @@ export function DailyReviewForm({
             ) : (
               <>
                 <div className="flex items-center gap-2">
-                  <select
-                    defaultValue="neue_position"
-                    className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
-                  >
+                  <select defaultValue="neue_position">
                     <option value="neue_position">Neue Position</option>
                   </select>
-                  <button
-                    type="button"
-                    onClick={handleAddTradeCard}
-                    className="rounded-md border border-dashed border-border px-3 py-1.5 text-sm text-muted-foreground hover:border-accent hover:text-accent"
-                  >
+                  <button type="button" onClick={handleAddTradeCard}>
                     + Hinzufügen
                   </button>
                 </div>
@@ -1353,45 +1462,74 @@ export function DailyReviewForm({
             )}
           </Block>
         </div>
+
         <div hidden={tab !== 2 || reading}>
-          <SectionDivider label="Postmarket" />
+          {!visual && <SectionDivider label="Postmarket" />}
           {!visual && <SessionPerformance snapshot={snapshot} />}
-          <Block title="6 · Easiest Money · Move des Tages">
-            <p className="text-xs text-muted-foreground">
+          <Block title={t("Easiest Money · Move des Tages", "6 · Easiest Money · Move des Tages")} {...chapter("d-ems")}>
+            <p className="text-sm text-muted-foreground">
               Universum: Ticker aus dem Marktausblick der Woche und den Watchlists bis zu diesem Handelstag.
             </p>
-            <Extra openChart={(symbol) => jump(symbol, true)} name="plays" review={review} />
+            <Extra
+              openChart={(symbol) => jump(symbol, true)}
+              renderChart={visual ? (symbol) => snapshot.local?.charts[symbol] ? (
+                <div className="review-inline-chart">
+                  <Replay
+                    key={`${symbol}-${snapshot.local?.asOf ?? ""}`}
+                    initialDaily
+                    fixedTimeframe={false}
+                    cleanMarks
+                    chart={snapshot.local.charts[symbol]}
+                    day={tradeDate}
+                    symbol={symbol}
+                    events={snapshot.events.filter((event) => event.symbol === symbol)}
+                  />
+                </div>
+              ) : <p className="review-missing">Für {symbol} sind im Kurspaket dieses Tages keine Kursdaten. Der Chart-Tab lädt ihn trotzdem, sobald Daten da sind.</p> : undefined}
+              name="plays"
+              review={review}
+              value={plays}
+              onChange={onPlaysChange}
+            />
           </Block>
-          <Block title="Daily Report Card">
+
+          <Block title={t("Fokus & Guardrails", "Daily Report Card")} {...chapter("d-card")}>
             <div className="space-y-2">
-              <h3 className="font-bold">7 · Fokus</h3>
+              <h3 className="review-subhead">{visual ? "Fokus der Woche" : "7 · Fokus"}</h3>
               <DailyFocusFields habits={dailyHabits}
-                onChange={(habits) => onPostSessionReviewChange(writeDailyFocus(overviewNote, habits))} />
+                onChange={(habits) => onPostSessionReviewChange(writeDailyFocus(overviewNote, habits))}
+                annotate={visual ? (behavior) => {
+                  const keys = coveredHabits(behavior);
+                  if (!keys.length) return null;
+                  return <span className="review-inline review-covered">
+                    {keys.map((key) => {
+                      const status = guardrailLive.get(key);
+                      const rule = DAILY_REVIEW_GUARDRAILS.find((item) => item.key === key)!;
+                      return <span key={key} className="review-pill" data-status={status}
+                        title="Diese Regel wird über den Fokus bewertet und nicht mehr zusätzlich als Guardrail abgefragt.">
+                        ersetzt Guardrail „{guardrailLabel(key, rule.label)}“{status ? ` · bisher ${GUARDRAIL_STATUS_LABELS[status]}` : ""}
+                      </span>;
+                    })}
+                  </span>;
+                } : undefined} />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                8 · Guardrails
-              </label>
-              <div className="space-y-1.5">
+              <h3 className="review-subhead">{visual ? `Guardrails · ${held}/${guardrailRules.length} eingehalten` : "8 · Guardrails"}</h3>
+              <div className="review-guardrails">
                 {DAILY_REVIEW_GUARDRAILS.filter(
                   (g) =>
-                    !["freq_stop", "stop_sacred"].includes(g.key) ||
-                    initialGuardrails.some((r) => r.guardrail_key === g.key),
+                    (!["freq_stop", "stop_sacred"].includes(g.key) ||
+                    initialGuardrails.some((r) => r.guardrail_key === g.key)) && !focusGuardrails.includes(g.key),
                 ).map((g) => (
                   <GuardrailRow
                     key={g.key}
                     reviewId={review.id}
                     guardrailKey={g.key}
-                    label={
-                      g.key === "own_trigger"
-                        ? "Entry abgewartet"
-                        : g.key === "daily_limit"
-                          ? "Vereinbartes Entry-Limit eingehalten"
-                          : g.label
-                    }
+                    label={guardrailLabel(g.key, g.label)}
                     current={initialGuardrails.find(
                       (row) => row.guardrail_key === g.key,
                     )}
+                    onStatus={onGuardrailStatus}
                   />
                 ))}
               </div>
@@ -1404,63 +1542,75 @@ export function DailyReviewForm({
                 />
               </div>
             </div>
-            <Field label="9 · Was ich heute gelernt habe">
-              <ShadowTextarea
-                value={whatWentWell}
-                onChange={onWhatWentWellChange}
-                placeholder={SHADOW_TEXTS.whatWentWell}
-              />
-            </Field>
-            <Field label="10 · Was ich ab heute ändern muss">
-              <ShadowTextarea
-                value={whatToImprove}
-                onChange={onWhatToImproveChange}
-                placeholder={SHADOW_TEXTS.whatToImprove}
-                rows={2}
-              />
-            </Field>
-            <Extra
-              name="doing"
-              label="11 · Doing"
-              review={review}
-              hint="Wie war die Entscheidung mit dem Wissen von damals?"
-            />
-            <Extra
-              name="being"
-              label="12 · Being"
-              review={review}
-              hint="Wie ging es mir und was hat das verändert?"
-            />
-            <Field label="13 · Gesamtüberblick">
+            {!visual && <>
+              <Field label="9 · Was ich heute gelernt habe">
+                <ShadowTextarea value={whatWentWell} onChange={onWhatWentWellChange} placeholder={SHADOW_TEXTS.whatWentWell} />
+              </Field>
+              <Field label="10 · Was ich ab heute ändern muss">
+                <ShadowTextarea value={whatToImprove} onChange={onWhatToImproveChange} placeholder={SHADOW_TEXTS.whatToImprove} rows={2} />
+              </Field>
+              <Extra name="doing" label="11 · Doing" review={review} value={doing} onChange={onDoingChange} hint="Wie war die Entscheidung mit dem Wissen von damals?" />
+              <Extra name="being" label="12 · Being" review={review} value={being} onChange={onBeingChange} hint="Wie ging es mir und was hat das verändert?" />
+              <Field label="13 · Gesamtüberblick">
+                <ShadowTextarea
+                  value={overviewNote}
+                  onChange={(value) => onPostSessionReviewChange(savedHabits ? writeDailyFocus(value, savedHabits) : value)}
+                  placeholder="Meine persönliche Zusammenfassung"
+                />
+              </Field>
+              <Field label="14 · Self Grade">
+                <select value={selfGrade} data-grade={selfGrade} onChange={(e) => onSelfGradeChange(e.target.value)}>
+                  <option value="">—</option>
+                  {selfGrade && !reportGrades.some((grade) => grade === selfGrade) && <option value={selfGrade}>Archiv · {selfGrade}</option>}
+                  {reportGrades.map((grade) => <option key={grade} value={grade}>{grade} · {gradeMeaning[grade]}</option>)}
+                </select>
+              </Field>
+              <GradeLegend />
+            </>}
+          </Block>
+
+          {visual && <Block title="Learnings" {...chapter("d-learn")}>
+            <div className="review-two-col">
+              <Field label={fieldLabel("9", "Was ich heute gelernt habe")}>
+                <ShadowTextarea value={whatWentWell} onChange={onWhatWentWellChange} placeholder={SHADOW_TEXTS.whatWentWell} />
+              </Field>
+              <Field label={fieldLabel("10", "Was ich ab heute ändern muss")}>
+                <ShadowTextarea value={whatToImprove} onChange={onWhatToImproveChange} placeholder={SHADOW_TEXTS.whatToImprove} rows={2} />
+              </Field>
+              <Extra name="doing" label="Doing" review={review} value={doing} onChange={onDoingChange} hint="Wie war die Entscheidung mit dem Wissen von damals?" />
+              <Extra name="being" label="Being" review={review} value={being} onChange={onBeingChange} hint="Wie ging es mir und was hat das verändert?" />
+            </div>
+            {review.what_went_wrong && (
+              <Field label="Was lief nicht gut">
+                <ShadowTextarea value={whatWentWrong} onChange={onWhatWentWrongChange} placeholder={SHADOW_TEXTS.whatWentWrong} />
+              </Field>
+            )}
+          </Block>}
+
+          {visual && <Block title="Abschluss & Note" {...chapter("d-close")}>
+            <Field label="Gesamtüberblick">
               <ShadowTextarea
                 value={overviewNote}
                 onChange={(value) => onPostSessionReviewChange(savedHabits ? writeDailyFocus(value, savedHabits) : value)}
                 placeholder="Meine persönliche Zusammenfassung"
               />
             </Field>
-            <Field label="14 · Self Grade">
-              <select value={selfGrade} data-grade={selfGrade} onChange={(e) => onSelfGradeChange(e.target.value)}
-                className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground">
-                <option value="">—</option>
-                {selfGrade && !reportGrades.some((grade) => grade === selfGrade) && <option value={selfGrade}>Archiv · {selfGrade}</option>}
-                {reportGrades.map((grade) => <option key={grade} value={grade}>{grade} · {gradeMeaning[grade]}</option>)}
-              </select>
-            </Field>
-            <GradeLegend />
-          </Block>
+            <div>
+              <span className="review-field-label">Self Grade</span>
+              <GradePicker label="Self Grade" value={selfGrade} onChange={onSelfGradeChange} />
+              {selfGrade && reportGrades.some((item) => item === selfGrade) && (
+                <p className="mt-2 text-sm text-muted-foreground">{gradeMeaning[selfGrade as keyof typeof gradeMeaning]}</p>
+              )}
+            </div>
+          </Block>}
 
-            {review.what_went_wrong && (
-              <>
-                <Field label="Was lief nicht gut">
-                  <ShadowTextarea
-                    value={whatWentWrong}
-                    onChange={onWhatWentWrongChange}
-                    placeholder={SHADOW_TEXTS.whatWentWrong}
-                  />
-                </Field>
-              </>
-            )}
-          <Block title="15 · Long-Entry-Check · Watchlist">
+          {!visual && review.what_went_wrong && (
+            <Field label="Was lief nicht gut">
+              <ShadowTextarea value={whatWentWrong} onChange={onWhatWentWrongChange} placeholder={SHADOW_TEXTS.whatWentWrong} />
+            </Field>
+          )}
+
+          <Block title={t("Long-Entry-Check · Watchlist", "15 · Long-Entry-Check · Watchlist")} {...chapter("d-entry")}>
             {visual && snapshot.local?.entryChecks?.items.length ? <EntryCheckGrid checks={snapshot.local.entryChecks} /> : snapshot.local?.entryChecks ? (
               <div className="space-y-2">
                 {snapshot.local.entryChecks.items.map(({ ticker, status, entries, fidelity, complete }) => (
@@ -1478,74 +1628,128 @@ export function DailyReviewForm({
             ) : <p className="text-sm text-muted-foreground">Der Entry-Check wird mit dem Kurspaket nach dem regulären Handelsschluss gespeichert.</p>}
           </Block>
 
-          <Block title="16 · AI-Coaching-Fazit">
+          <Block title={t("AI-Coaching-Fazit", "16 · AI-Coaching-Fazit")} {...chapter("d-coach")}>
             <Extra
               name="coach"
               review={review}
+              value={coach}
+              onChange={onCoachChange}
               hint="Separates Coaching einfügen"
             />
           </Block>
         </div>
+
         <div hidden={tab !== 3}>
-          <SectionDivider label="17 · Charts" />
-          <div className="controls">
-            {symbols.map((sym) => (
-              <button
-                key={sym}
-                className={benchmarks.includes(sym) ? "benchmark-ticker" : undefined}
-                aria-pressed={sym === selected}
-                onClick={() => pick(sym)}
-              >
-                {sym}
-              </button>
-            ))}
-          </div>
-          {tab === 3 && selected ? (
-            <Replay
-              key={`${selected}-${snapshot.local?.asOf ?? ""}-${reload}-${chartStart.revision}`}
-              initialDaily={chartStart.daily}
-              fixedTimeframe={false}
-              cleanMarks={visual}
-              chart={snapshot.local?.charts[selected]}
-              day={tradeDate}
-              symbol={selected}
-              events={snapshot.events.filter((e) => e.symbol === selected)}
-            />
-          ) : (
-            <p>Keine Ticker für diesen Tag.</p>
-          )}
+          {!visual && <SectionDivider label="17 · Charts" />}
+          <section className="review-charts">
+            <div className="controls">
+              {symbols.map((sym) => (
+                <button
+                  key={sym}
+                  type="button"
+                  className={benchmarks.includes(sym) ? "benchmark-ticker" : undefined}
+                  aria-pressed={sym === selected}
+                  onClick={() => pick(sym)}
+                >
+                  {sym}
+                </button>
+              ))}
+            </div>
+            {tab === 3 && selected ? (
+              <Replay
+                key={`${selected}-${snapshot.local?.asOf ?? ""}-${reload}-${chartStart.revision}`}
+                initialDaily={chartStart.daily}
+                fixedTimeframe={false}
+                cleanMarks={visual}
+                chart={snapshot.local?.charts[selected]}
+                day={tradeDate}
+                symbol={selected}
+                events={snapshot.events.filter((e) => e.symbol === selected)}
+              />
+            ) : (
+              <p>Keine Ticker für diesen Tag.</p>
+            )}
+          </section>
         </div>
-        <div className="flex items-center justify-end gap-3 pt-2">
+        <div className="review-export">
           {markdownState.status === "error" ? (
             <span className="text-xs text-negative">
               {markdownState.message}
             </span>
           ) : null}
-          <button onClick={() => download(true)}>JSON</button>
-          <button onClick={() => download(false)}>Markdown</button>
           {markdownState.status === "copied" ? (
             <span className="text-xs text-positive">
               In Zwischenablage kopiert
             </span>
           ) : null}
+          <button type="button" onClick={() => download(true)}>JSON</button>
+          <button type="button" onClick={() => download(false)}>Markdown</button>
           <button
             type="button"
             onClick={handleCopyMarkdown}
             disabled={markdownState.status === "loading"}
-            className="rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:border-accent hover:text-accent disabled:opacity-50"
           >
             Markdown kopieren
           </button>
-          <a
-            href={`/daily-review/pdf?date=${tradeDate}`}
-            className="rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:border-accent hover:text-accent"
-          >
+          <a href={`/daily-review/pdf?date=${tradeDate}`}>
             PDF exportieren
           </a>
         </div>
       </div>
     </SaveStatusContext.Provider>
   );
+
+  // Plain render helper (not a component), so the equity chart keeps its
+  // state across re-renders while typing elsewhere on the page.
+  function tractionContent() {
+    return <>
+      <h3 className="review-subhead">Deine letzten 12 Einstiege</h3>
+      {visual ? <RiskBars entries={snapshot.pulse.map((lot) => ({
+        key: lot.id, label: lot.symbol, sublabel: `${lot.qty > 0 ? "Long" : "Short"} · ${eastern(lot.stamp).slice(0, 10)}`,
+        value: tractionR(lot, snapshot), open: lot.left > 1e-8,
+      }))} onPick={(id) => {
+        const lot = snapshot.pulse.find((entry) => entry.id === id);
+        if (lot) jump(lot.symbol);
+      }} /> : <>
+        <small>
+          Ältester Einstieg links · Teilfills zählen einmal · grün bei
+          profitablem Partial oder Nettogewinn · BE am Einstand
+        </small>
+        <div className="pulses">
+          {snapshot.pulse.map((e) => (
+            <button
+              key={e.id}
+              type="button"
+              className="bubble"
+              data-result={e.status}
+              onClick={() => jump(e.symbol)}
+              title={
+                eastern(e.stamp) + " ET · " + e.net.toFixed(2) + " USD"
+              }
+            >
+              <b>{e.symbol}</b>
+              <small>{e.qty > 0 ? "Long" : "Short"}</small>
+              <small>{e.status}</small>
+              <small>{eastern(e.stamp).slice(5, 10)}</small>
+            </button>
+          ))}
+        </div>
+      </>}
+      {snapshot.equity && (
+        <EquityCurve series={snapshot.equity} tradeDate={tradeDate} />
+      )}
+      {review.traction_recent_trades && (
+        <Field label="Traktion in den letzten 3, 6, 12 Trades?">
+          <ShadowTextarea
+            value={tractionRecentTrades}
+            onChange={onTractionRecentTradesChange}
+            placeholder={SHADOW_TEXTS.tractionRecentTrades}
+            rows={2}
+          />
+        </Field>
+      )}
+    </>;
+  }
 }
 
 // Helpers used only above — split out so the hooks accept an explicit

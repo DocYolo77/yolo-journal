@@ -60,8 +60,7 @@ export function EquityCurve({
   >("year");
   const values = points.map((point) => point.value);
   const upgraded = tradeDate >= visualDailyStart;
-  let highWater = -Infinity;
-  const peaks = values.map((value) => highWater = Math.max(value, highWater));
+  const peaks = values.reduce<number[]>((acc, value) => [...acc, Math.max(value, acc.at(-1) ?? -Infinity)], []);
   const lines = [values, ema(values, 10), ema(values, 20)];
   const last = points.length - 1;
   const year = tradeDate.slice(0, 4);

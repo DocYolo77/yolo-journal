@@ -11,20 +11,22 @@
   --accent-foreground: #ffffff;
   --positive: #22c55e;
   --negative: #ef4444;
+  --border-strong: #34343b;
 }
 
 body[data-theme="sand"] {
   color-scheme: light;
-  --background: #f5ede1;
-  --surface: #fffcf6;
-  --surface-hover: #f1e2cd;
-  --border: #cbbb9f;
-  --foreground: #221e18;
-  --muted-foreground: #665747;
-  --accent: #85541d;
+  --background: #f5efe4;
+  --surface: #fcfaf6;
+  --surface-hover: #f1e8d9;
+  --border: #e4d9c6;
+  --border-strong: #d6c7ad;
+  --foreground: #2a2420;
+  --muted-foreground: #6b6155;
+  --accent: #7b5a2b;
   --accent-foreground: #fffaf0;
-  --positive: #186648;
-  --negative: #a02920;
+  --positive: #2e7a4c;
+  --negative: #b0392c;
 }
 
 body[data-theme="dark"] {
@@ -44,11 +46,13 @@ body[data-theme="dark"] {
   --color-accent-foreground: var(--accent-foreground);
   --color-positive: var(--positive);
   --color-negative: var(--negative);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-inter), var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
 }

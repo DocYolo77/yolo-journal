@@ -21,6 +21,11 @@ import { berlinTime, eastern } from "@/lib/review-engine";
 import type { WeeklyChart, WeeklyEntry } from "./weekly-charts";
 import { WeeklyCharts } from "./weekly-charts";
 import { StudyChart } from "./study-chart";
+import { TradeGallery } from "./trade-gallery";
+import { Chapter } from "@/components/review/chapter";
+import { SectionNav } from "@/components/review/section-nav";
+import { GradePicker } from "@/components/review/grade-picker";
+import { ReviewTimer } from "@/components/review/review-timer";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useTransition } from "react";
 import type {
   WeeklyRegime,
@@ -97,9 +102,9 @@ function useSaveStatusState() {
 }
 
 function SaveStatusIndicator({ status, error }: { status: SaveStatus; error: string | null }) {
-  if (status === "idle") return <span className="text-xs text-muted-foreground">&nbsp;</span>;
+  if (status === "idle") return <span className="review-save">&nbsp;</span>;
   const label = status === "saving" ? "Speichert…" : status === "error" ? error ?? "Fehler beim Speichern" : "Gespeichert";
-  return <span className={`text-xs ${status === "error" ? "text-negative" : "text-muted-foreground"}`}>{label}</span>;
+  return <span className="review-save" data-state={status} role="status">{label}</span>;
 }
 
 const DEBOUNCE_MS = 800;
@@ -121,31 +126,44 @@ function ShadowTextarea({
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
       rows={rows}
-      className="w-full resize-y rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
+      className="w-full resize-y"
     />
   );
 }
 
-const inputClass =
-  "w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none";
+const inputClass = "w-full";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="mb-1 block text-xs font-medium text-muted-foreground">{label}</label>
+      <label className="review-field-label">{label}</label>
       {children}
     </div>
   );
 }
 
-function Block({ title, children }: { title: string; children: React.ReactNode }) {
+function Block({ title, children, id, step, done, auto, summary, defaultOpen }: {
+  title: string;
+  children: React.ReactNode;
+  id?: string;
+  step?: number;
+  done?: boolean;
+  auto?: boolean;
+  summary?: React.ReactNode;
+  defaultOpen?: boolean;
+}) {
   return (
-    <section id={`weekly-block-${title.split(" ")[0].replace(".", "")}`} className="scroll-mt-4 rounded-lg border-2 border-foreground/30 bg-surface/40 p-4">
-      <h2 className="mb-4 border-b border-foreground/15 pb-2 text-base font-bold text-foreground">{title}</h2>
-      <div className="space-y-4">{children}</div>
-    </section>
+    <Chapter id={id ?? `weekly-block-${title.split(" ")[0].replace(".", "")}`} step={step} title={title} done={done} auto={auto}
+      summary={summary} defaultOpen={defaultOpen}>
+      {children}
+    </Chapter>
   );
 }
+
+const clip = (value: string | null | undefined, length = 110) => {
+  const text = (value ?? "").replace(/\s+/g, " ").trim();
+  return text.length > length ? text.slice(0, length - 1) + "…" : text;
+};
 
 function ChartLinkPreview({ url }: { url: string }) {
   if (!url) return null;
@@ -302,7 +320,7 @@ function WeeklyTradeCard({
   const { recap, assessment } = splitWeeklyTradeNotes(trade.verlauf);
 
   return (
-    <div className="space-y-3 rounded-md border-2 border-foreground/20 bg-background p-3">
+    <div className="review-card">
       <div className="flex items-center justify-between gap-2">
         <input
           list={`weekly-ticker-suggestions-${trade.id}`}
@@ -363,54 +381,18 @@ function WeeklyTradeCard({
         <ShadowTextarea value={recap} onChange={(v) => handleFieldChange("verlauf", joinWeeklyTradeNotes(v, assessment))} placeholder="" />
       </Field>
 
-      <section className="space-y-3 border-t-2 border-foreground/30 pt-4">
-        <h4 className="text-base font-bold">Beurteilung mit Abstand</h4>
+      <section className="review-card-section">
+        <h4 className="review-subhead">Beurteilung mit Abstand</h4>
         <Field label="Mein Rückblick zum Wochenschluss">
           <ShadowTextarea value={assessment} onChange={(v) => handleFieldChange("verlauf", joinWeeklyTradeNotes(recap, v))} placeholder="" />
         </Field>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Field label="Grade Selektion">
-            <select
-              defaultValue={trade.grade_selektion ?? ""}
-              onChange={(e) => handleFieldChange("grade_selektion", e.target.value)}
-              className={inputClass}
-            >
-              <option value="">—</option>
-              {WEEKLY_TRADE_GRADE_OPTIONS.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Grade Entry">
-            <select
-              defaultValue={trade.grade_entry ?? ""}
-              onChange={(e) => handleFieldChange("grade_entry", e.target.value)}
-              className={inputClass}
-            >
-              <option value="">—</option>
-              {WEEKLY_TRADE_GRADE_OPTIONS.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Grade Management">
-            <select
-              defaultValue={trade.grade_management ?? ""}
-              onChange={(e) => handleFieldChange("grade_management", e.target.value)}
-              className={inputClass}
-            >
-              <option value="">—</option>
-              {WEEKLY_TRADE_GRADE_OPTIONS.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
-          </Field>
+        <div className="review-trade-grade-grid">
+          {([["grade_selektion", "Grade Selektion"], ["grade_entry", "Grade Entry"], ["grade_management", "Grade Management"]] as const).map(([field, label]) => (
+            <div key={field}>
+              <span className="review-field-label">{label}</span>
+              <GradePicker label={label} value={trade[field] ?? ""} options={WEEKLY_TRADE_GRADE_OPTIONS} onChange={(value) => handleFieldChange(field, value)} />
+            </div>
+          ))}
         </div>
 
         <Field label="Prozess vs. Ergebnis">
@@ -467,7 +449,7 @@ function MissedCard({
   );
 
   return (
-    <div className="space-y-3 rounded-md border-2 border-foreground/20 bg-background p-3">
+    <div className="review-card">
       <div className="flex items-center justify-between gap-2">
         <input
           list={`missed-ticker-suggestions-${card.id}`}
@@ -509,6 +491,7 @@ function DemonRow({
   current,
   onChange,
   visual = false,
+  mode = "full",
 }: {
   reviewId: string;
   demonKey: string;
@@ -516,6 +499,7 @@ function DemonRow({
   current: { aktiv: boolean; text: string };
   onChange: (key: string, next: { aktiv: boolean; text: string }) => void;
   visual?: boolean;
+  mode?: "full" | "chip" | "text";
 }) {
   const { reportSaving, reportDone } = useReportSave();
   const textTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -536,8 +520,17 @@ function DemonRow({
     }, DEBOUNCE_MS);
   }
 
+  if (mode === "chip") {
+    return <button type="button" className="review-toggle" aria-pressed={current.aktiv} onClick={toggleAktiv}>{label}</button>;
+  }
+  if (mode === "text") {
+    return <label className="review-demon-text">
+      <span>{label}</span>
+      <input value={current.text} onChange={(e) => handleText(e.target.value)} placeholder="Wo / wie" className={inputClass} />
+    </label>;
+  }
   return (
-    <div className="space-y-2 rounded-md border-2 border-foreground/20 bg-background p-2.5">
+    <div className="review-card">
       {visual ? <button type="button" className="review-pill" data-tone={current.aktiv ? "amber" : undefined}
         aria-pressed={current.aktiv} onClick={toggleAktiv}>{label}</button> : <label className="flex items-center gap-2 text-sm text-foreground">
         <input type="checkbox" checked={current.aktiv} onChange={toggleAktiv} className="h-4 w-4" />
@@ -562,9 +555,9 @@ function RoleRow({
   onTextChange: (next: string) => void;
 }) {
   return (
-    <div className="space-y-2 rounded-md border-2 border-foreground/20 bg-background p-2.5">
+    <div className="review-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm text-foreground">{label}</span>
+        <span className="text-sm font-semibold text-foreground">{label}</span>
         <ToggleYesNo value={value} onChange={onValueChange} />
       </div>
       <input value={text} onChange={(e) => onTextChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.rolleWarum} className={inputClass} />
@@ -588,7 +581,11 @@ export function WeeklyReviewForm({
   previousFocus,
   earlierFocus,
   demonHistory,
+  dailyLearnings = [],
+  reviewSeconds = 0,
 }: {
+  dailyLearnings?: WeeklyReviewData["dailyLearnings"];
+  reviewSeconds?: number;
   previousFocus: WeeklyFocus | null;
   earlierFocus: WeeklyFocus | null;
   demonHistory: DemonWeek[];
@@ -914,11 +911,12 @@ export function WeeklyReviewForm({
       ["Hauptbefund", hauptbefund], ["Research", researchFragen], ["Wochen-Watchlist", coverage.watchlist.join(", ")],
       ["Gehandelt", coverage.traded.join(", ")], ["Shadowlist", coverage.shadowlist.join(", ")],
     ] },
-    { title: "Easiest Money Studies", id: "weekly-block-6", fields: [
+    { title: "Studien der Woche", id: "weekly-block-6", fields: [
       ...studies.map((study) => [study.ticker, study.note] as const),
-      ...missed.map((item) => [item.ticker, item.text] as const), ["Was will ich visuell internalisieren?", gemeinsameEigenschaften],
+      ...missed.map((item) => [item.ticker, item.text] as const),
+      [goodTradeTicker ? `Bester eigener Trade · ${goodTradeTicker}` : "Bester eigener Trade", goodTradeText],
+      ["Was will ich visuell internalisieren?", gemeinsameEigenschaften],
     ] },
-    { title: "Bester Prozess der Woche", id: "weekly-block-7", fields: [[goodTradeTicker, goodTradeText]] },
     { title: "Fokus", id: "weekly-block-Fokus", fields: [["Gelernt", focusRead?.learned], ["Was ich ändere", focusRead?.changes]],
       content: focusRead?.habits.some((row) => row.behavior) ? <ul className="review-focus-read">{focusRead.habits.filter((row) => row.behavior).map((row, i) =>
         <li key={i}><strong>{row.behavior}</strong> {row.grade && <GradeChip grade={row.grade} />} {row.reflection} {row.decision}</li>)}</ul> : undefined },
@@ -926,22 +924,64 @@ export function WeeklyReviewForm({
       ["Stockpicker", rolleStockpickerText], ["Allocator", rolleAllocatorText], ["Operator", rolleOperatorText], ["Begründung", weeklyGrade.note],
     ], content: weeklyGrade.grade ? <GradeChip grade={weeklyGrade.grade} /> : undefined },
   ];
+  function handleGrade(id: string, field: "grade_selektion" | "grade_entry" | "grade_management", value: string) {
+    const patch = { [field]: value || null } as Partial<WeeklyReviewTradeRow>;
+    handleUpdateTradeCard(id, patch);
+    saveStatusState.reportSaving();
+    void updateWeeklyTradeCardAction(id, patch).then((result) => saveStatusState.reportDone(result.error));
+  }
+
+  const statEntries = statistics?.entries ?? [];
+  const ratedEntries = entries.filter((entry) => {
+    const trade = trades.find((item) => item.id === entry.id);
+    return trade && trade.grade_selektion && trade.grade_entry && trade.grade_management;
+  }).length;
+  const closedR = statEntries.filter((entry) => !entry.open && entry.r != null);
+  const worstSuggestion = closedR.length ? closedR.reduce((worst, entry) => (entry.r! < worst.r! ? entry : worst)) : null;
+  const focusValues = dailyMental.flatMap((row) => (row.focus == null ? [] : [Number(row.focus)]));
+  const focusAverage = focusValues.length ? focusValues.reduce((sum, value) => sum + value, 0) / focusValues.length : null;
+  const activeDemons = WEEKLY_DEMON_ITEMS.filter((item) => demonState[item.key]?.aktiv);
+  const demonTexts = WEEKLY_DEMON_ITEMS.filter((item) => demonState[item.key]?.aktiv || demonState[item.key]?.text);
+  const studyCount = studies.length + missed.length;
+  const focusHabits = focus.habits.filter((habit) => habit.behavior.trim());
+  const chapterList = [
+    { id: "weekly-block-1", label: "Performance", auto: true, done: Boolean(statistics),
+      summary: performance ? "Kennzahlen, Equity und Traktion der Woche" : undefined },
+    { id: "weekly-block-2", label: "Markt", done: Boolean(regime && satzDerWoche.trim()),
+      summary: [regime, clip(satzDerWoche, 90)].filter(Boolean).join(" · ") },
+    { id: "weekly-block-3", label: "Mentales & Demons", done: Boolean((mentalTags.length || activeDemons.length) && (editableFields[0].editable.trim() || editableFields[1].editable.trim())),
+      summary: [...mentalTags, ...activeDemons.map((item) => item.label)].join(" · ") },
+    { id: "weekly-block-4", label: "Trade-Review", done: entries.length > 0 && ratedEntries === entries.length,
+      summary: `${ratedEntries}/${entries.length} Trades bewertet` },
+    { id: "weekly-block-5", label: "Stock Selection", done: Boolean(hauptbefund.trim()), summary: clip(hauptbefund) },
+    { id: "weekly-block-6", label: "Studien der Woche", done: Boolean(studyCount && (editableFields[2].editable.trim() || editableFields[4].editable.trim())),
+      summary: [studyCount ? `${studyCount} Studien` : "", goodTradeTicker && `Bester eigener Trade: ${goodTradeTicker}`].filter(Boolean).join(" · ") },
+    { id: "weekly-block-Fokus", label: "Fokus & Learnings", done: Boolean(focusHabits.length && focusHabits.every((habit) => habit.grade) && focus.learned.trim()),
+      summary: focusHabits.map((habit) => `${habit.behavior}${habit.grade ? ` (${habit.grade})` : ""}`).join(" · ") },
+    { id: "weekly-block-8", label: "Rollen & Note", done: Boolean(weeklyGrade.grade),
+      summary: weeklyGrade.grade ? `Note ${weeklyGrade.grade}${weeklyGrade.note ? " · " + clip(weeklyGrade.note, 80) : ""}` : undefined },
+  ];
+  const chapter = (id: string) => {
+    const index = chapterList.findIndex((item) => item.id === id);
+    const item = chapterList[index];
+    return { id, step: visual ? index + 1 : undefined, done: visual ? item.done : undefined, auto: visual ? item.auto : undefined,
+      summary: item.summary || undefined, defaultOpen: !visual || Boolean(item.auto) || !item.done };
+  };
+
   return (
     <SaveStatusContext.Provider value={contextValue}>
-      <div className={visual ? "space-y-4 sand-review review-v2 weekly-visual" : "space-y-4"}>
-        <div className="flex items-center justify-end">
-          <SaveStatusIndicator status={saveStatusState.status} error={saveStatusState.error} />
-          {visual && <button type="button" className="ml-3" aria-pressed={reading} onClick={() => setReading(!reading)}>{reading ? "Bearbeiten" : "Lesen"}</button>}
-        </div>
+      <div className={visual ? "sand-review review-v2 weekly-visual" : "sand-review"}>
+        <SectionNav
+          label="Abschnitte im Weekly Review"
+          chapters={reading ? [] : chapterList.map(({ id, label, done, auto }) => ({ id, label, done, auto }))}
+          right={<>
+            <SaveStatusIndicator status={saveStatusState.status} error={saveStatusState.error} />
+            {visual && <ReviewTimer day={review.week_start} area="weekly" initialSeconds={reviewSeconds} />}
+            {visual && <button type="button" aria-pressed={reading} onClick={() => setReading(!reading)}>{reading ? "Bearbeiten" : "Lesen"}</button>}
+          </>}
+        />
 
-        <nav aria-label="Abschnitte im Weekly Review" className="flex flex-wrap gap-2 rounded-lg border-2 border-foreground/30 p-3 text-sm">
-          {["Performance", "Markt", "Mentales & Demon Finder", "Trade-Karten", "Stock Selection & Coverage", "Easiest Money Studies", "Bester Prozess", "Rollen & Note"].map((label, index) => (
-            <a key={label} href={`#weekly-block-${index + 1}`} className="rounded px-2 py-1 font-medium hover:bg-surface-hover hover:underline">{label}</a>
-          ))}
-          <a href="#weekly-block-Fokus" className="rounded px-2 py-1 font-medium hover:bg-surface-hover hover:underline">Fokus</a>
-        </nav>
-
-        <Block title="1. Performance, Kennzahlen und Statistik">
+        <Block title={visual ? "Performance & Statistik" : "1. Performance, Kennzahlen und Statistik"} {...chapter("weekly-block-1")}>
           <WeeklyPerformance week={review.week_start} days={dailyPerformance} statistics={statistics} />
           {historical("performance", "Kennzahlen aus dem Archiv")}
           {historical("source", "Originalquelle und weitere Archivnotizen")}
@@ -949,108 +989,120 @@ export function WeeklyReviewForm({
 
         {reading && <ReviewReading groups={readingGroups} />}
         <div hidden={reading}>
-        <Block title="2 · Marktumgebung">
+        <Block title={visual ? "Marktumgebung" : "2 · Marktumgebung"} {...chapter("weekly-block-2")}>
           {historical("market", "Marktumfeld aus dem Archiv")}
           <Field label="Regime">
-            <select value={regime ?? ""} onChange={(e) => handleRegimeChange(e.target.value)} className={inputClass}>
-              <option value="">—</option>
-              {WEEKLY_REGIME_OPTIONS.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
+            {visual ? (
+              <div className="review-chipset" role="radiogroup" aria-label="Regime">
+                {WEEKLY_REGIME_OPTIONS.map((option) => (
+                  <button key={option} type="button" role="radio" className="review-toggle" aria-checked={regime === option}
+                    onClick={() => handleRegimeChange(regime === option ? "" : option)}>{option}</button>
+                ))}
+              </div>
+            ) : (
+              <select value={regime ?? ""} onChange={(e) => handleRegimeChange(e.target.value)} className={inputClass}>
+                <option value="">—</option>
+                {WEEKLY_REGIME_OPTIONS.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            )}
           </Field>
-          <div className="flex flex-wrap items-end gap-4">
-            <Field label="Bias-Flip">
-              <ToggleYesNo value={biasFlip} onChange={onBiasFlipChange} />
-            </Field>
-            <div className="min-w-48 flex-1">
-              <input
-                value={biasFlipText}
-                onChange={(e) => onBiasFlipTextChange(e.target.value)}
-                placeholder={WEEKLY_SHADOW_TEXTS.biasFlipText}
-                className={inputClass}
-              />
+          <div className="review-two-col">
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label="Bias-Flip">
+                <ToggleYesNo value={biasFlip} onChange={onBiasFlipChange} />
+              </Field>
+              <div className="min-w-48 flex-1">
+                <input
+                  value={biasFlipText}
+                  onChange={(e) => onBiasFlipTextChange(e.target.value)}
+                  placeholder={WEEKLY_SHADOW_TEXTS.biasFlipText}
+                  className={inputClass}
+                />
+              </div>
             </div>
+            <Field label="Leadership">
+              <input value={leadership} onChange={(e) => onLeadershipChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.leadership} className={inputClass} />
+            </Field>
           </div>
-          <Field label="Leadership">
-            <input value={leadership} onChange={(e) => onLeadershipChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.leadership} className={inputClass} />
-          </Field>
           <Field label="Kommentar zum Wochenverlauf">
             <ShadowTextarea value={satzDerWoche} onChange={onSatzDerWocheChange} placeholder="" rows={3} />
           </Field>
         </Block>
 
-        <Block title="3 · Mentaler Zustand & Demon Finder">
+        <Block title={visual ? "Mentales & Demon Finder" : "3 · Mentaler Zustand & Demon Finder"} {...chapter("weekly-block-3")}>
           {mentalVisuals}
           {historical("mental", "Verhalten und Fehlermuster aus dem Archiv")}
-          <Field label="Wo habe ich selbst die größten Brüche und Probleme gesehen?">
-            <ShadowTextarea value={editableFields[0].editable} onChange={editableFields[0].change} placeholder={WEEKLY_SHADOW_TEXTS.bruecke} />
-          </Field>
-          <Field label="Tags">
-            <div className="flex flex-wrap gap-1.5">
-              {WEEKLY_MENTAL_TAGS.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => toggleMentalTag(tag)}
-                  className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
-                    mentalTags.includes(tag)
-                      ? "border-accent bg-accent/10 text-accent"
-                      : "border-border text-muted-foreground hover:border-accent/40 hover:text-foreground"
-                  }`}
-                >
-                  {tag}
-                </button>
-              ))}
-            </div>
-          </Field>
-          <Field label="Fokus (1 = Unfokussiert · 5 = Maximale Stärke, halbe Schritte erlaubt)">
-            <input value={fokus} onChange={(e) => onFokusChange(e.target.value)} placeholder="1–5" inputMode="decimal" className="w-32 rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none" />
-          </Field>
-          <Field label="Hat der Zustand Entscheidungen beeinflusst — wo konkret?">
-            <ShadowTextarea value={editableFields[1].editable} onChange={editableFields[1].change} placeholder={WEEKLY_SHADOW_TEXTS.mentalText} />
-          </Field>
-          <section className="space-y-2 border-t-2 border-foreground/30 pt-3">
-            <h3 className="font-bold">Mentale Notizen aus den Daily Reviews</h3>
-            {dailyMental.length ? dailyMental.map((note) => (
-              <article key={note.day} className="space-y-1 rounded-md border border-border p-3 text-sm">
-                <a className="font-semibold underline" href={`/daily-review?date=${note.day}`}>{note.day}</a>
-                {note.focus !== null && <span className="ml-2">Fokus {note.focus}/5</span>}
-                {note.state && <p className="whitespace-pre-wrap">{note.state}</p>}
-                {note.being && <p className="whitespace-pre-wrap">Being · {note.being}</p>}
-              </article>
-            )) : <p className="text-sm text-muted-foreground">Für diese Woche sind keine mentalen Tagesnotizen eingetragen.</p>}
-          </section>
-          <section className="space-y-3 border-t-2 border-foreground/30 pt-3">
-            <h3 className="font-bold">Demon Finder</h3>
-          <div className="space-y-2">
-            {WEEKLY_DEMON_ITEMS.map((item) => (
-              <DemonRow
-                key={item.key}
-                reviewId={review.id}
-                demonKey={item.key}
-                label={item.label}
-                current={demonState[item.key]}
-                onChange={handleDemonChange}
-                visual={visual}
-              />
-            ))}
+          <div className={visual ? "review-two-col" : "space-y-4"}>
+            <Field label="Wo habe ich selbst die größten Brüche und Probleme gesehen?">
+              <ShadowTextarea value={editableFields[0].editable} onChange={editableFields[0].change} placeholder={WEEKLY_SHADOW_TEXTS.bruecke} />
+            </Field>
+            <Field label="Hat der Zustand Entscheidungen beeinflusst — wo konkret?">
+              <ShadowTextarea value={editableFields[1].editable} onChange={editableFields[1].change} placeholder={WEEKLY_SHADOW_TEXTS.mentalText} />
+            </Field>
           </div>
-          <Field label="Worst Trade — Ticker">
-            <input
-              list="worst-trade-ticker-suggestions"
-              value={worstTradeTicker}
-              onChange={(e) => onWorstTradeTickerChange(normalizeTicker(e.target.value))}
-              className={inputClass}
-            />
-            <datalist id="worst-trade-ticker-suggestions">
-              {tickerSuggestions.map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
-          </Field>
+          <div className="review-mood">
+            <div>
+              <span className="review-field-label">{visual ? "Gefühl · was war da?" : "Tags"}</span>
+              <div className="review-chipset">
+                {WEEKLY_MENTAL_TAGS.map((tag) => (
+                  <button key={tag} type="button" className="review-toggle" aria-pressed={mentalTags.includes(tag)} onClick={() => toggleMentalTag(tag)}>
+                    {tag}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <span className="review-field-label">{visual ? "Verhalten · Demon Finder" : "Demon Finder"}</span>
+              <div className="review-chipset">
+                {WEEKLY_DEMON_ITEMS.map((item) => (
+                  <DemonRow key={item.key} mode="chip" reviewId={review.id} demonKey={item.key} label={item.label}
+                    current={demonState[item.key]} onChange={handleDemonChange} visual={visual} />
+                ))}
+              </div>
+              {demonTexts.length > 0 && <div className="review-demon-texts">
+                {demonTexts.map((item) => (
+                  <DemonRow key={item.key} mode="text" reviewId={review.id} demonKey={item.key} label={item.label}
+                    current={demonState[item.key]} onChange={handleDemonChange} visual={visual} />
+                ))}
+              </div>}
+            </div>
+          </div>
+          <div className="review-two-col">
+            <Field label="Fokus der Woche (1 = Unfokussiert · 5 = Maximale Stärke, halbe Schritte erlaubt)">
+              <div className="review-inline">
+                <input value={fokus} onChange={(e) => onFokusChange(e.target.value)} placeholder={focusAverage == null ? "1–5" : decimalFocus(focusAverage)} inputMode="decimal" className="w-24" />
+                {focusAverage != null && <span className="text-sm text-muted-foreground">Ø aus den Dailies {decimalFocus(focusAverage)}</span>}
+                {focusAverage != null && !fokus && <button type="button" onClick={() => onFokusChange(decimalFocus(focusAverage))}>Übernehmen</button>}
+              </div>
+            </Field>
+            <div>
+              <span className="review-field-label">Worst Trade</span>
+              <div className="review-inline">
+                <input
+                  list="worst-trade-ticker-suggestions"
+                  aria-label="Worst Trade — Ticker"
+                  value={worstTradeTicker}
+                  onChange={(e) => onWorstTradeTickerChange(normalizeTicker(e.target.value))}
+                  placeholder="Ticker"
+                  className="w-32"
+                />
+                {worstSuggestion && worstSuggestion.ticker !== worstTradeTicker && (
+                  <button type="button" onClick={() => onWorstTradeTickerChange(worstSuggestion.ticker)}>
+                    Vorschlag: {worstSuggestion.ticker} ({signedR(worstSuggestion.r!)}) übernehmen
+                  </button>
+                )}
+              </div>
+              <datalist id="worst-trade-ticker-suggestions">
+                {tickerSuggestions.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            </div>
+          </div>
           <Field label="Was hätte stattdessen passieren müssen?">
             <ShadowTextarea value={editableFields[3].editable} onChange={editableFields[3].change} placeholder={WEEKLY_SHADOW_TEXTS.worstTradeText} rows={2} />
           </Field>
@@ -1067,110 +1119,112 @@ export function WeeklyReviewForm({
               />
             </div>
           </div>
-          </section>
+          <details className="review-fold">
+            <summary>Mentale Notizen aus den Daily Reviews ({dailyMental.length})</summary>
+            <div className="review-notes">
+              {dailyMental.length ? dailyMental.map((note) => (
+                <article key={note.day}>
+                  <header><a className="review-link" href={`/daily-review?date=${note.day}`}>{weekdayLabel(note.day)}</a>
+                    {note.focus !== null && <span className="review-pill">Fokus {note.focus}/5</span>}</header>
+                  {note.state && <p>{note.state}</p>}
+                  {note.being && <p><strong>Being · </strong>{note.being}</p>}
+                </article>
+              )) : <p className="text-sm text-muted-foreground">Für diese Woche sind keine mentalen Tagesnotizen eingetragen.</p>}
+            </div>
+          </details>
         </Block>
 
-        <Block title="4 · Trade-Karten">
+        <Block title={visual ? "Trade-Review" : "4 · Trade-Karten"} {...chapter("weekly-block-4")}>
           {historical("trades", "Trade-Auswertung aus dem Archiv")}
-          <div className="space-y-3">
-            {Array.from(new Set(entries.map((entry) => entry.ticker))).map((ticker) => {
-              const tickerEntries = entries.filter((entry) => entry.ticker === ticker);
-              const tickerCharts = (charts ?? []).filter((chart) => chart.ticker === ticker);
-              const latest = tickerCharts.findLast((chart) => chart.chart?.daily.length);
-              return (
-                <details key={ticker} className="rounded-md border-2 border-foreground/20 bg-background p-3">
-                  <summary className="cursor-pointer font-bold">{ticker} · {tickerEntries.length} {tickerEntries.length === 1 ? "Einstieg" : "Einstiege"}</summary>
-                  <div className="sand-review mt-3 space-y-4">
-                    {latest ? <Replay day={latest.day} symbol={ticker} initialDaily chart={latest.chart} cleanMarks={visual}
-                      events={tickerCharts.flatMap((chart) => chart.events)} />
-                      : <p className="text-sm">Daily-Kursdaten fehlen im Import.</p>}
-                    {tickerEntries.map((entry) => {
-                      const chart = tickerCharts.find((item) => item.day === entry.day);
-                      const trade = trades.find((item) => item.id === entry.id);
-                      const exits = tickerCharts.flatMap((item) => item.events)
-                        .filter((event) => event.closedEntries.includes(entry.fill.id))
-                        .map((event) => ({ ...event, action: weeklyExitLabel(event) }));
-                      const sameSession = exits.filter((event) => eastern(event.stamp).startsWith(entry.day));
-                      return (
-                        <section key={entry.id} className="space-y-3">
-                          <h3>{eastern(entry.fill.stamp)} ET · {entry.fill.action} {visual && <small>{berlinTime(entry.fill.stamp)} DE</small>}</h3>
-                          {chart?.chart?.m5.length ? <Replay day={entry.day} symbol={ticker} entryStamp={entry.fill.stamp}
-                            chart={chart.chart} events={[entry.fill, ...sameSession]} cleanMarks={visual} />
-                            : <p className="text-sm">m5-Kursdaten fehlen im Import.</p>}
-                          {exits.length > 0 && <ul className="space-y-1 text-sm">
-                            {exits.map((exit) => <li key={exit.id} className={exit.action === "Stop-Out" ? "font-semibold text-negative" : ""}>
-                              {eastern(exit.stamp)} ET · {exit.action} · {exit.price.toFixed(3)} USD {visual && <small>{berlinTime(exit.stamp)} DE</small>}
-                              {!eastern(exit.stamp).startsWith(entry.day) && <> · <a className="underline" href={`/daily-review?date=${eastern(exit.stamp).slice(0, 10)}`}>Exit-Session öffnen</a></>}
-                            </li>)}
-                          </ul>}
-                          {trade && <WeeklyTradeCard trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} />}
-                        </section>
-                      );
-                    })}
-                  </div>
-                </details>
-              );
-            })}
-            {trades.filter((trade) => !entries.some((entry) => entry.id === trade.id)).map((trade) => (
-              <details key={trade.id} className="rounded-md border-2 border-foreground/20 bg-background p-3" open={!trade.ticker}>
-                <summary className="cursor-pointer font-bold">{trade.ticker || "Neue Trade-Karte"}</summary>
-                <WeeklyTradeCard trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} onRemove={handleRemoveTradeCard} />
-              </details>
-            ))}
+          {visual && entries.length > 0 ? (
+            <TradeGallery
+              entries={entries}
+              charts={charts ?? []}
+              trades={trades}
+              stats={statEntries}
+              onGrade={handleGrade}
+              renderDetail={(entry) => renderEntryDetail(entry)}
+            />
+          ) : (
+            <div className="space-y-3">
+              {Array.from(new Set(entries.map((entry) => entry.ticker))).map((ticker) => {
+                const tickerEntries = entries.filter((entry) => entry.ticker === ticker);
+                const tickerCharts = (charts ?? []).filter((chart) => chart.ticker === ticker);
+                const latest = tickerCharts.findLast((chart) => chart.chart?.daily.length);
+                return (
+                  <details key={ticker} className="review-card">
+                    <summary className="cursor-pointer font-bold">{ticker} · {tickerEntries.length} {tickerEntries.length === 1 ? "Einstieg" : "Einstiege"}</summary>
+                    <div className="mt-3 space-y-4">
+                      {latest ? <Replay day={latest.day} symbol={ticker} initialDaily chart={latest.chart} cleanMarks={visual}
+                        events={tickerCharts.flatMap((chart) => chart.events)} />
+                        : <p className="text-sm">Daily-Kursdaten fehlen im Import.</p>}
+                      {tickerEntries.map((entry) => <section key={entry.id} className="space-y-3">{renderEntryDetail(entry)}</section>)}
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
+          )}
+          {trades.filter((trade) => !entries.some((entry) => entry.id === trade.id)).map((trade) => (
+            <details key={trade.id} className="review-card" open={!trade.ticker}>
+              <summary className="cursor-pointer font-bold">{trade.ticker || "Neue Trade-Karte"}</summary>
+              <WeeklyTradeCard trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} onRemove={handleRemoveTradeCard} />
+            </details>
+          ))}
+          <div>
+            <button type="button" onClick={handleAddTradeCard}>
+              + Trade ohne Import hinzufügen
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={handleAddTradeCard}
-            className="rounded-md border border-dashed border-border px-3 py-1.5 text-sm text-muted-foreground hover:border-accent hover:text-accent"
-          >
-            + Ticker hinzufügen
-          </button>
         </Block>
 
-        <Block title="5 · Stock Selection & Coverage">
+        <Block title={visual ? "Stock Selection & Coverage" : "5 · Stock Selection & Coverage"} {...chapter("weekly-block-5")}>
           {historical("shadow", "Shadowlist-Auswertung aus dem Archiv")}
           <StockCoverage {...coverageProps} />
           {[staerksteNamen, gehandelt, nichtGehandelt, verpasst, guterSkip, shadowlistTicker, dailySelection].some(Boolean) && (
-            <details className="rounded border border-border p-3 text-sm">
-              <summary className="cursor-pointer font-semibold">Bisherige Coverage-Notizen</summary>
-              <dl className="mt-2 space-y-2">
+            <details className="review-fold">
+              <summary>Bisherige Coverage-Notizen</summary>
+              <dl className="mt-2 space-y-2 text-sm">
                 {[["Stärkste Namen", staerksteNamen], ["Gehandelt", gehandelt], ["Nicht gehandelt", nichtGehandelt], ["Verpasst", verpasst], ["Guter Skip", guterSkip], ["Ticker", shadowlistTicker], ["Daily Selection", dailySelection]].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap">{value}</dd></div>)}
               </dl>
             </details>
           )}
-          <Field label="Hauptbefund">
-            <ShadowTextarea value={hauptbefund} onChange={onHauptbefundChange} placeholder={WEEKLY_SHADOW_TEXTS.hauptbefund} />
-          </Field>
-          <Field label="Research-Frage für die nächsten Wochen">
-            <ShadowTextarea value={researchFragen} onChange={onResearchFragenChange} placeholder={WEEKLY_SHADOW_TEXTS.researchFragen} rows={2} />
-          </Field>
+          <div className="review-two-col">
+            <Field label="Hauptbefund">
+              <ShadowTextarea value={hauptbefund} onChange={onHauptbefundChange} placeholder={WEEKLY_SHADOW_TEXTS.hauptbefund} />
+            </Field>
+            <Field label="Research-Frage für die nächsten Wochen">
+              <ShadowTextarea value={researchFragen} onChange={onResearchFragenChange} placeholder={WEEKLY_SHADOW_TEXTS.researchFragen} />
+            </Field>
+          </div>
         </Block>
 
-        <Block title="6 · Easiest Money Studies">
+        <Block title={visual ? "Studien der Woche" : "6 · Easiest Money Studies"} {...chapter("weekly-block-6")}>
           {historical("missed", "Verpasste Chancen aus dem Archiv")}
-          <div className="flex flex-wrap gap-2" aria-label="Easiest Money Studies">
+          <h3 className="review-subhead">{visual ? "Easiest Money · was der Markt geboten hat" : "Easiest Money Studies"}</h3>
+          <div className="review-chipset" aria-label="Easiest Money Studies">
             {studies.map(({ day, ticker }, index) => (
-              <button key={`${day}-${ticker}-${index}`} type="button" aria-pressed={(studyTab ?? (studies.length ? "daily-0" : missed[0]?.id)) === `daily-${index}`}
-                onClick={() => setStudyTab(`daily-${index}`)} className="rounded border border-border px-3 py-1 text-sm aria-pressed:border-accent aria-pressed:bg-accent/10">
+              <button key={`${day}-${ticker}-${index}`} type="button" className="review-toggle" aria-pressed={(studyTab ?? (studies.length ? "daily-0" : missed[0]?.id)) === `daily-${index}`}
+                onClick={() => setStudyTab(`daily-${index}`)}>
                 {day.slice(8)}.{day.slice(5, 7)}. · {ticker}
               </button>
             ))}
             {missed.map((card) => (
-              <button type="button" key={card.id} aria-pressed={(studyTab ?? (studies.length ? "daily-0" : missed[0]?.id)) === card.id}
-                onClick={() => setStudyTab(card.id)} className="rounded border border-border px-3 py-1 text-sm aria-pressed:border-accent aria-pressed:bg-accent/10">
+              <button type="button" key={card.id} className="review-toggle" aria-pressed={(studyTab ?? (studies.length ? "daily-0" : missed[0]?.id)) === card.id}
+                onClick={() => setStudyTab(card.id)}>
                 {card.ticker || "Ticker eingeben"}
               </button>
             ))}
-            <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); handleAddMissedCard(); }}>
+            <form className="review-inline" onSubmit={(event) => { event.preventDefault(); handleAddMissedCard(); }}>
               <input aria-label="Ticker für neue Studie" value={studyTicker} onChange={(event) => setStudyTicker(normalizeTicker(event.target.value))}
-                placeholder="Ticker" className="w-24 rounded border border-border bg-surface px-2 py-1 text-sm" />
-              <button type="submit" disabled={!studyTicker.trim()} className="rounded border border-dashed border-border px-3 py-1 text-sm disabled:opacity-50">+ Ticker hinzufügen</button>
+                placeholder="Ticker" className="w-24" />
+              <button type="submit" disabled={!studyTicker.trim()}>+ Studie</button>
             </form>
             {studyError && <p role="status" className="text-sm text-negative">{studyError}</p>}
           </div>
           {studies.map(({ day, ticker, note }, index) => (studyTab ?? "daily-0") === `daily-${index}` && (
-            <article key={`${day}-${ticker}-${index}`} className="space-y-2 rounded-md border-2 border-foreground/20 bg-background p-3">
-              <a href={`/daily-review?date=${day}`} className="font-semibold underline underline-offset-4">{day} · {ticker}</a>
+            <article key={`${day}-${ticker}-${index}`} className="review-card">
+              <a href={`/daily-review?date=${day}`} className="review-link">{weekdayLabel(day)} · {ticker} · im Daily öffnen</a>
               <p className="whitespace-pre-wrap text-sm">{note}</p>
               <StudyChart key={`${day}-${ticker}`} ticker={ticker} monday={review.week_start} initialDay={day} cached={(charts ?? []).filter((chart) => chart.day === day && chart.ticker === ticker)} />
             </article>
@@ -1181,7 +1235,34 @@ export function WeeklyReviewForm({
               {card.ticker && <StudyChart key={card.ticker} ticker={card.ticker} monday={review.week_start} cached={charts ?? []} />}
             </div>
           ))}
-          <p className="text-xs text-muted-foreground">{WEEKLY_MISSED_LEITFRAGEN}</p>
+          <p className="text-sm text-muted-foreground">{WEEKLY_MISSED_LEITFRAGEN}</p>
+
+          <h3 className="review-subhead">{visual ? "Bester eigener Trade · was ich gut gemacht habe" : "Bester Prozess der Woche"}</h3>
+          {historical("best", "Was funktioniert hat — Archiv")}
+          <div className="review-card">
+            <div className="review-inline">
+              <input
+                list="good-trade-ticker-suggestions"
+                aria-label="Ticker des besten eigenen Trades"
+                placeholder="Ticker"
+                value={goodTradeTicker}
+                onChange={(e) => onGoodTradeTickerChange(normalizeTicker(e.target.value))}
+                className="w-32"
+              />
+              <span className="text-sm text-muted-foreground">optional · fließt auch in den Fokus der Woche ein</span>
+            </div>
+            <datalist id="good-trade-ticker-suggestions">
+              {tickerSuggestions.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+            <Field label="Was lief außergewöhnlich gut, wovon will ich mehr?">
+              <ShadowTextarea value={editableFields[4].editable} onChange={editableFields[4].change} placeholder={WEEKLY_SHADOW_TEXTS.goodTradeText} rows={3} />
+            </Field>
+            {visual && goodTradeTicker && <StudyChart key={`best-${goodTradeTicker}`} ticker={goodTradeTicker} monday={review.week_start}
+              cached={(charts ?? []).filter((chart) => chart.ticker === goodTradeTicker)} />}
+          </div>
+
           <Field label="Was will ich visuell internalisieren?">
             <ShadowTextarea
               value={editableFields[2].editable} onChange={editableFields[2].change}
@@ -1190,41 +1271,33 @@ export function WeeklyReviewForm({
           </Field>
         </Block>
 
-
-
-        <Block title="7 · Bester Prozess der Woche">
-          {historical("best", "Was funktioniert hat — Archiv")}
-          <Field label="Ticker">
-            <input
-              list="good-trade-ticker-suggestions"
-              value={goodTradeTicker}
-              onChange={(e) => onGoodTradeTickerChange(normalizeTicker(e.target.value))}
-              className={inputClass}
-            />
-            <datalist id="good-trade-ticker-suggestions">
-              {tickerSuggestions.map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
-          </Field>
-          <Field label="Was lief außergewöhnlich gut, wovon will ich mehr?">
-            <ShadowTextarea value={editableFields[4].editable} onChange={editableFields[4].change} placeholder={WEEKLY_SHADOW_TEXTS.goodTradeText} />
-          </Field>
-        </Block>
-
-        <Block title="Fokus">
+        <Block title={visual ? "Fokus & Learnings" : "Fokus"} {...chapter("weekly-block-Fokus")}>
+          {visual && dailyLearnings.length > 0 && (
+            <details className="review-fold">
+              <summary>Learnings aus den Daily Reviews ({dailyLearnings.length}) · als Grundlage</summary>
+              <div className="review-notes">
+                {dailyLearnings.map((row) => (
+                  <article key={row.day}>
+                    <header><a className="review-link" href={`/daily-review?date=${row.day}`}>{weekdayLabel(row.day)}</a></header>
+                    {row.learned && <p><strong>Gelernt · </strong>{row.learned}</p>}
+                    {row.change && <p><strong>Ändern · </strong>{row.change}</p>}
+                  </article>
+                ))}
+              </div>
+            </details>
+          )}
           <WeeklyFocusEditor value={focus} previous={previousFocus} onChange={(value) => onIdeaCaptureChange(writeFocus(idea, value))} />
           {historical("next", "Nächste Schritte aus dem Archiv")}
           {[editableFields[5].editable, regelKonkret, regelPruefung, idea].some(Boolean) && (
-            <details className="rounded border border-border p-3 text-sm">
-              <summary className="cursor-pointer">Frühere Regeln und Notizen</summary>
-              <p className="mt-2 whitespace-pre-wrap">{[editableFields[5].editable, regelKonkret, regelPruefung, idea].filter(Boolean).join("\n\n")}</p>
+            <details className="review-fold">
+              <summary>Frühere Regeln und Notizen</summary>
+              <p className="mt-2 whitespace-pre-wrap text-sm">{[editableFields[5].editable, regelKonkret, regelPruefung, idea].filter(Boolean).join("\n\n")}</p>
             </details>
           )}
         </Block>
 
-        <Block title="8 · Rollen-Check & Self-Grade">
-          <div className="space-y-2">
+        <Block title={visual ? "Rollen & Self-Grade" : "8 · Rollen-Check & Self-Grade"} {...chapter("weekly-block-8")}>
+          <div className="review-roles">
             <RoleRow
               label="Stock Picker (Selektion/Watchlist)"
               value={rolleStockpicker}
@@ -1247,39 +1320,72 @@ export function WeeklyReviewForm({
               onTextChange={onRolleOperatorTextChange}
             />
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Self Grade">
-              <select value={weeklyGrade.grade} data-grade={weeklyGrade.grade} onChange={(e) => onSelfGradeBegruendungChange(writeWeeklyGrade(weeklyGrade.note, e.target.value))} className={inputClass}>
-                <option value="">—</option>
-                {reportGrades.map((grade) => <option key={grade} value={grade}>{grade} · {gradeMeaning[grade]}</option>)}
-              </select>
+          <div className="review-two-col">
+            <div>
+              <span className="review-field-label">Self Grade</span>
+              {visual ? <GradePicker label="Self Grade" value={weeklyGrade.grade} onChange={(value) => onSelfGradeBegruendungChange(writeWeeklyGrade(weeklyGrade.note, value))} />
+                : <select value={weeklyGrade.grade} data-grade={weeklyGrade.grade} onChange={(e) => onSelfGradeBegruendungChange(writeWeeklyGrade(weeklyGrade.note, e.target.value))} className={inputClass}>
+                  <option value="">—</option>
+                  {reportGrades.map((grade) => <option key={grade} value={grade}>{grade} · {gradeMeaning[grade]}</option>)}
+                </select>}
               {weeklyGrade.historical && <p className="text-xs text-muted-foreground">Archivnote: {weeklyGrade.historical}</p>}
-            </Field>
+              {weeklyGrade.grade && <p className="mt-2 text-sm text-muted-foreground">{gradeMeaning[weeklyGrade.grade as keyof typeof gradeMeaning]}</p>}
+            </div>
             <Field label="Begründung">
               <input value={weeklyGrade.note} onChange={(e) => onSelfGradeBegruendungChange(writeWeeklyGrade(e.target.value, weeklyGrade.grade))} className={inputClass} />
             </Field>
           </div>
-          <GradeLegend />
+          {!visual && <GradeLegend />}
         </Block>
         </div>
 
-        <div className="flex items-center justify-end gap-3 pt-2">
+        <div className="review-export">
           {markdownState.status === "error" ? <span className="text-xs text-negative">{markdownState.message}</span> : null}
           {markdownState.status === "copied" ? <span className="text-xs text-positive">In Zwischenablage kopiert</span> : null}
-          <button type="button" onClick={() => handleCopyMarkdown(true)} disabled={markdownState.status === "loading"}
-            className="rounded-md border border-border px-3 py-1.5 text-sm disabled:opacity-50">
+          <button type="button" onClick={() => handleCopyMarkdown(true)} disabled={markdownState.status === "loading"}>
             Markdown herunterladen
           </button>
-          <button
-            type="button"
-            onClick={() => handleCopyMarkdown()}
-            disabled={markdownState.status === "loading"}
-            className="rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:border-accent hover:text-accent disabled:opacity-50"
-          >
+          <button type="button" onClick={() => handleCopyMarkdown()} disabled={markdownState.status === "loading"}>
             Für Claude kopieren
           </button>
         </div>
       </div>
     </SaveStatusContext.Provider>
   );
+
+  // Full replay + exits + trade card of one entry. A render helper, not a
+  // component, so open charts keep their state while grading elsewhere.
+  function renderEntryDetail(entry: WeeklyEntry) {
+    const tickerCharts = (charts ?? []).filter((chart) => chart.ticker === entry.ticker);
+    const chart = tickerCharts.find((item) => item.day === entry.day);
+    const trade = trades.find((item) => item.id === entry.id);
+    const exits = tickerCharts.flatMap((item) => item.events)
+      .filter((event) => event.closedEntries.includes(entry.fill.id))
+      .map((event) => ({ ...event, action: weeklyExitLabel(event) }));
+    const sameSession = exits.filter((event) => eastern(event.stamp).startsWith(entry.day));
+    return <div className="space-y-3">
+      <h3 className="review-subhead">{eastern(entry.fill.stamp)} ET · {entry.fill.action} {visual && <small>{berlinTime(entry.fill.stamp)} DE</small>}</h3>
+      {chart?.chart?.m5.length ? <Replay day={entry.day} symbol={entry.ticker} entryStamp={entry.fill.stamp}
+        chart={chart.chart} events={[entry.fill, ...sameSession]} cleanMarks={visual} />
+        : <p className="text-sm">m5-Kursdaten fehlen im Import.</p>}
+      {exits.length > 0 && <ul className="space-y-1 text-sm">
+        {exits.map((exit) => <li key={exit.id} className={exit.action === "Stop-Out" ? "font-semibold text-negative" : ""}>
+          {eastern(exit.stamp)} ET · {exit.action} · {exit.price.toFixed(3)} USD {visual && <small>{berlinTime(exit.stamp)} DE</small>}
+          {!eastern(exit.stamp).startsWith(entry.day) && <> · <a className="review-link" href={`/daily-review?date=${eastern(exit.stamp).slice(0, 10)}`}>Exit-Session öffnen</a></>}
+        </li>)}
+      </ul>}
+      {trade && <WeeklyTradeCard trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} />}
+    </div>;
+  }
+}
+
+const weekdayFormat = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "2-digit", month: "2-digit", timeZone: "UTC" });
+function weekdayLabel(day: string) {
+  return weekdayFormat.format(new Date(`${day}T12:00:00Z`));
+}
+function decimalFocus(value: number) {
+  return (Math.round(value * 2) / 2).toLocaleString("de-DE", { maximumFractionDigits: 1 });
+}
+function signedR(value: number) {
+  return `${value > 0 ? "+" : ""}${value.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} R`;
 }

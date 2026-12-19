@@ -56,7 +56,7 @@ export function PackageImport({
       : null;
   return (
     <div
-      className="my-3 rounded-lg border border-dashed border-stone-500 p-3"
+      className="review-import"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -74,7 +74,7 @@ export function PackageImport({
         <input
           aria-label="JSON einfügen"
           placeholder="oder JSON mit Strg+V einfügen"
-          className="rounded border border-stone-400 p-2 w-72"
+          className="review-import-paste"
           disabled={busy}
           onPaste={(e)=>{
             e.preventDefault();

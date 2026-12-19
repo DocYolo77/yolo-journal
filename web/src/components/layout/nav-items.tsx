@@ -19,9 +19,20 @@ const iconProps = {
 
 // v2 rewrite (Umbau-Anweisung v2): the Pre-Market Commitment workflow
 // and the IBKR/Broker import path are both gone — Daily Review is now
-// the first-class home workflow ("/" redirects to it, see app/page.tsx).
+// the first-class workflow; "/" is the start page with streak, review
+// time and the current week (see app/page.tsx).
 // The stock Weekly and Monthly Reviews are reached from the calendar.
 export const NAV_ITEMS: NavItem[] = [
+  {
+    href: "/",
+    label: "Start",
+    icon: (
+      <svg {...iconProps} aria-hidden="true">
+        <path d="M3 10.5 12 3l9 7.5" />
+        <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" />
+      </svg>
+    ),
+  },
   {
     href: "/daily-review",
     label: "Reviews",

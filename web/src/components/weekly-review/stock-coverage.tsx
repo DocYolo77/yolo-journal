@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { coverageStatuses, missReasons, readCoverage, writeCoverage, type CoverageData, type CoverageEdit } from "@/lib/stock-coverage";
+import { coverageStatuses, missReasons, readCoverage, reasonsFor, skipReasons, writeCoverage, type CoverageData, type CoverageEdit } from "@/lib/stock-coverage";
 import { entryModels } from "@/lib/daily-entry-check";
 import { coverageLabels } from "@/components/daily-review/execution-viz";
 
@@ -60,19 +60,45 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
     ...row, rank: row.week_pct === null ? null : i + 1,
   }));
   const missed = rows.filter((row) => row.status === "Verpasst");
+  const skipped = rows.filter((row) => row.status === "Guter Skip");
+  const needsReason = [...missed, ...skipped].filter((row) => !row.reason);
   const gaps = Array.from(new Set(settings.gap.split(/[\s,;]+/).filter(Boolean).map((ticker) => ticker.toUpperCase())));
   const already = gaps.filter((ticker) => data.watchlist.includes(ticker));
   const statusCounts = Object.fromEntries(coverageStatuses.map((status) => [status, rows.filter((row) => row.status === status).length]));
   const summary = { ...data, leadership: rows, status_counts: statusCounts, coverage_gap: gaps, key_finding: finding, research_question: research,
     discretion_vs_random: discretion };
   const assertCompletion = () => {
-    const missing = missed.filter((row) => !row.reason).map((row) => row.ticker);
+    const missing = needsReason.map((row) => row.ticker);
     setValidation([!finding.trim() ? "Hauptbefund fehlt." : "", missing.length ? `Grund fehlt bei ${missing.join(", ")}.` : ""].filter(Boolean).join(" ") || "Hauptbefund und Gründe sind vollständig.");
   };
   const days = ["Mo", "Di", "Mi", "Do", "Fr"];
   const scale = Math.max(1, ...rows.flatMap((row) => [Math.abs(row.week_pct ?? 0), Math.abs(row.rs_vs_qqq ?? 0)]));
 
   return <div className="space-y-4">
+    {visual ? (
+      <div className="review-coverage-summary">
+        <div className="review-stat-row">
+          {[
+            ["Watchlist", String(data.watchlist.length), "Ticker der Woche"],
+            ["Gehandelt", String(data.traded.length), data.traded.join(", ") || "—"],
+            ["Shadowlist", String(data.shadowlist.length), "nicht gehandelt"],
+            ["Selection Quality", data.selection_quality.evaluated_days ? `${data.selection_quality.hits}/${data.selection_quality.evaluated_days}` : "—", "Top-3-Treffer je auswertbarem Tag"],
+            ["Entry-Treue", data.entry_fidelity.evaluated ? `${data.entry_fidelity.system}/${data.entry_fidelity.evaluated}` : "—", "Long-Ersteinstiege am Trigger"],
+          ].map(([label, value, hint]) => <div key={label} className="review-stat">
+            <span>{label}</span><strong>{value}</strong><small>{hint}</small>
+          </div>)}
+        </div>
+        <div className="review-status-bar" role="img" aria-label={coverageStatuses.map((status) => `${status} ${statusCounts[status]}`).join(", ")}>
+          {coverageStatuses.filter((status) => statusCounts[status] > 0).map((status) => (
+            <i key={status} data-status={status} style={{ flexGrow: statusCounts[status] }} title={`${status} ${statusCounts[status]}`} />
+          ))}
+        </div>
+        <div className="review-chipset">
+          {coverageStatuses.map((status) => <span key={status} className="review-pill" data-coverage-status={status}>{status} {statusCounts[status]}</span>)}
+        </div>
+        {data.imported_days < 5 && <p className="text-sm text-muted-foreground">IBKR-Import vorhanden für {data.imported_days} Tage. Die Traded-/Shadowlist-Zuordnung bleibt bei fehlenden Sessions vorläufig.</p>}
+      </div>
+    ) : (
     <dl className="space-y-2 rounded-md border border-border p-3 text-sm">
       {[
         ["Watchlist der Woche", data.watchlist.join(", ")],
@@ -85,6 +111,7 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
       ].map(([label, text]) => <div key={label} className="grid gap-1 sm:grid-cols-[12rem_1fr]"><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap">{text || "—"}</dd></div>)}
       {data.imported_days < 5 && <p className="text-muted-foreground">IBKR-Import vorhanden für {data.imported_days} Tage. Die Traded-/Shadowlist-Zuordnung bleibt bei fehlenden Sessions vorläufig.</p>}
     </dl>
+    )}
     {notes && <details className="rounded border border-border p-3 text-sm"><summary className="cursor-pointer font-semibold">Bisherige Leadership-Notizen</summary><p className="mt-2 whitespace-pre-wrap">{notes}</p></details>}
     {!reading && <label className="block text-sm font-semibold">Coverage-Lücke
       <input className={input} value={settings.gap} onChange={(e) => onChange(writeCoverage(notes, { ...settings, gap: e.target.value }))}
@@ -92,6 +119,8 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
     </label>}
     {reading && settings.gap && <p>Coverage-Lücke · {settings.gap}</p>}
     {already.length > 0 && <p className="text-sm text-accent">Bereits auf der Wochen-Watchlist: {already.join(", ")}</p>}
+    <details className="review-fold review-coverage-table" open={!visual || reading || needsReason.length > 0}>
+    <summary>{visual ? `Ticker-Tabelle · ${rows.length} Ticker${needsReason.length ? ` · ${needsReason.length} ohne Grund` : " · alle Gründe gesetzt"}` : "Ticker-Tabelle"}</summary>
     <div className="overflow-x-auto rounded border border-border">
       <table className="w-full min-w-[970px] text-left text-sm">
         <thead className="bg-surface-hover"><tr>{["Rang", "Ticker", "Woche %", "RS vs. QQQ", "Mo–Fr", "Entry-Modelle", "Wochenstatus", "Grund", "Notiz", "EMS"].map((head) => <th scope="col" className="p-2" key={head}>{head}</th>)}</tr></thead>
@@ -119,11 +148,13 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
                 })}
               </tr>)}</tbody>
             </table> : row.entries.map((entry) => `${entry.model} (${entry.day} ${entry.time}${entry.stopped === true ? ", gestoppt" : entry.stopped === null ? ", Stop offen" : ""})`).join(", ") || "—"}</td>
-            <td className="p-2">{reading ? <span className="review-pill">{row.status}</span> : <select aria-label={`${row.ticker} Wochenstatus`} className={visual ? `${input} review-pill` : input} value={row.status} disabled={row.status === "Gehandelt"} onChange={(e) => change(row.ticker, { status: e.target.value as CoverageEdit["status"], ems: undefined })}>
+            <td className="p-2">{reading ? <span className="review-pill">{row.status}</span> : <select aria-label={`${row.ticker} Wochenstatus`} className={visual ? `${input} review-pill` : input} value={row.status} disabled={row.status === "Gehandelt"} onChange={(e) => change(row.ticker, { status: e.target.value as CoverageEdit["status"], ems: undefined, reason: undefined })}>
               {coverageStatuses.filter((status) => status !== "Gehandelt" || row.status === status).map((status) => <option key={status}>{status}</option>)}
             </select>}</td>
-            <td className="p-2">{reading ? row.reason : row.status === "Verpasst" && <select aria-label={`${row.ticker} Grund`} className={input} value={row.reason ?? ""} onChange={(e) => change(row.ticker, { reason: e.target.value })}>
-              <option value="">Grund wählen</option>{missReasons.map((reason) => <option key={reason}>{reason}</option>)}
+            <td className="p-2">{reading ? row.reason : reasonsFor(row.status) && <select aria-label={`${row.ticker} Grund`} className={input} value={row.reason ?? ""} onChange={(e) => change(row.ticker, { reason: e.target.value })}>
+              <option value="">{row.status === "Guter Skip" ? "Warum nicht?" : "Grund wählen"}</option>
+              {row.reason && !reasonsFor(row.status)!.includes(row.reason) && <option value={row.reason}>{row.reason}</option>}
+              {reasonsFor(row.status)!.map((reason) => <option key={reason}>{reason}</option>)}
             </select>}</td>
             <td className="p-2">{reading ? row.note : <input aria-label={`${row.ticker} Notiz`} className={input} value={row.note ?? ""} onChange={(e) => change(row.ticker, { note: e.target.value })} />}</td>
             <td className="p-2">{reading ? row.ems ? "EMS" : "—" : visual ?
@@ -134,13 +165,16 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
       </table>
       {!rows.length && <p className="p-3 text-sm">Keine datierten Daily-Watchlists verfügbar.</p>}
     </div>
-    <p className="text-xs text-muted-foreground">G gehandelt · V verpasst · F Fehlsignal · S guter Skip · x schwach · ? offen · · außerhalb der Tages-Watchlist</p>
+    </details>
+    <p className="text-xs text-muted-foreground">G gehandelt · V verpasst · F Fehlschlag · S guter Skip · x schwach · ? offen · · außerhalb der Tages-Watchlist</p>
     {visual && <p className="text-xs text-muted-foreground">Entry-Matrix: ● ausgelöst · × gestoppt · ? Stop offen</p>}
     <div className="space-y-1 text-sm">
       <h3 className="font-bold">Execution-Zusammenfassung</h3>
       <p>{missed.map(({ rank, ticker, reason }) => `${rank ?? "–"}. ${ticker} (${reason || "Grund offen"})`).join(" · ") || "Keine bestätigten verpassten Chancen."}</p>
       {missReasons.some((reason) => missed.some((row) => row.reason === reason)) && <p>{missReasons.map((reason) => [reason, missed.filter((row) => row.reason === reason).length] as const).filter(([, count]) => count > 0).map(([reason, count]) => `${reason} ${count}`).join(" · ")}</p>}
-      <ul>{Object.entries(data.by_model).map(([model, stat]) => <li key={model}>{model}: {stat.missed} verpasst · {stat.triggered ? `${percent.format(stat.stopped / stat.triggered * 100)} % Fehlsignale (${stat.stopped}/${stat.triggered})` : "keine Auswertung"}{stat.ambiguous ? ` · ${stat.ambiguous} offen` : ""}</li>)}</ul>
+      {skipped.length > 0 && <p>Gute Skips: {skipped.map(({ ticker, reason }) => `${ticker} (${reason || "Grund offen"})`).join(" · ")}</p>}
+      {skipReasons.some((reason) => skipped.some((row) => row.reason === reason)) && <p>Kontext-Filter: {skipReasons.map((reason) => [reason, skipped.filter((row) => row.reason === reason).length] as const).filter(([, count]) => count > 0).map(([reason, count]) => `${reason} ${count}`).join(" · ")}</p>}
+      <ul>{Object.entries(data.by_model).map(([model, stat]) => <li key={model}>{model}: {stat.missed} verpasst · {stat.triggered ? `${percent.format(stat.stopped / stat.triggered * 100)} % Fehlschläge (${stat.stopped}/${stat.triggered})` : "keine Auswertung"}{stat.ambiguous ? ` · ${stat.ambiguous} offen` : ""}</li>)}</ul>
     </div>
     <div className="flex flex-wrap gap-2 text-sm">
       {!reading && <button type="button" className="rounded border border-border px-3 py-1" onClick={assertCompletion}>Abschluss prüfen</button>}

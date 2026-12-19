@@ -193,21 +193,20 @@ export function Replay({
                   <line key={mark.id} x1={start} x2={end}
                     y1={y(price)} y2={y(price)} stroke="var(--negative)"
                     strokeOpacity={0.65} strokeDasharray="5 5">
-                    <title>Initialstop {price.toFixed(2)} USD</title>
+                    <title>{`Initialstop ${price.toFixed(2)} USD`}</title>
                   </line>
                 );
               })}
               {stop && (
                 <line x1={30} x2={1080} y1={y(stop)} y2={y(stop)}
                   stroke="var(--negative)" strokeOpacity={0.65} strokeDasharray="5 5">
-                  <title>Initialstop {stop} USD</title>
+                  <title>{`Initialstop ${stop} USD`}</title>
                 </line>
               )}
               {data.map((b, i) => (
                 <g key={b.t}>
                   <title>
-                    {b.label} · O {b.o} H {b.h} L {b.l} C {b.c} · Vol {b.v} ·{" "}
-                    {b.lines.map((v) => v?.toFixed(2)).join(" / ")}
+                    {`${b.label} · O ${b.o} H ${b.h} L ${b.l} C ${b.c} · Vol ${b.v} · ${b.lines.map((v) => v?.toFixed(2)).join(" / ")}`}
                   </title>
                   <path
                     stroke="var(--review-wick)"

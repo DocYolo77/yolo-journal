@@ -28,7 +28,7 @@ export function WeeklyMentalVisuals({ week, daily, performance, history }: {
       <svg viewBox="0 0 580 145" role="img" aria-label="Fokus als Linie, Tagesergebnis als Balken von Montag bis Freitag">
         <path d="M37 69H545" stroke="var(--border)" />
         {days.map(({ day, change, focus }, i) => <g key={day}>
-          <title>{day} · Fokus {focus ?? "—"} · {inPercent(change)}</title>
+          <title>{`${day} · Fokus ${focus ?? "—"} · ${inPercent(change)}`}</title>
           {change != null && <rect x={x(i) - 25} y={change >= 0 ? 69 - change / height * 45 : 69} width={50}
             height={Math.max(1, Math.abs(change) / height * 45)} rx={3} fill={change < 0 ? "var(--review-fall)" : "var(--review-rise)"} opacity=".6" />}
           {focus != null && i > 0 && days[i - 1].focus != null && <line x1={x(i - 1)} y1={y(days[i - 1].focus!)} x2={x(i)} y2={y(focus)} stroke="var(--accent)" strokeWidth="2" />}

@@ -43,9 +43,9 @@ export async function GET(request: Request) {
     // itself the thing that can throw (a malformed chart data: URI,
     // for instance), and the surrounding try/catch is exactly how that
     // gets turned into a JSON error response instead of a bare 500.
-    // eslint-disable-next-line react-hooks/error-boundaries
     const snapshot = await broker(tradeDate);
     const performance = tradeDate >= visualDailyStart ? performanceLines(reviewMetrics(snapshot, data.review.nlv_close, data.review.risk_pct)) : [];
+    // eslint-disable-next-line react-hooks/error-boundaries
     const pdfBuffer = await renderToBuffer(<DailyReviewPdfDocument activity={[...performance, ...summaries(snapshot)]} data={data} shadowlist={shadowlist} chartImages={chartImages} />);
 
     return new NextResponse(new Uint8Array(pdfBuffer), {

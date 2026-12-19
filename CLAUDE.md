@@ -1,5 +1,43 @@
 # CLAUDE.md — yolo-journal
 
+## Read first: current state (2026-12-19)
+
+The v2 "capture tool, not an analysis tool" text further down is **partly superseded**. Since the
+Daily Review v3 / local review-package import (2026-12-16) and the visual review rework
+(2026-12-18/19), the app deliberately computes and shows trading metrics again. Do not remove them
+as "out of scope":
+
+- `lib/review-engine.ts`, `lib/performance-metrics.ts`, `lib/weekly-statistics.ts`,
+  `lib/stock-coverage.ts` compute R-multiples (trade R = result ÷ initial risk fixed at entry),
+  account % against the day base (previous session's NLV close), heat to the active stop (IBKR
+  stop orders with status `REPLACED` are the attached stops and count as active), sizing
+  fidelity, traction, the weekly coverage/shadowlist matrix and entry-model statistics.
+- From `visualDailyStart` / `visualWeeklyStart` (`lib/review-visuals.ts`) the pages use the
+  visual layout: collapsible chapters (`components/review/chapter.tsx`), a sticky outline bar
+  with phase tabs and progress (`components/review/section-nav.tsx`), A–D grade chips
+  (`components/review/grade-picker.tsx`) and a reading mode. Finished chapters start collapsed
+  and show a one-line summary; auto-filled chapters stay open.
+- Design rules: one sans font (Inter), tabular numbers, no monospace in the UI or charts, light
+  sand palette (tokens in `app/globals.css`, components in `components/daily-review/sand.css`),
+  green/amber/red only as accents, charts show entry/exit markers only — no trigger/stop lines
+  across the chart.
+- A weekly focus habit that duplicates a guardrail (watchlist rule ↔ `source`, trigger rule ↔
+  `own_trigger`) is graded once, as the habit; that guardrail is hidden in the daily UI but its
+  rows stay untouched in the database and the export.
+- Weekly "Bester Prozess" lives inside "Studien der Woche" (same `good_trade_*` columns, same
+  export). Weekly trades are reviewed in a gallery sorted by R (`trade-gallery.tsx`).
+- Coverage status "Fehlschlag" (signal triggered, then failed) replaced "Fehlsignal"; stored
+  rows with the old word are read as Fehlschlag. "Guter Skip" has its own reasons
+  (`skipReasons` in `lib/stock-coverage.ts`).
+- `/` is a start page (streak, review time, week, 26-week heatmap). Active review time is
+  counted by `components/review/review-timer.tsx` into `review_time`
+  (`supabase/migrations/20261219000000_review_time.sql`); the page degrades to 0 if the table
+  is missing.
+- Data feeding (fills, NLV, stops, candles) happens outside the app via the review-package
+  import (`docs/local-import.md`); the automatic Flex sync is not used because it was unreliable.
+- The Markdown export ("Für Claude kopieren") is still the most important output; keep its
+  structure stable.
+
 ## Product direction: v2 — a capture tool, not an analysis tool
 
 As of 2026-09-08 this repository implements the **"Umbau-Anweisung v2"** rewrite, which

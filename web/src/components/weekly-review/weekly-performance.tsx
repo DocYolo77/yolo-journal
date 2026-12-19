@@ -187,7 +187,7 @@ function WeeklyEquity({ points, dollars, percentageAxis = false }: { points: { d
         {percentageAxis && [high, (high + low) / 2, low].map((v, i) => <text key={i} x={end + 8} y={42 + i * 48} fill="currentColor" fontSize="11">{inPercent((v / first - 1) * 100)}</text>)}
         <polyline points={coords.map(([x, y]) => `${x},${y}`).join(" ")} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinejoin="round" />
         {points.map(({ day, value }, i) => <g key={day}>
-          <circle cx={coords[i][0]} cy={coords[i][1]} r="4" fill="var(--accent)"><title>{day} · {amount.format(value)}</title></circle>
+          <circle cx={coords[i][0]} cy={coords[i][1]} r="4" fill="var(--accent)"><title>{`${day} · ${amount.format(value)}`}</title></circle>
           <text x={coords[i][0]} y="157" fill="currentColor" fontSize="11" textAnchor="middle">{day.slice(8)}.{day.slice(5, 7)}.</text>
         </g>)}
       </svg>

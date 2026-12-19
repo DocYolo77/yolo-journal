@@ -11,6 +11,7 @@ import { shiftTradeDate } from "@/lib/trade-date";
 import type { WeeklyChart, WeeklyEntry } from "./weekly-charts";
 import { WeeklyReviewForm } from "./weekly-review-form";
 import { visualWeeklyStart } from "@/lib/review-visuals";
+import { getReviewSeconds } from "@/lib/data/review-time";
 import type { DemonWeek } from "./weekly-mental-viz";
 
 export async function WeeklyReviewSection({ monday, startReview }: {
@@ -29,7 +30,7 @@ export async function WeeklyReviewSection({ monday, startReview }: {
     );
   }
 
-  const [tickerSuggestions, chartDays, demonArchive] = await Promise.all([
+  const [tickerSuggestions, chartDays, demonArchive, reviewSeconds] = await Promise.all([
     getWeeklyTickerSuggestions(),
     monday < "2026-12-14" ? null : Promise.all(Array.from({ length: 5 }, async (_, offset) => {
       const day = shiftTradeDate(monday, offset);
@@ -46,6 +47,7 @@ export async function WeeklyReviewSection({ monday, startReview }: {
     monday >= visualWeeklyStart ? getSupabaseAdmin().from("weekly_reviews")
       .select("week_start,weekly_review_demons(demon_key,aktiv)").gte("week_start", shiftTradeDate(monday, -63))
       .lte("week_start", monday) : null,
+    getReviewSeconds(monday, "weekly"),
   ]);
   const demonHistory: DemonWeek[] = Array.from({ length: 10 }, (_, i) => {
     const week = shiftTradeDate(monday, (i - 9) * 7);
@@ -129,6 +131,6 @@ export async function WeeklyReviewSection({ monday, startReview }: {
 
   return <>
     {entryError && <p className="text-sm text-negative">Einige Eingabefelder für automatische Trade-Karten konnten nicht geladen werden.</p>}
-    <WeeklyReviewForm {...data} charts={charts} entries={entries} statistics={statistics} coverage={coverage} tickerSuggestions={tickerSuggestions} demonHistory={demonHistory} />
+    <WeeklyReviewForm {...data} reviewSeconds={reviewSeconds} charts={charts} entries={entries} statistics={statistics} coverage={coverage} tickerSuggestions={tickerSuggestions} demonHistory={demonHistory} />
   </>;
 }

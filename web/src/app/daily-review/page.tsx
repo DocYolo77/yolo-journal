@@ -6,6 +6,7 @@ import { DailyReviewOverview } from "@/components/daily-review/daily-review-over
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { initialFocus, readFocus } from "@/lib/weekly-focus";
 import { getDailyReviewData, getFieldSuggestions } from "@/lib/data/daily-review";
+import { getReviewSeconds } from "@/lib/data/review-time";
 import { adjacentTradingWeekday, getCurrentTradeDateET, getTradingWeekBounds, isTradingWeekday, isValidTradeDate, shiftTradeDate } from "@/lib/trade-date";
 
 // Always reflects the live state of the selected date's review — a
@@ -28,32 +29,30 @@ export default async function DailyReviewPage({ searchParams }: {
   if (!isTradingWeekday(tradeDate)) redirect(overviewHref);
   const showToday = tradeDate !== today && isTradingWeekday(today);
 
+  const dateLabel = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+    .format(new Date(`${tradeDate}T12:00:00Z`));
   const dateNav = (
-    <div className="mb-4 flex flex-col gap-3 text-sm">
-      <Link href={overviewHref} className="inline-flex self-start font-medium text-accent hover:underline">
-        ← Zur Wochenübersicht
-      </Link>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link prefetch={false} href={`/daily-review?date=${adjacentTradingWeekday(tradeDate, -1)}`} className="text-muted-foreground hover:text-foreground">
-          ← Vorheriger Tag
-        </Link>
-        <span className="text-foreground">{tradeDate}</span>
-        <Link prefetch={false} href={`/daily-review?date=${showToday ? today : adjacentTradingWeekday(tradeDate, 1)}`} className="text-muted-foreground hover:text-foreground">
-          {showToday ? "Heute →" : "Nächster Handelstag →"}
-        </Link>
+    <div className="review-datebar">
+      <Link href={overviewHref} className="review-link">← Wochenübersicht</Link>
+      <div className="review-datebar-day">
+        <Link prefetch={false} href={`/daily-review?date=${adjacentTradingWeekday(tradeDate, -1)}`} aria-label="Vorheriger Handelstag" className="review-link">←</Link>
+        <strong>{dateLabel}</strong>
+        <Link prefetch={false} href={`/daily-review?date=${showToday ? today : adjacentTradingWeekday(tradeDate, 1)}`}
+          aria-label={showToday ? "Heute" : "Nächster Handelstag"} className="review-link">{showToday ? "Heute →" : "→"}</Link>
       </div>
     </div>
   );
 
   const pastWeek = shiftTradeDate(weekStart, -7);
   const olderWeek = shiftTradeDate(weekStart, -14);
-  const [dataResult, setupSuggestions, triggerSuggestions, stopLogicSuggestions, weeklyFocusRows] = await Promise.all([
+  const [dataResult, setupSuggestions, triggerSuggestions, stopLogicSuggestions, weeklyFocusRows, reviewSeconds] = await Promise.all([
     getDailyReviewData(tradeDate),
     getFieldSuggestions("setup"),
     getFieldSuggestions("trigger_tactic"),
     getFieldSuggestions("stop_logic"),
     getSupabaseAdmin().from("weekly_reviews").select("week_start,idea_capture")
       .in("week_start", [weekStart, pastWeek, olderWeek]),
+    getReviewSeconds(tradeDate, "daily"),
   ]);
 
   if (dataResult.error || !dataResult.data) {
@@ -84,6 +83,7 @@ export default async function DailyReviewPage({ searchParams }: {
         key={tradeDate}
         tradeDate={tradeDate}
         focusHabits={habits}
+        reviewSeconds={reviewSeconds}
         review={review}
         watchlist={watchlist}
         trades={trades}

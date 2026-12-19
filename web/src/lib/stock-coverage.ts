@@ -2,10 +2,17 @@ import { compute, dailySessionDate, eastern } from "@/lib/review-engine";
 import { entryModels, type EntryCheck, type TickerCheck } from "@/lib/daily-entry-check";
 import type { Pack } from "@/lib/review-package";
 
-export const coverageStatuses = ["Gehandelt", "Verpasst", "Fehlsignal", "Guter Skip", "Schwach", "Offen"] as const;
+// "Fehlschlag" (signal triggered and then failed) was called "Fehlsignal"
+// until 2026-12-19; saved rows with the old word are read as Fehlschlag.
+export const coverageStatuses = ["Gehandelt", "Verpasst", "Fehlschlag", "Guter Skip", "Schwach", "Offen"] as const;
 type Status = typeof coverageStatuses[number];
 export const missReasons = ["Nicht gesehen", "Entry zu spät / zu extended", "Nicht verfügbar (Kliniktag)", "Gezögert", "Risk-/Heat-Limit erreicht", "Sonstiges"];
-const labels: Record<string, Status> = { G: "Gehandelt", V: "Verpasst", F: "Fehlsignal", S: "Guter Skip", x: "Schwach", "?": "Offen" };
+// Why a mechanically valid trigger was rightly not taken — the context
+// filter, as opposed to missReasons for setups that should have been taken.
+export const skipReasons = ["Zu extended vom EMA", "Kein Pullback", "Regime", "Earnings", "Nicht tight genug",
+  "Optimaler Entry schon in den letzten Sessions abgelaufen", "Sonstiges"];
+export const reasonsFor = (status: string | undefined) => status === "Verpasst" ? missReasons : status === "Guter Skip" ? skipReasons : null;
+const labels: Record<string, Status> = { G: "Gehandelt", V: "Verpasst", F: "Fehlschlag", S: "Guter Skip", x: "Schwach", "?": "Offen" };
 const weekdays = ["Mo", "Di", "Mi", "Do", "Fr"];
 
 export type CoverageData = ReturnType<typeof collectCoverage>;
@@ -17,7 +24,11 @@ export function readCoverage(value: string) {
   const offset = value.indexOf(header);
   if (offset >= 0) {
     try {
-      return { notes: value.slice(0, offset), settings: JSON.parse(value.slice(offset + header.length)) as CoverageSettings };
+      const settings = JSON.parse(value.slice(offset + header.length)) as CoverageSettings;
+      for (const row of Object.values(settings.rows ?? {})) {
+        if ((row.status as string | undefined) === "Fehlsignal") row.status = "Fehlschlag";
+      }
+      return { notes: value.slice(0, offset), settings };
     } catch {}
   }
   return { notes: value, settings: { gap: "", rows: {} } as CoverageSettings };

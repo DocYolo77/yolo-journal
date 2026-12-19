@@ -4,7 +4,7 @@ import { signed } from "@/lib/review-visuals";
 import { weeklyExitLabel } from "@/lib/weekly-execution";
 
 export const coverageLabels: Record<string, string> = {
-  G: "Gehandelt", V: "Verpasst", F: "Fehlsignal", S: "Guter Skip", x: "Schwach", "?": "Offen", "·": "Außerhalb der Watchlist",
+  G: "Gehandelt", V: "Verpasst", F: "Fehlschlag", S: "Guter Skip", x: "Schwach", "?": "Offen", "·": "Außerhalb der Watchlist",
 };
 
 export function ExecutionTimeline({ snapshot, pick }: { snapshot: Snapshot; pick: (symbol: string) => void }) {
