@@ -13,6 +13,7 @@ export function reviewMetrics(snapshot: Snapshot, recordedClose: number | null, 
     const matched = lots.length > 0 && Math.abs(lots.reduce((sum, lot) => sum + lot.left, 0) - size) < 1e-6;
     const entry = matched ? lots.reduce((sum, lot) => sum + lot.price * lot.left, 0) / size : null;
     const activeStop = position.stopPrice ?? position.stopReference ?? (position.stopAtEntry && entry != null ? entry : null);
+    const fullStop = activeStop != null && (position.stopQty == null || position.stopQty >= size - 1e-8);
     const risk = lots.map(initialRiskUsd);
     const initial = matched && risk.every((value) => value != null) ? risk.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null;
     const floating = position.unrealizedUsd ?? null;
@@ -21,11 +22,11 @@ export function reviewMetrics(snapshot: Snapshot, recordedClose: number | null, 
     const planned = matched && plans.every((value) => value !== null) ? plans.reduce<number>((sum, value) => sum + (value ?? 0), 0) : null;
     return {
       symbol: position.symbol, qty: position.qty, activeStop,
-      stopStatus: activeStop == null ? "fehlt" : position.stopAtEntry ? "Einstand" :
+      stopStatus: activeStop == null ? "fehlt" : !fullStop ? "Teilmenge" : position.stopAtEntry ? "Einstand" :
         matched && lots.some((lot) => lot.initial_stop !== undefined && Math.abs(lot.initial_stop - activeStop) > 1e-6) ? "nachgezogen" : "aktiv",
       stopSource: position.stopPrice !== undefined ? "IBKR / dokumentiert" : position.stopReference !== undefined ? "IBKR · REPLACED" : position.stopAtEntry ? "Dokumentierter Einstand" : null,
-      heat: activeStop != null && position.markPrice !== undefined ? (position.markPrice - activeStop) * direction * size : null,
-      entryRisk: activeStop != null && entry != null ? (entry - activeStop) * direction * size : null,
+      heat: fullStop && activeStop != null && position.markPrice !== undefined ? (position.markPrice - activeStop) * direction * size : null,
+      entryRisk: fullStop && activeStop != null && entry != null ? (entry - activeStop) * direction * size : null,
       planned, initial, initialPct: percent(initial), floating, floatingPct: percent(floating), floatingR,
       missingEntries: lots.filter((lot) => initialRiskUsd(lot) === null),
     };

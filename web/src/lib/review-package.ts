@@ -36,6 +36,7 @@ export type ImportedPosition = {
   unrealizedUsd?: number;
   stopPrice?: number;
   stopReference?: number;
+  stopQty?: number;
   stopAtEntry?: boolean;
 };
 export type Pack = {
@@ -171,6 +172,7 @@ export function parsePack(raw: string, day: string): Pack {
         unrealizedUsd: Number.isFinite(x.unrealizedUsd) ? x.unrealizedUsd : undefined,
         stopPrice: x.stopPrice !== undefined && positive(x.stopPrice) ? x.stopPrice : undefined,
         stopReference: x.stopReference !== undefined && positive(x.stopReference) ? x.stopReference : undefined,
+        stopQty: x.stopQty !== undefined && positive(x.stopQty) ? x.stopQty : undefined,
         stopAtEntry: typeof x.stopAtEntry === "boolean" ? x.stopAtEntry : undefined,
       };
     }) ?? null;

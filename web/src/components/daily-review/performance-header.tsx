@@ -131,7 +131,8 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
             <td className={tone(row.floating)}>{inUsd(row.floating)} · {inPercent(row.floatingPct)}</td>
             <td className={tone(row.floatingR)}>{r(row.floatingR)}</td>
             <td title={row.stopSource ?? undefined}>{row.activeStop == null ? <span className="review-pill" data-tone="red">ohne aktiven Stop</span>
-              : `${decimal.format(row.activeStop)} · ${row.stopStatus}`}</td>
+              : row.stopStatus === "Teilmenge" ? <span className="review-pill" data-tone="red">${decimal.format(row.activeStop)} · nur Teilmenge</span>
+                : `${decimal.format(row.activeStop)} · ${row.stopStatus}`}</td>
           </tr>;
         })}</tbody>
         <tfoot><tr><th scope="row">Summe</th><td colSpan={3} /><td>{inUsd(m.floating.value)} · {inPercent(percent(m.floating.value))}</td>
