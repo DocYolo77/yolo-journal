@@ -1,4 +1,5 @@
 import { readWeeklyGrade } from "@/lib/report-grades";
+import { gradeDistributionLines } from "@/lib/trade-grades";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { DECEMBER_PERFORMANCE_HEADERS, DECEMBER_PERFORMANCE_NOTE, DECEMBER_THIRD_WEEK, JUNE_FIRST_WEEK } from "@/lib/weekly-performance";
 import type {
@@ -29,6 +30,8 @@ export type WeeklyReviewData = {
   earlierFocus: WeeklyFocus | null;
   dailyWatchlists: { day: string; tickers: string[]; coverage: Record<string, { status: string | null; reason: string | null; note: string | null }> }[];
   dailyPerformance: { day: string; nlv: number | null; grade: string | null; portfolioR: number | null }[];
+  /** Ticker plan per session (daily_reviews.ticker_plan), for the slot statistics. */
+  dailyPlans: Record<string, number>;
   dailyMental: { day: string; state: string | null; focus: number | null; being: string | null }[];
   dailyLearnings: { day: string; learned: string | null; change: string | null }[];
   review: WeeklyReviewRow;
@@ -168,7 +171,7 @@ export async function getWeeklyReviewData(
       supabase.from("weekly_review_missed").select("*").eq("review_id", review.id).order("sort_order"),
       supabase.from("weekly_review_demons").select("*").eq("review_id", review.id),
       supabase.from("daily_reviews")
-        .select("trade_date,plays,personal_state,focus_level,being,nlv_close,self_grade,r_value_usd,what_went_well,what_to_improve,daily_review_watchlist(ticker,coverage_status,coverage_reason,note)").gte("trade_date", weekStart)
+        .select("trade_date,plays,personal_state,focus_level,being,nlv_close,self_grade,r_value_usd,what_went_well,what_to_improve,ticker_plan,daily_review_watchlist(ticker,coverage_status,coverage_reason,note)").gte("trade_date", weekStart)
         .lte("trade_date", weekEnd).order("trade_date"),
       supabase.from("weekly_reviews").select("week_start,idea_capture").in("week_start", [previousMonday, earlierMonday]),
     ]);
@@ -205,6 +208,7 @@ export async function getWeeklyReviewData(
         })),
         dailyPerformance: (daily.data ?? []).filter((row) => row.nlv_close != null || row.self_grade || row.r_value_usd != null)
           .map((row) => ({ day: row.trade_date, nlv: row.nlv_close, grade: row.self_grade, portfolioR: row.r_value_usd })),
+        dailyPlans: Object.fromEntries((daily.data ?? []).filter((row) => row.ticker_plan != null).map((row) => [row.trade_date, Number(row.ticker_plan)])),
         dailyMental: (daily.data ?? []).filter((row) => row.personal_state?.trim() || row.being?.trim() || row.focus_level != null)
           .map((row) => ({ day: row.trade_date, state: row.personal_state, focus: row.focus_level, being: row.being })),
         dailyLearnings: (daily.data ?? []).filter((row) => row.what_went_well?.trim() || row.what_to_improve?.trim())
@@ -333,6 +337,7 @@ export async function updateWeeklyTradeCard(
     trigger_tactic: string | null;
     verlauf: string | null;
     grade_selektion: string | null;
+    grade_timing: string | null;
     grade_entry: string | null;
     grade_management: string | null;
     prozess_vs_ergebnis: string | null;
@@ -571,6 +576,7 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
   const tradesWithTicker = trades.filter((t) => t.ticker.trim() !== "");
   if (tradesWithTicker.length > 0) {
     lines.push("## 4 · Trade-Karten");
+    lines.push(...gradeDistributionLines(tradesWithTicker));
     for (const t of tradesWithTicker) {
       lines.push(`### ${t.ticker}`);
       if (t.seite) lines.push(`- Seite: ${t.seite}`);
@@ -580,6 +586,7 @@ export function buildWeeklyMarkdownExport(data: WeeklyReviewData): string {
       if (recap) lines.push(`- Verlauf: ${recap}`);
       if (assessment) lines.push(`- Beurteilung mit Abstand: ${assessment}`);
       if (t.grade_selektion) lines.push(`- Grade Selektion: ${t.grade_selektion}`);
+      if (t.grade_timing) lines.push(`- Grade Timing: ${t.grade_timing}`);
       if (t.grade_entry) lines.push(`- Grade Entry: ${t.grade_entry}`);
       if (t.grade_management) lines.push(`- Grade Management: ${t.grade_management}`);
       if (t.prozess_vs_ergebnis) lines.push(`- Prozess vs. Ergebnis: ${t.prozess_vs_ergebnis}`);

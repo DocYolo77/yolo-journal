@@ -1,6 +1,6 @@
 "use client";
 import { useState, useRef } from "react";
-import { parsePack, maxBytes, type Pack } from "@/lib/review-package";
+import { inspectPack, maxBytes, type Pack } from "@/lib/review-package";
 import { uploadPackage } from "@/app/daily-review/feeds";
 import { eastern, type Snapshot } from "@/lib/review-engine";
 export function PackageImport({
@@ -14,16 +14,25 @@ export function PackageImport({
 }) {
   const [candidate, set] = useState<Pack | null>(null),
     [msg, status] = useState(""),
-    [busy, lock] = useState(false);
+    [busy, lock] = useState(false),
+    [errors, setErrors] = useState<string[]>([]),
+    [warnings, setWarnings] = useState<string[]>([]);
   const input = useRef<HTMLInputElement>(null);
   async function read(file?: File) {
     if (!file || busy) return;
     lock(true);
     set(null);
+    setErrors([]);
+    setWarnings([]);
     status("");
     try {
       if (file.size > maxBytes) throw Error("Maximal 800 KB.");
-      set(parsePack(await file.text(), day));
+      // Check first, save only on confirmation: all errors at once, and for a
+      // valid package the gaps that would weaken the review.
+      const result = inspectPack(await file.text(), day);
+      setErrors(result.errors);
+      setWarnings(result.warnings);
+      set(result.pack);
     } catch (e) {
       status(e instanceof Error ? e.message : "Datei nicht lesbar.");
     } finally {
@@ -38,6 +47,7 @@ export function PackageImport({
       status(message);
       if (["Import gespeichert.", "Bereits importiert."].includes(message)) {
         set(null);
+        setWarnings([]);
         done();
       }
     } catch {
@@ -93,8 +103,20 @@ export function PackageImport({
         />
         <small>JSON hier ablegen · Texte bleiben erhalten</small>
       </div>
+      {errors.length > 0 && (
+        <div className="review-import-check" data-tone="red">
+          <strong>Paket abgelehnt · {errors.length} Fehler</strong>
+          <ul>{errors.slice(0, 20).map((error, i) => <li key={i}>{error}</li>)}</ul>
+          {errors.length > 20 && <small>… und {errors.length - 20} weitere</small>}
+          <small>Nichts wurde gespeichert. Die Liste kann 1:1 an das Modell gehen, das das Paket baut.</small>
+        </div>
+      )}
       {candidate && (
         <div>
+          <div className="review-import-check" data-tone={warnings.length ? "amber" : "green"}>
+            <strong>{warnings.length ? `Paket gültig · ${warnings.length} ${warnings.length === 1 ? "Hinweis" : "Hinweise"}` : "Paket gültig · keine Lücken gefunden"}</strong>
+            {warnings.length > 0 && <ul>{warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul>}
+          </div>
           <p>
             {eastern(candidate.asOf)} ET · {dayFills.length} Tagesfills ·{" "}
             {candidate.fills.length} Fills inkl. Historie ·{" "}
@@ -111,7 +133,7 @@ export function PackageImport({
             <button type="button" disabled={busy} onClick={save}>
               Import bestätigen
             </button>
-            <button type="button" disabled={busy} onClick={() => set(null)}>
+            <button type="button" disabled={busy} onClick={() => { set(null); setWarnings([]); }}>
               Abbrechen
             </button>
           </div>

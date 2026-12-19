@@ -5,14 +5,18 @@ import { reviewMetrics } from "@/lib/performance-metrics";
 import { decimal, inPercent, inUsd, signed, tone } from "@/lib/review-visuals";
 import { GradeChip } from "./review-reading";
 import { SignedRBar } from "./risk-bars";
-import { DAILY_TICKER_LIMIT, slotTickers } from "@/lib/slots";
+import { TICKER_GUIDELINE, slotState, slotTickers } from "@/lib/slots";
 
-// Ticker slots used today against the hard limit of three.
-function SlotPill({ tickers }: { tickers: string[] }) {
-  const over = tickers.length > DAILY_TICKER_LIMIT;
-  return <span className="review-pill" data-tone={over ? "red" : tickers.length === DAILY_TICKER_LIMIT ? "amber" : undefined}
-    title={tickers.length ? `Neue Ticker heute: ${tickers.join(", ")}` : "Heute kein neuer Ticker"}>
-    Slots {tickers.length}/{DAILY_TICKER_LIMIT}{tickers.length ? ` · ${tickers.join(", ")}` : ""}
+// Ticker slots used today against the own premarket plan (red when above it)
+// and the guideline of three (amber when above it without breaking the plan).
+function SlotPill({ tickers, plan }: { tickers: string[]; plan: number | null }) {
+  const state = slotState(tickers.length, plan);
+  const limit = plan ?? TICKER_GUIDELINE;
+  const note = state === "plan" ? " · über Plan" : state === "guideline" ? " · über Richtzahl" : "";
+  return <span className="review-pill" data-tone={state === "plan" ? "red" : state === "guideline" ? "amber" : undefined}
+    title={[tickers.length ? `Neue Ticker heute: ${tickers.join(", ")}` : "Heute kein neuer Ticker",
+      plan != null ? `Plan vor der Session: ${plan}` : "Kein Ticker-Plan gesetzt", `Richtzahl ${TICKER_GUIDELINE}`].join(" · ")}>
+    Slots {tickers.length}/{limit}{plan != null ? " geplant" : ""}{note}{tickers.length ? ` · ${tickers.join(", ")}` : ""}
   </span>;
 }
 
@@ -40,9 +44,9 @@ function RiskEntryEditor({ day, entry, onSaved }: { day: string; entry: Snapshot
   </form>;
 }
 
-export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules, plan, reading, showPositions, onSaved }: {
+export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules, plan, tickerPlan, reading, showPositions, onSaved }: {
   snapshot: Snapshot; nlv: number | null; override: number | null; grade: string; held: number; rules: number;
-  plan: number | null; reading: boolean; showPositions: boolean; onSaved: () => void;
+  plan: number | null; tickerPlan: number | null; reading: boolean; showPositions: boolean; onSaved: () => void;
 }) {
   const [heatLimit, setHeatLimit] = useState(2);
   useEffect(() => {
@@ -149,7 +153,7 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
       </details>}
     </div>}
     {snapshot.local && <p className="review-performance-foot">
-      <strong>Aktivität</strong> · <SlotPill tickers={slotTickers(snapshot.events)} /> · {active.trades} Einstiege inkl. Adds · {active.wins} Wins · {active.losses} Losses · {active.partials} Partials · {active.open} offen
+      <strong>Aktivität</strong> · <SlotPill tickers={slotTickers(snapshot.events)} plan={tickerPlan} /> · {active.trades} Einstiege inkl. Adds · {active.wins} Wins · {active.losses} Losses · {active.partials} Partials · {active.open} offen
       {active.breakeven ? ` · ${active.breakeven} Breakeven` : ""} · Winrate im Weekly
     </p>}
     <p className="review-performance-foot">R = Ergebnis ÷ Initialrisiko · % = Anteil der Tagesbasis · Heat = Abstand vom aktuellen Kurs zum aktiven Stop. REPLACED zählt mit.</p>

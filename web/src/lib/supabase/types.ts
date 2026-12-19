@@ -178,6 +178,8 @@ export type DailyReviewRow = {
   self_grade: string | null;
   /** "Traktion in den letzten 3, 6, 12 Trades?" — added 2026-09-21, Risk Assessment block. */
   traction_recent_trades: string | null;
+  /** Max. tickers the trader allows himself for the session, set premarket (2026-12-19). Guideline is 3. */
+  ticker_plan: number | null;
 
   personal_state: string | null;
   /** Half-steps are a real input (3.5 has occurred). */
@@ -481,6 +483,8 @@ export type WeeklyReviewTradeRow = {
   trigger_tactic: string | null;
   verlauf: string | null;
   grade_selektion: WeeklyReviewTradeGrade | null;
+  /** Fourth trade grade (2026-12-19): the right day on the daily chart. */
+  grade_timing: WeeklyReviewTradeGrade | null;
   grade_entry: WeeklyReviewTradeGrade | null;
   grade_management: WeeklyReviewTradeGrade | null;
   prozess_vs_ergebnis: WeeklyReviewProzessVsErgebnis | null;

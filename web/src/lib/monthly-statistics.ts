@@ -1,5 +1,5 @@
 import { compute, eastern, initialRiskUsd, type Fill } from "@/lib/review-engine";
-import { DAILY_TICKER_LIMIT, slotTickers } from "@/lib/slots";
+import { slotSummary, slotTickers, type SlotDay } from "@/lib/slots";
 
 // Numbers for the Monthly Review, kept deliberately few: the four parts of an
 // edge (strike rate, payoff, frequency, execution), the month's result and
@@ -7,7 +7,7 @@ import { DAILY_TICKER_LIMIT, slotTickers } from "@/lib/slots";
 // typed by hand.
 export type MonthlyTrade = { id: string; ticker: string; direction: string; opened: string; closed: string; r: number; net: number };
 
-export function buildMonthlyStatistics(fills: Fill[], month: string, sessionDays: string[], nlv: { day: string; value: number }[]) {
+export function buildMonthlyStatistics(fills: Fill[], month: string, sessionDays: string[], nlv: { day: string; value: number }[], plans: Record<string, number> = {}) {
   const start = `${month}-01`;
   const end = sessionDays.at(-1) ?? start;
   const dayOf = (stamp: string) => eastern(stamp).slice(0, 10);
@@ -26,7 +26,7 @@ export function buildMonthlyStatistics(fills: Fill[], month: string, sessionDays
   const avgWin = mean(wins.map((trade) => trade.r));
   const avgLoss = mean(losses.map((trade) => trade.r));
   const traded = sessionDays.filter((day) => fills.some((fill) => dayOf(fill.stamp) === day));
-  const slots = traded.map((day) => ({ day, tickers: slotTickers(compute(fills, day).events) }));
+  const slots = slotSummary(traded.map((day): SlotDay => ({ day, tickers: slotTickers(compute(fills, day).events), plan: plans[day] ?? null })));
   const before = nlv.filter((point) => point.day < start).at(-1);
   const last = nlv.filter((point) => inMonth(point.day)).at(-1);
   const sorted = [...closed].sort((a, b) => b.r - a.r);
@@ -47,8 +47,7 @@ export function buildMonthlyStatistics(fills: Fill[], month: string, sessionDays
     sessions: sessionDays.length,
     beyondStop: losses.filter((trade) => trade.r <= -1.25).length,
     losses: losses.length,
-    overLimit: slots.filter((row) => row.tickers.length > DAILY_TICKER_LIMIT),
-    slotsAvg: mean(slots.filter((row) => row.tickers.length).map((row) => row.tickers.length)),
+    slots,
     best: sorted.filter((trade) => trade.r > 0).slice(0, 3),
     worst: sorted.filter((trade) => trade.r < 0).slice(-3).reverse(),
   };

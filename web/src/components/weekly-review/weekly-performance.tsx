@@ -133,9 +133,13 @@ function NewWeeklyPerformance({ week, days, statistics }: {
     { label: "Max. Drawdown der Woche", value: inPercent(deep.maxDrawdown), hint: "Hoch bis Tief der Schluss-NLV", tone: deep.maxDrawdown },
     { label: "Bester / schwächster Tag", value: `${inUsd(deep.bestDay?.net)} / ${inUsd(deep.worstDay?.net)}`,
       hint: deep.bestDay && deep.worstDay ? `${dayText(deep.bestDay.day)} / ${dayText(deep.worstDay.day)} · realisiert` : "—" },
-    { label: "Ticker-Slots je Tag", value: deep.slotsAvg == null ? "—" : `Ø ${oneDecimal.format(deep.slotsAvg)} · max ${deep.slotsMax}`,
-      hint: `${deep.overLimit.length ? `Über Limit 3: ${deep.overLimit.map((row) => `${dayText(row.day)} (${row.tickers.length})`).join(", ")}` : "Limit 3 an jedem Tag eingehalten"}${deep.perDay == null ? "" : ` · ${amount.format(deep.perDay)} Einstiege je Tag`}`,
-      tone: deep.overLimit.length ? -1 : null },
+    { label: "Ticker-Slots je Tag", value: deep.slots.avg == null ? "—" : `Ø ${oneDecimal.format(deep.slots.avg)} · max ${deep.slots.max}`,
+      hint: [deep.slots.overPlan.length ? `Über Plan: ${deep.slots.overPlan.map((row) => `${dayText(row.day)} (${row.tickers.length}/${row.plan})`).join(", ")}` : null,
+        deep.slots.overGuideline.length ? `Über Richtzahl 3: ${deep.slots.overGuideline.map((row) => `${dayText(row.day)} (${row.tickers.length})`).join(", ")}` : null,
+        !deep.slots.overPlan.length && !deep.slots.overGuideline.length ? "Plan und Richtzahl 3 eingehalten" : null,
+        `Plan gesetzt an ${deep.slots.planned} Tag${deep.slots.planned === 1 ? "" : "en"}`,
+        deep.perDay == null ? null : `${amount.format(deep.perDay)} Einstiege je Tag`].filter(Boolean).join(" · "),
+      tone: deep.slots.overPlan.length ? -1 : null },
     { label: "Diese Woche / Vorwochenbestand", value: `${inUsd(deep.fresh)} / ${inUsd(deep.carried)}`, hint: "Realisiert nach Einstiegswoche" },
   ];
   return <div className="space-y-4 weekly-perf">
@@ -193,7 +197,7 @@ function NewWeeklyPerformance({ week, days, statistics }: {
     <details className="review-kpi weekly-more">
       <summary>
         <span>Mehr Kennzahlen</span>
-        <small>Erwartungswert {rText(deep.expectancy)} · Max. DD {inPercent(deep.maxDrawdown)} · {deep.overLimit.length} {deep.overLimit.length === 1 ? "Tag" : "Tage"} über dem Slot-Limit</small>
+        <small>Erwartungswert {rText(deep.expectancy)} · Max. DD {inPercent(deep.maxDrawdown)} · {deep.slots.overPlan.length} {deep.slots.overPlan.length === 1 ? "Tag" : "Tage"} über Ticker-Plan</small>
       </summary>
       <dl className="weekly-more-grid">
         {more.map((cell) => <div key={cell.label}>

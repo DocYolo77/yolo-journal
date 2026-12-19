@@ -103,6 +103,7 @@ export async function getMonthlyReviewData(month: string): Promise<{ data: Month
     : { data: [] as { review_id: string; demon_key: string }[], error: null };
 
   const byDay = new Map((dailies.data ?? []).map((row) => [row.trade_date as string, row]));
+  const plans = Object.fromEntries((dailies.data ?? []).filter((row) => row.ticker_plan != null).map((row) => [row.trade_date as string, Number(row.ticker_plan)]));
   const dailyReviewed = sessionDays.filter((day) => {
     const row = byDay.get(day);
     return row ? getDailyReviewStatus(row, day).status !== "missing" : false;
@@ -122,7 +123,7 @@ export async function getMonthlyReviewData(month: string): Promise<{ data: Month
   return {
     data: {
       review: review.data, month,
-      stats: { ...buildMonthlyStatistics(monthFillsOnly, month, sessionDays, nlv), ...monthReturn(fills.nav, first, last) },
+      stats: { ...buildMonthlyStatistics(monthFillsOnly, month, sessionDays, nlv, plans), ...monthReturn(fills.nav, first, last) },
       weeks, demonWeeks, dailyReviewed, dailySessions: sessionDays.length,
       incomplete: Boolean(fills.error || dailies.error || weeklies.error),
     },

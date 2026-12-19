@@ -31,7 +31,7 @@ export function monthlyMarkdown({ monthLabel, review, clicks, stats, weeks, demo
   const lines = [`# Monthly Review · ${monthLabel}`, "", "## Der Monat in Zahlen (automatisch)",
     `- Monat: ${pct(stats.monthPct)}${stats.monthAsOf ? ` (bis ${stats.monthAsOf})` : ""} · Setup-R gesamt ${r(stats.totalR)} aus ${stats.trades} Trades mit Initialstop (${stats.closedTotal} geschlossen)`,
     `- Edge: Trefferquote ${stats.strikeRate == null ? "—" : Math.round(stats.strikeRate * 100) + " %"} · Payoff ${num(stats.payoff)} (Ø ${r(stats.avgWin)} / ${r(stats.avgLoss)}) · Frequenz ${num(stats.perSession, 1)} Einstiege je Session · Erwartungswert ${r(stats.expectancy)}`,
-    `- Ausführung: Stop-Disziplin ${stats.beyondStop} von ${stats.losses} Verlusten schlechter als −1,25 R · Tage über Slot-Limit 3: ${stats.overLimit.length}${stats.overLimit.length ? ` (${stats.overLimit.map((row) => row.day).join(", ")})` : ""}`,
+    `- Ausführung: Stop-Disziplin ${stats.beyondStop} von ${stats.losses} Verlusten schlechter als −1,25 R · Tage über Ticker-Plan: ${stats.slots.overPlan.length}${stats.slots.overPlan.length ? ` (${stats.slots.overPlan.map((row) => `${row.day} ${row.tickers.length}/${row.plan}`).join(", ")})` : ""} · über Richtzahl 3: ${stats.slots.overGuideline.length}${stats.slots.overGuideline.length ? ` (${stats.slots.overGuideline.map((row) => row.day).join(", ")})` : ""}`,
     `- Review-Abdeckung: ${dailyReviewed}/${dailySessions} Dailys · Weeklys ${weeks.map((week) => `KW ${week.isoWeek} ${week.grade || "—"}`).join(", ")}`,
   ];
   if (stats.best.length) {

@@ -31,6 +31,12 @@ breaking changes and record them in the changelog.
 - Fills, NLV, stop orders, positions, candles and the indexed equity curve come in through the
   **review-package import** (JSON per trading day, `lib/review-package.ts` → `parsePack`, stored
   in `review_packages.payload`). The automatic IBKR Flex sync is not used (unreliable).
+- Package check (`lib/review-package.ts`): `readPack` collects **all** errors with their JSON path
+  (any error rejects the package, acceptance rules unchanged); `packWarnings` lists gaps that do
+  not reject but weaken the review (entries without `initial_stop`, closes without entry, missing
+  charts/m5, < 51 daily bars, missing NLV/equity/positions, open positions without stop). The
+  import box (`package-import.tsx`) shows both before "Import bestätigen". `parsePack` throws
+  `PackError` with the list. Keep `docs/DATEN-BEFUELLUNG.md` §5 in sync with these messages.
 - `docs/DATEN-BEFUELLUNG.md` is the guide for the (possibly smaller) model that builds packages.
   Keep it in sync with `parsePack` whenever the package format changes.
 - Read-only chart fallback via Massive for tickers missing from a package.
@@ -44,8 +50,18 @@ breaking changes and record them in the changelog.
 - `lib/performance-metrics.ts`, `lib/weekly-statistics.ts` (`weeklyDeepStats` = expandable "Mehr
   Kennzahlen"), `lib/stock-coverage.ts` (weekly coverage/shadowlist matrix, entry-model stats).
 - `lib/slots.ts`: **ticker slots** = distinct tickers with a fresh "Entry" event that day; adds and
-  re-entries do not use a slot. Hard limit `DAILY_TICKER_LIMIT = 3`. Shown as a pill in the Daily
-  activity line (amber at 3, red above) and as "Ticker-Slots je Tag" in the weekly stats.
+  re-entries do not use a slot. `TICKER_GUIDELINE = 3` is a guideline, not a hard limit (since
+  2026-12-19). Before the session the trader may set `daily_reviews.ticker_plan` (chips 1–6 in
+  "Risiko & Watchlist"). `slotState`: above the own plan = red ("über Plan", a breach of a
+  decision taken in calm), above 3 without breaking the plan = amber ("über Richtzahl"). Shown as
+  a pill in the Daily activity line, in weekly "Mehr Kennzahlen" and in the Monthly execution tile.
+- `lib/trade-grades.ts`: four trade grades in decision order — Selektion (the name), Timing (the
+  day on the daily chart), Entry (the moment, m5), Management (after the fill). Selektion + Timing
+  are decided in calm, Entry + Management under pressure. `gradeDistribution` counts A–D per
+  dimension and compares calm vs. pressure per trade = the week's **execution gap**, shown above
+  the trade gallery and exported at the top of the weekly "## 4 · Trade-Karten" section. Timing is
+  visible from KW 51 and required for "vollständig bewertet" from `TIMING_REQUIRED_START`
+  (2026-12-21).
 - `lib/rvol.ts`: RVOL = session volume ÷ average volume of the previous 50 sessions (daily).
   ≥ 1.5 is elevated: green/red volume bars on the daily replay, pill in the Daily shadowlist,
   per-day values in the weekly coverage export, `## Shadowlist` section in the Daily Markdown
@@ -76,6 +92,10 @@ Metrics are display and export only. Nothing blocks, enforces or validates tradi
   times, URLs and the legacy autocomplete fields on pre-2026-09-22 trade cards.
 - The trader describes himself as having an ADHD mind: avoid uniform walls of boxes, prefer
   clicks over typing, keep numbers automatic.
+- What the journal is for: closing the **execution gap** — the distance between knowing what to do
+  and doing it while money moves (FOMO, nudging the stop, cutting a winner early to escape
+  discomfort). Numbers are the consequence of decisions; features should make decisions and the
+  avoided discomfort behind them visible, not dissect statistics for their own sake.
 
 ## Shadowlist model (decision plus signal)
 
@@ -145,7 +165,8 @@ Authoritative shapes: the migrations in `supabase/migrations/`. Hand-written TS 
 `web/src/lib/supabase/types.ts` (no ORM/codegen — keep it in sync with every migration).
 
 - `daily_reviews` — one row per `trade_date`; every field but `trade_date` optional.
-  `nlv_close` optional (packages carry NLV). Orphaned columns nothing reads or writes:
+  `nlv_close` optional (packages carry NLV). `ticker_plan` = max. tickers set premarket.
+  Orphaned columns nothing reads or writes:
   `gameplan`, `market_context` (folded into `session_plan`). `trades_notes` = freeform Trades
   block for `trade_date >= TRADES_FREITEXT_CUTOVER_DATE` (2026-10-08).
 - `daily_review_watchlist` — ticker chips per day plus `taken`, `note`, `coverage_status`,
@@ -157,7 +178,8 @@ Authoritative shapes: the migrations in `supabase/migrations/`. Hand-written TS 
   the exports follow the same branches.
 - `daily_review_guardrails` — fixed key click-list, four states (Eingehalten / Verletzt /
   Bewusster Override / n. a.), default is absent (no row). Documentation, not enforcement.
-- `weekly_reviews` (keyed on `(iso_year, iso_week)`, `week_start`) + `weekly_review_trades`,
+- `weekly_reviews` (keyed on `(iso_year, iso_week)`, `week_start`) + `weekly_review_trades`
+  (`grade_selektion`, `grade_timing`, `grade_entry`, `grade_management`, A–D),
   `weekly_review_missed`, `weekly_review_demons` (eight fixed rows, default absent).
 - `monthly_reviews` — see Monthly Review above.
 - `review_packages` — imported packages (RLS for authenticated; read via the auth client).

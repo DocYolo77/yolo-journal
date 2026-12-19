@@ -904,6 +904,15 @@ export function DailyReviewForm({
     parseOptionalNumber,
     contextValue,
   );
+  // Ticker plan for the session: one click premarket, a second click on the
+  // same number clears it. Saved immediately, like every click in the review.
+  const [tickerPlan, setTickerPlan] = useState<number | null>(review.ticker_plan ?? null);
+  const pickTickerPlan = (value: number) => {
+    const next = tickerPlan === value ? null : value;
+    setTickerPlan(next);
+    saveStatusState.reportSaving();
+    void saveField({ ticker_plan: next }).then((result) => saveStatusState.reportDone(result.error));
+  };
   const [tractionRecentTrades, onTractionRecentTradesChange] =
     useAutosaveTextWithContext(
       review.traction_recent_trades ?? "",
@@ -1054,7 +1063,7 @@ export function DailyReviewForm({
   const chapterMeta: ChapterMeta[][] = [
     [
       { id: "d-risk", label: "Risiko & Watchlist", done: Boolean((riskPct || rValueUsd) && watchlist.length),
-        summary: [riskPct && `${riskPct} % je Trade`, watchlist.length ? `${watchlist.length} Ticker · ${watchlist.map((row) => row.ticker).join(", ")}` : "Watchlist leer"].filter(Boolean).join(" · ") },
+        summary: [riskPct && `${riskPct} % je Trade`, tickerPlan != null && `max. ${tickerPlan} Ticker`, watchlist.length ? `${watchlist.length} Ticker · ${watchlist.map((row) => row.ticker).join(", ")}` : "Watchlist leer"].filter(Boolean).join(" · ") },
       { id: "d-traction", label: "Traktion & Equity", auto: true, done: Boolean(snapshot.pulse.length || snapshot.equity),
         summary: "Letzte 12 Einstiege und Equity-Kurve" },
       { id: "d-plan", label: "Premarket Plan", done: Boolean(sessionPlan.trim()), summary: clip(sessionPlan) },
@@ -1105,7 +1114,7 @@ export function DailyReviewForm({
   const reviewReading: ReadingGroup[][] = [
     [
       { title: "Risk Assessment", fields: [
-        ["Max. Risiko je Trade", riskPct && riskPct + " %"], ["1% in USD", rValueUsd],
+        ["Max. Risiko je Trade", riskPct && riskPct + " %"], ["1% in USD", rValueUsd], ["Max. Ticker heute", tickerPlan != null ? `${tickerPlan} (Richtzahl 3)` : ""],
         ["Watchlist", watchlist.map(({ ticker }) => ticker).join(", ")], ["Traktion", tractionRecentTrades],
       ] },
       { title: "Premarket Plan", fields: [["Gameplan", sessionPlan], ["Marktkontext", review.market_context], ["Opportunity Spike", opportunitySpike]] },
@@ -1203,7 +1212,7 @@ export function DailyReviewForm({
       <div className={visual ? "review-v2" : undefined}>
         {visual && <PerformanceHeader snapshot={snapshot} nlv={parseOptionalNumber(nlvClose).value}
           override={parseOptionalNumber(rValueUsd).value} grade={grade} held={held} rules={guardrailRules.length}
-          plan={parseOptionalNumber(riskPct).value} reading={reading} showPositions={tab === 2}
+          plan={parseOptionalNumber(riskPct).value} tickerPlan={tickerPlan} reading={reading} showPositions={tab === 2}
           onSaved={() => retry((revision) => revision + 1)} />}
         <SectionNav
           label="Abschnitte im Daily Review"
@@ -1258,6 +1267,16 @@ export function DailyReviewForm({
                   className="w-full"
                 />
               </Field>
+            </div>
+            <div className="review-ticker-plan">
+              <span className="review-field-label">Max. Ticker heute</span>
+              <div className="review-why-chips" role="radiogroup" aria-label="Max. Ticker heute">
+                {[1, 2, 3, 4, 5, 6].map((value) => (
+                  <button key={value} type="button" role="radio" aria-checked={tickerPlan === value}
+                    data-guide={value === 3 ? "true" : undefined} onClick={() => pickTickerPlan(value)}>{value}</button>
+                ))}
+              </div>
+              <small>Richtzahl 3. Vor der Session festlegen, passend zu Watchlist und offener Heat. Über dem eigenen Plan zählt als Bruch, über 3 nur als Hinweis.</small>
             </div>
             <Field label="Watchlist">
               <p className="mb-2 text-sm text-muted-foreground">

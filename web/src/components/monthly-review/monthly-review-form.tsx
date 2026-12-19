@@ -109,7 +109,7 @@ export function MonthlyReviewForm({ data, monthLabel }: { data: MonthlyReviewDat
             <dd className="monthly-hint">Einstiege je Session · {stats.tradedDays}/{stats.sessions} Tage aktiv</dd></div>
           <div><dt>Ausführung</dt><dd className={stats.beyondStop ? "text-negative" : undefined}>{stats.beyondStop} von {stats.losses}</dd>
             <dd className="monthly-hint">Verluste jenseits −1,25 R</dd>
-            <dd className={`monthly-hint ${stats.overLimit.length ? "text-negative" : ""}`}>{stats.overLimit.length} Tag{stats.overLimit.length === 1 ? "" : "e"} über Slot-Limit 3</dd></div>
+            <dd className={`monthly-hint ${stats.slots.overPlan.length ? "text-negative" : ""}`}>{stats.slots.overPlan.length} Tag{stats.slots.overPlan.length === 1 ? "" : "e"} über Ticker-Plan · {stats.slots.overGuideline.length} über Richtzahl 3</dd></div>
         </dl>
         </>}
         <div className="monthly-weeks">
@@ -143,9 +143,10 @@ export function MonthlyReviewForm({ data, monthLabel }: { data: MonthlyReviewDat
         <div className="monthly-demons">
           {monthlyDemons.map((demon) => <div key={demon.key} className="monthly-demon">
             <span>{demon.label}
-              {(demonWeeks[demon.key] || (demon.key === "overtrading" && stats.overLimit.length > 0)) && <small>
+              {(demonWeeks[demon.key] || (demon.key === "overtrading" && stats.slots.overPlan.length + stats.slots.overGuideline.length > 0)) && <small>
                 {[demonWeeks[demon.key] ? `in ${demonWeeks[demon.key]} Weekly${demonWeeks[demon.key] > 1 ? "s" : ""} markiert` : "",
-                  demon.key === "overtrading" && stats.overLimit.length ? `${stats.overLimit.length} Tag${stats.overLimit.length > 1 ? "e" : ""} über Slot-Limit` : ""].filter(Boolean).join(" · ")}
+                  demon.key === "overtrading" && stats.slots.overPlan.length ? `${stats.slots.overPlan.length} Tag${stats.slots.overPlan.length > 1 ? "e" : ""} über Plan` : "",
+                  demon.key === "overtrading" && stats.slots.overGuideline.length ? `${stats.slots.overGuideline.length} über Richtzahl 3` : ""].filter(Boolean).join(" · ")}
               </small>}</span>
             <Chips choices={frequencyChoices} value={clicks.demons?.[demon.key]} onPick={(value) => click("demons", demon.key, value)} label={demon.label} />
           </div>)}
