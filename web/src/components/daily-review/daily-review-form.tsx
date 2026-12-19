@@ -22,9 +22,9 @@ import { ReviewTimer } from "@/components/review/review-timer";
 import { gradeMeaning, reportGrades } from "@/lib/report-grades";
 import { DailyFocusFields, IntradaySegments } from "./daily-report-card";
 import { PackageImport } from "./package-import";
-import { Replay } from "./replay";
 import { EquityCurve } from "./equity-curve";
 import { WatchlistCoverage } from "./watchlist-coverage";
+import { FallbackReplay } from "./fallback-replay";
 import { coverageLabel, reasonsFor } from "@/lib/stock-coverage";
 import "./sand.css";
 import {
@@ -187,6 +187,7 @@ function Block({
   step,
   done,
   auto,
+  optional,
   summary,
   defaultOpen,
 }: {
@@ -196,11 +197,12 @@ function Block({
   step?: number;
   done?: boolean;
   auto?: boolean;
+  optional?: boolean;
   summary?: React.ReactNode;
   defaultOpen?: boolean;
 }) {
   return (
-    <Chapter id={id} step={step} title={title} done={done} auto={auto} summary={summary} defaultOpen={defaultOpen}>
+    <Chapter id={id} step={step} title={title} done={done} auto={auto} optional={optional} summary={summary} defaultOpen={defaultOpen}>
       {children}
     </Chapter>
   );
@@ -799,6 +801,8 @@ export function DailyReviewForm({
     ...compute([], tradeDate),
     notice: "Importarchiv wird geladen …",
   });
+  // Until the import archive answered, a missing chart only means "not loaded yet".
+  const snapshotReady = snapshot.notice !== "Importarchiv wird geladen …";
   const [reload, retry] = useState(0);
   useEffect(() => {
     let live = true;
@@ -1060,7 +1064,8 @@ export function DailyReviewForm({
         summary: [focusLevel && `Fokus ${focusLevel}/5`, clip(personalState, 90)].filter(Boolean).join(" · ") },
     ],
     [
-      { id: "d-intraday", label: "Intraday Report Card", done: Boolean(intradayText.trim()), summary: clip(intradayText) },
+      { id: "d-intraday", label: "Intraday Report Card", optional: true, done: Boolean(intradayText.trim()),
+        summary: clip(intradayText) || "Optional · nur wenn Zeit ist" },
       { id: "d-trades", label: "Trades & Portfolio", done: Boolean(tradesNotes.trim() || trades.length),
         summary: `${snapshot.events.length} Ausführungen${tradesNotes.trim() ? " · " + clip(tradesNotes, 80) : ""}` },
     ],
@@ -1081,7 +1086,7 @@ export function DailyReviewForm({
     [],
   ];
   const tabMeta = ["Premarket", "Trading Session", "Postmarket", "Charts"].map((label, index) => {
-    const counted = chapterMeta[index].filter((chapter) => !chapter.auto);
+    const counted = chapterMeta[index].filter((chapter) => !chapter.auto && !chapter.optional);
     return { label, total: counted.length, done: counted.filter((chapter) => chapter.done).length };
   });
   const chapter = (id: string) => {
@@ -1090,7 +1095,9 @@ export function DailyReviewForm({
       if (index >= 0) {
         const item = list[index];
         return { id, step: visual ? index + 1 : undefined, done: visual ? item.done : undefined, auto: visual ? item.auto : undefined,
-          summary: item.summary || undefined, defaultOpen: !visual || reading || item.auto || !item.done };
+          optional: visual ? item.optional : undefined, summary: item.summary || undefined,
+          // Optional chapters stay folded until opened; they are never "open work".
+          defaultOpen: !visual || reading || (item.optional ? false : item.auto || !item.done) };
       }
     }
     return { id };
@@ -1483,20 +1490,21 @@ export function DailyReviewForm({
             </p>
             <Extra
               openChart={(symbol) => jump(symbol, true)}
-              renderChart={visual ? (symbol) => snapshot.local?.charts[symbol] ? (
+              renderChart={visual ? (symbol) => (
                 <div className="review-inline-chart">
-                  <Replay
+                  <FallbackReplay
                     key={`${symbol}-${snapshot.local?.asOf ?? ""}`}
+                    ready={snapshotReady}
                     initialDaily
                     fixedTimeframe={false}
                     cleanMarks
-                    chart={snapshot.local.charts[symbol]}
+                    chart={snapshot.local?.charts[symbol]}
                     day={tradeDate}
                     symbol={symbol}
                     events={snapshot.events.filter((event) => event.symbol === symbol)}
                   />
                 </div>
-              ) : <p className="review-missing">Für {symbol} sind im Kurspaket dieses Tages keine Kursdaten. Der Chart-Tab lädt ihn trotzdem, sobald Daten da sind.</p> : undefined}
+              ) : undefined}
               name="plays"
               review={review}
               value={plays}
@@ -1669,8 +1677,9 @@ export function DailyReviewForm({
               ))}
             </div>
             {tab === 3 && selected ? (
-              <Replay
+              <FallbackReplay
                 key={`${selected}-${snapshot.local?.asOf ?? ""}-${reload}-${chartStart.revision}`}
+                ready={snapshotReady}
                 initialDaily={chartStart.daily}
                 fixedTimeframe={false}
                 cleanMarks={visual}

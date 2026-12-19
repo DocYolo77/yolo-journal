@@ -20,6 +20,7 @@ export function Chapter({
   title,
   done,
   auto,
+  optional,
   summary,
   defaultOpen = true,
   children,
@@ -29,6 +30,8 @@ export function Chapter({
   title: string;
   done?: boolean;
   auto?: boolean;
+  /** Voluntary chapter: never counts as missing, shown with an "optional" tag. */
+  optional?: boolean;
   summary?: ReactNode;
   defaultOpen?: boolean;
   children: ReactNode;
@@ -65,6 +68,7 @@ export function Chapter({
           {!open && summary ? <p className="review-chapter-summary">{summary}</p> : null}
         </div>
         {auto && <span className="review-chapter-tag">automatisch</span>}
+        {optional && !done && <span className="review-chapter-tag">optional</span>}
         {done && !auto && <span className="sr-only">ausgefüllt</span>}
         <svg className="review-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M4 6l4 4 4-4" />

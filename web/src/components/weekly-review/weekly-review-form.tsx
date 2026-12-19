@@ -1226,13 +1226,13 @@ export function WeeklyReviewForm({
             <article key={`${day}-${ticker}-${index}`} className="review-card">
               <a href={`/daily-review?date=${day}`} className="review-link">{weekdayLabel(day)} · {ticker} · im Daily öffnen</a>
               <p className="whitespace-pre-wrap text-sm">{note}</p>
-              <StudyChart key={`${day}-${ticker}`} ticker={ticker} monday={review.week_start} initialDay={day} cached={(charts ?? []).filter((chart) => chart.day === day && chart.ticker === ticker)} />
+              <StudyChart key={`${day}-${ticker}`} ticker={ticker} monday={review.week_start} initialDay={day} startDaily cached={(charts ?? []).filter((chart) => chart.day === day && chart.ticker === ticker)} />
             </article>
           ))}
           {missed.map((card) => (studyTab ?? (studies.length ? "daily-0" : missed[0]?.id)) === card.id && (
             <div key={card.id} className="space-y-3">
               <MissedCard card={card} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateMissedCard} onRemove={handleRemoveMissedCard} />
-              {card.ticker && <StudyChart key={card.ticker} ticker={card.ticker} monday={review.week_start} cached={charts ?? []} />}
+              {card.ticker && <StudyChart key={card.ticker} ticker={card.ticker} monday={review.week_start} startDaily cached={charts ?? []} />}
             </div>
           ))}
           <p className="text-sm text-muted-foreground">{WEEKLY_MISSED_LEITFRAGEN}</p>

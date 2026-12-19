@@ -3,7 +3,9 @@ import { loadWeeklyStudyChart } from "@/app/weekly-review/actions";
 import { shiftTradeDate } from "@/lib/trade-date";
 import { WeeklyCharts, type WeeklyChart } from "./weekly-charts";
 
-export function StudyChart({ ticker, monday, cached, initialDay }: { ticker: string; monday: string; cached: WeeklyChart[]; initialDay?: string }) {
+export function StudyChart({ ticker, monday, cached, initialDay, startDaily = false }: {
+  ticker: string; monday: string; cached: WeeklyChart[]; initialDay?: string; startDaily?: boolean;
+}) {
   const available = cached.filter((item) => item.ticker === ticker && (item.chart?.daily.length || item.chart?.m5.length));
   const friday = shiftTradeDate(monday, 4);
   const [picked, setPicked] = useState("");
@@ -28,7 +30,7 @@ export function StudyChart({ ticker, monday, cached, initialDay }: { ticker: str
         {Array.from({ length: 5 }, (_, i) => shiftTradeDate(monday, i)).map((date) => <option key={date}>{date}</option>)}
       </select>
     </label>
-    {chart ? <WeeklyCharts key={key} charts={[chart]} /> : <p className="text-sm text-muted-foreground">
+    {chart ? <WeeklyCharts key={key} charts={[chart]} startDaily={startDaily} /> : <p className="text-sm text-muted-foreground">
       {result?.key === key ? "Für Ticker und Session sind keine Kursdaten verfügbar." : "Chart wird geladen …"}
     </p>}
   </div>;

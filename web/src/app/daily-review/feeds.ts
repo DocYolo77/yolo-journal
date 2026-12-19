@@ -65,7 +65,15 @@ export async function uploadPackage(day: string, raw: string) {
     } catch {
       // Older reviews may store study notes as plain text.
     }
-    const chartTickers = [...new Set(["QQQ", "SPY", ...tickers, ...studyTickers])];
+    // Everything the Charts tab offers as a chip should have candles: the day's
+    // fills, open positions and the recent trades shown under Traktion.
+    const recent = compute(pack.fills, day);
+    const tradedTickers = [
+      ...recent.events.map((event) => event.symbol),
+      ...recent.pulse.map((entry) => entry.symbol),
+      ...(pack.positions ?? []).map((position) => position.symbol),
+    ].map((ticker) => ticker.trim().toUpperCase()).filter((ticker) => /^[A-Z0-9][A-Z0-9.-]{0,13}$/.test(ticker));
+    const chartTickers = [...new Set(["QQQ", "SPY", ...tickers, ...studyTickers, ...tradedTickers])];
     if (process.env.MASSIVE_API_KEY) {
       for (let i = 0; i < chartTickers.length; i += 4) {
         await Promise.all(chartTickers.slice(i, i + 4).map(async (ticker) => {

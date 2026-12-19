@@ -20,7 +20,7 @@ export type WeeklyEntry = {
   fill: Snapshot["events"][number];
 };
 
-export function WeeklyCharts({ charts }: { charts: WeeklyChart[] }) {
+export function WeeklyCharts({ charts, startDaily = false }: { charts: WeeklyChart[]; startDaily?: boolean }) {
   const [selected, setSelected] = useState(0);
   const entry = charts[selected];
 
@@ -38,7 +38,8 @@ export function WeeklyCharts({ charts }: { charts: WeeklyChart[] }) {
             </select>
           </label>
           {entry.chart?.daily.length || entry.chart?.m5.length ? (
-            <Replay key={`${entry.day}-${entry.ticker}`} day={entry.day} symbol={entry.ticker} chart={entry.chart} events={entry.events} cleanMarks={entry.day >= visualWeeklyStart} />
+            <Replay key={`${entry.day}-${entry.ticker}`} day={entry.day} symbol={entry.ticker} chart={entry.chart} events={entry.events} cleanMarks={entry.day >= visualWeeklyStart}
+              initialDaily={startDaily} fixedTimeframe={false} />
           ) : <p className="text-sm text-muted-foreground">Für diesen Ticker sind im Daily Review noch keine Kursdaten importiert.</p>}
         </>
       ) : <p className="text-sm text-muted-foreground">Für diese Woche sind noch keine Studien oder importierten Ausführungen vorhanden.</p>}

@@ -838,3 +838,5 @@
   .sand-review .review-why-row { grid-template-columns: 1fr; }
   .sand-review .review-why-reasons { grid-column: 1; }
 }
+
+.review-chart-source { margin: 6px 0 0; color: var(--muted-foreground); font-size: 11.5px; }

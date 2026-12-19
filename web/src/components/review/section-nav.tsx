@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { openChapter } from "./chapter";
 
-export type NavChapter = { id: string; label: string; done?: boolean; auto?: boolean };
+export type NavChapter = { id: string; label: string; done?: boolean; auto?: boolean; optional?: boolean };
 export type NavTab = { label: string; done: number; total: number };
 
 // Sticky bar that rides along while scrolling: phase tabs (with their own
@@ -44,7 +44,7 @@ export function SectionNav({
     return () => observer.disconnect();
   }, [ids, activeTab]);
 
-  const counted = chapters.filter((chapter) => !chapter.auto);
+  const counted = chapters.filter((chapter) => !chapter.auto && !chapter.optional);
   const done = counted.filter((chapter) => chapter.done).length;
   const total = counted.length;
 
@@ -80,7 +80,7 @@ export function SectionNav({
           <div className="review-chips">
             {chapters.map((chapter) => (
               <button key={chapter.id} type="button" className="review-chip" aria-current={current === chapter.id ? "true" : undefined}
-                data-done={chapter.done ? "true" : undefined} data-auto={chapter.auto ? "true" : undefined} onClick={() => jump(chapter.id)}>
+                data-done={chapter.done ? "true" : undefined} data-auto={chapter.auto || (chapter.optional && !chapter.done) ? "true" : undefined} onClick={() => jump(chapter.id)}>
                 <span className="review-dot" aria-hidden="true" />
                 {chapter.label}
               </button>
