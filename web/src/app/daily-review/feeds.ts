@@ -1,6 +1,6 @@
 "use server";
 import { getSupabaseAuthServerClient } from "@/lib/supabase/auth-server";
-import { compute, eastern, type Snapshot } from "@/lib/review-engine";
+import { compute, dailySessionDate, eastern, type Snapshot } from "@/lib/review-engine";
 import { maxBytes, parseEquity, parsePack, type Pack } from "@/lib/review-package";
 import { checkDailyEntries } from "@/lib/daily-entry-check";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -14,18 +14,17 @@ async function latest(day: string) {
     .select("payload,digest")
     .eq("day", day)
     .order("imported_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(4);
   if (error) throw Error("Importarchiv nicht erreichbar");
-  return data
-    ? {
-        pack: (() => {
-          const { entryChecks, ...core } = data.payload as Pack;
-          return { ...parsePack(JSON.stringify(core), day), entryChecks };
-        })(),
-        digest: data.digest,
-      }
-    : null;
+  for (const row of data ?? []) {
+    try {
+      const { entryChecks, ...core } = row.payload as Pack;
+      return { pack: { ...parsePack(JSON.stringify(core), day), entryChecks }, digest: row.digest };
+    } catch {
+      console.warn("Ungültiges Review-Importpaket im Archiv", day);
+    }
+  }
+  return null;
 }
 export async function uploadPackage(day: string, raw: string) {
   let pack: Pack;
@@ -64,7 +63,7 @@ export async function uploadPackage(day: string, raw: string) {
             const time = eastern(bar.t).slice(11, 16);
             return time >= "09:30" && time < "16:00";
           });
-          const hasDailyHistory = (chart?.daily.length ?? 0) >= 50;
+          const hasDailyHistory = chart?.daily.some((bar) => dailySessionDate(bar.t) < day);
           if (regular?.length === 78 && hasDailyHistory) return;
           const [m5, daily] = await Promise.all([
             regular?.length === 78 ? chart!.m5 : getAggregateBars({
@@ -82,8 +81,13 @@ export async function uploadPackage(day: string, raw: string) {
               daily: daily.filter((bar) => bar.t <= asOf),
             };
             const charts = { ...pack.charts, [ticker]: candidate };
-            if (Buffer.byteLength(JSON.stringify({ ...pack, charts })) <= maxBytes) {
-              pack.charts = charts;
+            const rawCandidate = JSON.stringify({ ...pack, charts });
+            if (Buffer.byteLength(rawCandidate) <= maxBytes) {
+              try {
+                pack.charts = parsePack(rawCandidate, day).charts;
+              } catch {
+                // Preserve validated imported bars when the fallback feed is incomplete.
+              }
             }
           }
         }));
