@@ -1093,7 +1093,13 @@ export function DailyReviewForm({
 
           <Block title="5 · Trades & Portfolio">
             <h3>Ausführungen · deutsche Zeit</h3>
-            {snapshot.events.map((e) => (
+            {snapshot.events.map((e) => {
+              const action = e.action.startsWith("Entry") ? "NEW"
+                : e.action.startsWith("Add") ? "ADD"
+                : e.action === "Partial" ? "PARTIAL"
+                : e.action.startsWith("Exit →") ? "EXIT / NEW" : "EXIT";
+              const realized = e.realized;
+              return (
               <button
                 className="execution"
                 key={e.id}
@@ -1104,10 +1110,11 @@ export function DailyReviewForm({
                     timeZone: "Europe/Berlin",
                   })}
                 </span>
-                <b>{e.symbol}</b>
                 <span>
-                  {e.action} · {Math.abs(e.qty)}{" "}
-                  {e.realized ? " · " + e.realized.toFixed(2) + " USD" : ""}
+                  <b>{e.symbol} {action}</b>
+                  <small className="ml-2 text-muted-foreground" title={e.action}>
+                    {Math.abs(e.qty)}
+                  </small>
                   {snapshot.local?.charts[e.symbol]?.stop &&
                   e.action.startsWith("Entry")
                     ? " · Initialrisiko " +
@@ -1118,9 +1125,15 @@ export function DailyReviewForm({
                       " USD"
                     : ""}
                 </span>
+                <span className={realized === undefined || realized === 0 ? "text-muted-foreground" : realized > 0 ? "text-positive" : "text-negative"}>
+                  {realized === undefined || ((action === "NEW" || action === "ADD") && realized === 0)
+                    ? "—"
+                    : `${realized > 0 ? "+" : ""}${realized.toFixed(2)} USD`}
+                </span>
                 <span>{e.price.toFixed(3)} $ ↗</span>
               </button>
-            ))}
+              );
+            })}
             {tradeDate >= TRADES_FREITEXT_CUTOVER_DATE ? (
               <Field label="Trades und Portfolio Management">
                 <ShadowTextarea
