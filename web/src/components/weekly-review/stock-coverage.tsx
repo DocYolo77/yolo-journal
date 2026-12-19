@@ -54,7 +54,9 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
   const rows = data.leadership.map((original) => {
     const saved = settings.rows[original.ticker] ?? {};
     const status = original.status === "Gehandelt" ? original.status : saved.status ?? original.status;
-    return { ...original, ...saved, status, week_pct: original.week_pct ?? saved.week_pct ?? null,
+    // A reason clicked in the Daily Review counts unless the week overrides it.
+    const fromDaily = !saved.reason && status === original.status ? original.dailyReason : null;
+    return { ...original, ...saved, status, reason: saved.reason || fromDaily || undefined, fromDaily: Boolean(fromDaily), week_pct: original.week_pct ?? saved.week_pct ?? null,
       rs_vs_qqq: original.rs_vs_qqq ?? saved.rs_vs_qqq ?? null, ems: saved.ems ?? status === "Verpasst" };
   }).sort((a, b) => (b.week_pct ?? -Infinity) - (a.week_pct ?? -Infinity) || a.ticker.localeCompare(b.ticker)).map((row, i) => ({
     ...row, rank: row.week_pct === null ? null : i + 1,
@@ -155,7 +157,7 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
               <option value="">{row.status === "Guter Skip" ? "Warum nicht?" : "Grund wählen"}</option>
               {row.reason && !reasonsFor(row.status)!.includes(row.reason) && <option value={row.reason}>{row.reason}</option>}
               {reasonsFor(row.status)!.map((reason) => <option key={reason}>{reason}</option>)}
-            </select>}</td>
+            </select>}{row.fromDaily && <small className="review-from-daily">aus dem Daily</small>}</td>
             <td className="p-2">{reading ? row.note : <input aria-label={`${row.ticker} Notiz`} className={input} value={row.note ?? ""} onChange={(e) => change(row.ticker, { note: e.target.value })} />}</td>
             <td className="p-2">{reading ? row.ems ? "EMS" : "—" : visual ?
               <button type="button" className="review-pill" aria-label={`${row.ticker} EMS`} aria-pressed={row.ems} onClick={() => change(row.ticker, { ems: !row.ems })}>EMS</button> :

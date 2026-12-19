@@ -741,6 +741,8 @@
 .review-trade-grades > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .review-trade-grades small { color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
 .sand-review .review-trade-open { justify-self: stretch; padding: 6px; font-size: 13px; }
+.sand-review button.review-spark-box { display: block; width: 100%; padding: 0; cursor: zoom-in; font: inherit; }
+.sand-review button.review-spark-box:hover { border-color: var(--accent); }
 .review-trade-detail { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--accent); border-radius: 14px; background: var(--review-panel); }
 .review-trade-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 
@@ -772,3 +774,67 @@
 .review-coverage-table > div > table > tbody > tr > td > select { min-width: 9.5rem; }
 .review-coverage-table > div > table > tbody > tr > td:nth-child(8) > select { min-width: 13rem; }
 .review-coverage-table > div > table > tbody > tr > td:nth-child(9) > input { min-width: 10rem; }
+
+/* Weekly · Performance & Statistik */
+.weekly-perf .weekly-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; margin: 0; }
+.weekly-perf .weekly-kpi { position: relative; display: grid; align-content: start; gap: 4px; min-width: 0; overflow: hidden; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--review-inner, var(--surface)); }
+.weekly-perf .weekly-kpi dt, .weekly-perf .weekly-more-grid dt { color: var(--muted-foreground); font-size: 11.5px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; }
+.weekly-perf .weekly-kpi dd { margin: 0; }
+.weekly-perf .weekly-kpi-number { font-size: 30px; font-weight: 750; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.weekly-perf .weekly-kpi-hint { color: var(--muted-foreground); font-size: 12.5px; line-height: 1.4; }
+.weekly-perf .weekly-spark { position: absolute; right: 16px; top: 38px; width: 34%; height: 30px; opacity: .9; }
+.weekly-perf .weekly-spark svg { display: block; width: 100%; height: 100%; }
+.weekly-perf .weekly-split { display: flex; gap: 2px; height: 6px; margin: 4px 0 2px; overflow: hidden; border-radius: 4px; }
+.weekly-perf .weekly-split i { flex-basis: 0; min-width: 0; background: var(--review-fall); }
+.weekly-perf .weekly-split i[data-kind="win"] { background: var(--review-rise); }
+.weekly-perf .weekly-split i[data-kind="flat"] { background: var(--border-strong, var(--border)); }
+.weekly-perf .weekly-perf-charts { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
+.weekly-perf .weekly-perf-charts > :only-child { grid-column: 1 / -1; }
+.weekly-perf :is(.weekly-curve, .weekly-r-dist) h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin: 0 0 8px; }
+.weekly-perf :is(.weekly-curve, .weekly-r-dist) h3 small { color: var(--muted-foreground); font-size: 12.5px; font-weight: 550; }
+.weekly-perf .weekly-curve svg { display: block; width: 100%; height: auto; }
+.weekly-perf .weekly-r-hist { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; align-items: end; }
+.weekly-perf .weekly-r-hist > div { display: grid; gap: 6px; min-width: 0; text-align: center; }
+.weekly-perf .weekly-r-bar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; height: 128px; border-bottom: 1px solid var(--border); }
+.weekly-perf .weekly-r-bar span { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.weekly-perf .weekly-r-bar i { display: block; width: 72%; max-width: 34px; border-radius: 5px 5px 2px 2px; background: var(--review-fall); }
+.weekly-perf .weekly-r-hist [data-side="win"] i { background: var(--review-rise); }
+.weekly-perf .weekly-r-hist [data-side="flat"] i { background: var(--border-strong, var(--border)); }
+.weekly-perf .weekly-r-hist small { color: var(--muted-foreground); font-size: 10.5px; line-height: 1.2; white-space: nowrap; }
+.weekly-perf .weekly-r-dist > p { margin: 8px 0 0; }
+.weekly-perf .weekly-more > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; cursor: pointer; font-weight: 650; list-style: none; }
+.weekly-perf .weekly-more > summary::-webkit-details-marker { display: none; }
+.weekly-perf .weekly-more > summary::before { content: ""; align-self: center; width: 7px; height: 7px; margin-right: 2px; border-right: 2px solid var(--muted-foreground); border-bottom: 2px solid var(--muted-foreground); transform: rotate(-45deg); transition: transform .15s; }
+.weekly-perf .weekly-more[open] > summary::before { transform: rotate(45deg); }
+.weekly-perf .weekly-more > summary small { color: var(--muted-foreground); font-size: 12.5px; font-weight: 550; }
+.weekly-perf .weekly-more-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 10px; margin: 12px 0 8px; }
+.weekly-perf .weekly-more-grid > div { display: grid; align-content: start; gap: 3px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--review-panel, var(--surface)); }
+.weekly-perf .weekly-more-grid dd { margin: 0; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.weekly-perf .weekly-more-grid dd.weekly-kpi-hint { font-size: 12px; font-weight: 500; }
+.weekly-visual .review-r-column { min-width: 4.4rem; }
+.weekly-visual .review-r-lane { height: 6.5rem; }
+@media (max-width: 860px) {
+  .weekly-perf .weekly-perf-charts { grid-template-columns: 1fr; }
+}
+
+.review-from-daily { display: block; margin-top: 2px; color: var(--muted-foreground); font-size: 11px; }
+
+/* Daily · Warum (nicht) gehandelt? */
+.sand-review .review-why { display: grid; gap: 10px; margin-bottom: 16px; }
+.sand-review .review-why-row { display: grid; grid-template-columns: minmax(110px, 160px) minmax(0, 1fr); gap: 6px 14px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--review-inner, var(--surface)); }
+.sand-review .review-why-row[data-open="true"] { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.sand-review .review-why-head { display: grid; gap: 1px; }
+.sand-review .review-why-head strong { font-size: 15px; }
+.sand-review .review-why-head small { color: var(--muted-foreground); font-size: 11.5px; }
+.sand-review .review-why-chips, .sand-review .review-why-reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+.sand-review .review-why-reasons { grid-column: 2; }
+.sand-review .review-why-chips button, .sand-review .review-why-reasons button { min-height: 0; padding: 4px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--review-panel, var(--surface)); color: var(--foreground); font-size: 12.5px; font-weight: 600; }
+.sand-review .review-why-reasons button { font-weight: 500; }
+.sand-review .review-why-chips button:hover, .sand-review .review-why-reasons button:hover { border-color: var(--accent); }
+.sand-review .review-why-chips button[aria-checked="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-foreground); }
+.sand-review .review-why-chips button[data-suggested="true"] { border-style: dashed; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--foreground); }
+.sand-review .review-why-reasons button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+@media (max-width: 640px) {
+  .sand-review .review-why-row { grid-template-columns: 1fr; }
+  .sand-review .review-why-reasons { grid-column: 1; }
+}

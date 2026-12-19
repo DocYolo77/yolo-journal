@@ -214,7 +214,7 @@ export async function addWatchlistTicker(
 
 export async function updateWatchlistTicker(
   id: string,
-  patch: Partial<Pick<DailyReviewWatchlistRow, "taken" | "note" | "ticker">>
+  patch: Partial<Pick<DailyReviewWatchlistRow, "taken" | "note" | "ticker" | "coverage_status" | "coverage_reason">>
 ): Promise<{ error: string | null }> {
   try {
     const supabase = getSupabaseAdmin();

@@ -62,7 +62,8 @@ export async function WeeklyReviewSection({ monday, startReview }: {
 
   const coverage = collectCoverage(Array.from({ length: 5 }, (_, i) => {
     const day = shiftTradeDate(monday, i);
-    return { day, tickers: data.dailyWatchlists.find((row) => row.day === day)?.tickers ?? [], pack: packs.find((pack) => pack.day === day) };
+    const watch = data.dailyWatchlists.find((row) => row.day === day);
+    return { day, tickers: watch?.tickers ?? [], coverage: watch?.coverage, pack: packs.find((pack) => pack.day === day) };
   }), monday, shiftTradeDate(monday, 4));
 
   const entries: WeeklyEntry[] = (charts ?? []).flatMap((chart) => chart.events.flatMap((fill) => {

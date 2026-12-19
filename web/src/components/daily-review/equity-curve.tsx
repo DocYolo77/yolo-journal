@@ -86,16 +86,29 @@ export function EquityCurve({
       : Math.max(0, periodStart);
   const active = Math.max(start, Math.min(hovered ?? selected ?? last, last));
   const visible = lines.map((line) => line.slice(start));
+  // Equity scale: only what is visible. The year high used to be part of the
+  // range, which flattened short windows into a line under a red block.
   const min = Math.min(...visible.flat());
-  const max = Math.max(...visible.flat(), ...(upgraded ? peaks.slice(start) : []));
-  const pad = (max - min) * 0.06 || 1;
-  const x = (i: number) => 56 + ((i - start) * 522) / Math.max(1, last - start);
+  const max = Math.max(...visible.flat());
+  const pad = (max - min) * 0.08 || 1;
+  const left = 66;
+  const right = 884;
+  const mainTop = 14;
+  const mainBottom = upgraded ? 200 : 228;
+  const ddTop = 222;
+  const ddBottom = 270;
+  const height = upgraded ? 298 : 254;
+  const x = (i: number) => left + ((i - start) * (right - left)) / Math.max(1, last - start);
   const y = (value: number) =>
-    180 - ((value - min + pad) * 168) / (max - min + 2 * pad);
+    mainBottom - ((value - min + pad) * (mainBottom - mainTop)) / (max - min + 2 * pad);
   const ticks =
     min === max
       ? [min]
-      : Array.from({ length: 5 }, (_, i) => min + ((max - min) * i) / 4);
+      : Array.from({ length: 4 }, (_, i) => min + ((max - min) * i) / 3);
+  // Underwater panel: distance to the running high, 0 at the top.
+  const drawdowns = values.map((value, i) => value / peaks[i] - 1);
+  const ddLow = Math.min(-0.0005, ...drawdowns.slice(start));
+  const yDd = (value: number) => ddTop + (value / ddLow) * (ddBottom - ddTop);
   const changeRange = (next: typeof range) => {
     setRange(next);
     setSelected(null);
@@ -165,41 +178,51 @@ export function EquityCurve({
         </button>
       </div>
       <svg
-        viewBox="0 0 600 205"
+        viewBox={`0 0 900 ${height}`}
+        fontSize="11"
         role="img"
-        aria-label="Equity Curve mit EMA10 und EMA20"
+        aria-label={upgraded ? "Equity Curve mit EMA10, EMA20 und Drawdown vom Hoch" : "Equity Curve mit EMA10 und EMA20"}
       >
         {ticks.map((tick) => (
           <g key={tick}>
-            <path d={`M56 ${y(tick)}H578`} stroke="var(--review-chart-grid)" />
-            <text x="49" y={y(tick) + 4} textAnchor="end" fill="var(--muted-foreground)">
+            <path d={`M${left} ${y(tick)}H${right}`} stroke="var(--review-chart-grid)" />
+            <text x={left - 8} y={y(tick) + 4} textAnchor="end" fill="var(--muted-foreground)">
               {number.format(tick)}
             </text>
           </g>
         ))}
-        {upgraded && <>
-          <polygon fill="var(--review-fall)" fillOpacity=".15" points={[
-            ...peaks.slice(start).map((value, i) => `${x(start + i)},${y(value)}`),
-            ...values.slice(start).map((value, i) => `${x(start + i)},${y(value)}`).reverse(),
-          ].join(" ")} />
-          <polyline fill="none" stroke="var(--muted-foreground)" strokeDasharray="4 4" strokeWidth="1"
-            points={peaks.slice(start).map((value, i) => `${x(start + i)},${y(value)}`).join(" ")} />
-        </>}
         {visible.map((line, i) => (
           <polyline
             key={labels[i]}
             fill="none"
             stroke={colors[i]}
-            strokeWidth={i === 0 ? 2.8 : 1}
+            strokeWidth={i === 0 ? 2.4 : 1.2}
+            strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
             points={line
               .map((value, j) => `${x(start + j)},${y(value)}`)
               .join(" ")}
           />
         ))}
+        {upgraded && <g>
+          <path d={`M${left} ${ddTop}H${right}`} stroke="var(--review-chart-grid)" />
+          <path d={`M${left} ${ddBottom}H${right}`} stroke="var(--review-chart-grid)" strokeDasharray="2 4" />
+          <polygon fill="var(--review-fall)" fillOpacity=".16" points={[
+            `${x(start)},${ddTop}`,
+            ...drawdowns.slice(start).map((value, i) => `${x(start + i)},${yDd(value)}`),
+            `${x(last)},${ddTop}`,
+          ].join(" ")} />
+          <polyline fill="none" stroke="var(--review-fall)" strokeWidth="1.4" strokeLinejoin="round"
+            points={drawdowns.slice(start).map((value, i) => `${x(start + i)},${yDd(value)}`).join(" ")} />
+          <text x={left - 8} y={ddTop + 4} textAnchor="end" fill="var(--muted-foreground)">0 %</text>
+          <text x={left - 8} y={ddBottom + 4} textAnchor="end" fill="var(--review-fall)">{inPercent(ddLow * 100)}</text>
+          <text x={left + 6} y={ddTop - 5} fill="var(--muted-foreground)" fontSize="10">Drawdown vom Hoch</text>
+          <circle cx={x(active)} cy={yDd(drawdowns[active])} r="3" fill="var(--review-fall)" />
+        </g>}
         <path
-          d={`M${x(active)} 12V180`}
+          d={`M${x(active)} ${mainTop}V${upgraded ? ddBottom : mainBottom}`}
           stroke="var(--muted-foreground)"
+          strokeOpacity=".7"
           strokeDasharray="3 4"
         />
         {lines.map((line, i) => (
@@ -207,21 +230,21 @@ export function EquityCurve({
             key={labels[i]}
             cx={x(active)}
             cy={y(line[active])}
-            r="3"
+            r={i === 0 ? 3.5 : 2.5}
             fill={colors[i]}
           />
         ))}
-        <text x="56" y="199" fill="var(--muted-foreground)">
+        <text x={left} y={height - 6} fill="var(--muted-foreground)">
           {date.format(new Date(points[start].day))}
         </text>
-        <text x="578" y="199" textAnchor="end" fill="var(--muted-foreground)">
+        <text x={right} y={height - 6} textAnchor="end" fill="var(--muted-foreground)">
           {date.format(new Date(points.at(-1)!.day))}
         </text>
         <rect
-          x="56"
-          y="12"
-          width="522"
-          height="168"
+          x={left}
+          y={mainTop}
+          width={right - left}
+          height={(upgraded ? ddBottom : mainBottom) - mainTop}
           fill="transparent"
           className="cursor-crosshair"
           onPointerMove={(event) => {
@@ -254,6 +277,7 @@ export function EquityCurve({
             {labels[i]} {number.format(line[active])}
           </span>
         ))}
+        {upgraded && <span style={{ color: "var(--review-fall)" }}>Drawdown {inPercent((values[active] / peaks[active] - 1) * 100)}</span>}
       </div>
     </figure>
   );

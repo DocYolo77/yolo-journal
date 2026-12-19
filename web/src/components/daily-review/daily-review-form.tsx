@@ -24,6 +24,8 @@ import { DailyFocusFields, IntradaySegments } from "./daily-report-card";
 import { PackageImport } from "./package-import";
 import { Replay } from "./replay";
 import { EquityCurve } from "./equity-curve";
+import { WatchlistCoverage } from "./watchlist-coverage";
+import { coverageLabel, reasonsFor } from "@/lib/stock-coverage";
 import "./sand.css";
 import {
   createContext,
@@ -1038,6 +1040,13 @@ export function DailyReviewForm({
   const graded = dailyHabits.filter((row) => row.grade).length;
   const guardrailsSet = guardrailRules.filter((rule) => guardrailLive.has(rule.key)).length;
   const entryChecks = snapshot.local?.entryChecks?.items ?? [];
+  // Shadowlist answers still missing: tickers whose status asks for a reason.
+  const reasonsOpen = watchlist.filter((row) => {
+    const code = entryChecks.find((item) => item.ticker === row.ticker.trim().toUpperCase())?.status;
+    if (code === "G") return false;
+    const status = row.coverage_status ?? coverageLabel(code);
+    return Boolean(reasonsFor(status ?? undefined)) && !row.coverage_reason;
+  }).map((row) => row.ticker);
   const intradayText = intradayMarkdown(intradayNote);
   type ChapterMeta = NavChapter & { summary?: string };
   const chapterMeta: ChapterMeta[][] = [
@@ -1063,8 +1072,10 @@ export function DailyReviewForm({
       { id: "d-learn", label: "Learnings", done: Boolean(whatWentWell.trim() && whatToImprove.trim()), summary: clip(whatWentWell) },
       { id: "d-close", label: "Abschluss & Note", done: Boolean(selfGrade.trim() && overviewNote.trim()),
         summary: [selfGrade.trim() && `Note ${selfGrade.trim()}`, clip(overviewNote, 90)].filter(Boolean).join(" · ") },
-      { id: "d-entry", label: "Long-Entry-Check", auto: true, done: entryChecks.length > 0,
-        summary: entryChecks.length ? entryChecks.map((item) => `${item.ticker} ${item.status}`).join(" · ") : "Kommt mit dem Kurspaket nach Handelsschluss" },
+      { id: "d-entry", label: "Entry-Check & Shadowlist", done: entryChecks.length > 0 && reasonsOpen.length === 0,
+        summary: !entryChecks.length ? "Kommt mit dem Kurspaket nach Handelsschluss"
+          : reasonsOpen.length ? `Grund offen: ${reasonsOpen.join(", ")}`
+          : watchlist.map((row) => `${row.ticker} ${row.coverage_status ?? coverageLabel(entryChecks.find((item) => item.ticker === row.ticker.toUpperCase())?.status) ?? "—"}${row.coverage_reason ? ` (${row.coverage_reason})` : ""}`).join(" · ") },
       { id: "d-coach", label: "AI-Coaching-Fazit", done: Boolean(coach.trim()), summary: clip(coach) },
     ],
     [],
@@ -1610,7 +1621,9 @@ export function DailyReviewForm({
             </Field>
           )}
 
-          <Block title={t("Long-Entry-Check · Watchlist", "15 · Long-Entry-Check · Watchlist")} {...chapter("d-entry")}>
+          <Block title={t("Entry-Check & Shadowlist", "15 · Long-Entry-Check · Watchlist")} {...chapter("d-entry")}>
+            {visual && <WatchlistCoverage rows={watchlist} checks={entryChecks}
+              onRowChange={(id, patch) => setWatchlist((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row))} />}
             {visual && snapshot.local?.entryChecks?.items.length ? <EntryCheckGrid checks={snapshot.local.entryChecks} /> : snapshot.local?.entryChecks ? (
               <div className="space-y-2">
                 {snapshot.local.entryChecks.items.map(({ ticker, status, entries, fidelity, complete }) => (

@@ -41,7 +41,9 @@ export async function addWatchlistTickerAction(reviewId: string, ticker: string)
   return result;
 }
 
-export async function updateWatchlistTickerAction(id: string, patch: { taken?: boolean; note?: string | null; ticker?: string }) {
+export async function updateWatchlistTickerAction(id: string, patch: {
+  taken?: boolean; note?: string | null; ticker?: string; coverage_status?: string | null; coverage_reason?: string | null;
+}) {
   const result = await updateWatchlistTicker(id, patch);
   if (!result.error) revalidatePath("/daily-review");
   return result;

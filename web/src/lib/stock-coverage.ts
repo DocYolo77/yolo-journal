@@ -13,6 +13,12 @@ export const skipReasons = ["Zu extended vom EMA", "Kein Pullback", "Regime", "E
   "Optimaler Entry schon in den letzten Sessions abgelaufen", "Sonstiges"];
 export const reasonsFor = (status: string | undefined) => status === "Verpasst" ? missReasons : status === "Guter Skip" ? skipReasons : null;
 const labels: Record<string, Status> = { G: "Gehandelt", V: "Verpasst", F: "Fehlschlag", S: "Guter Skip", x: "Schwach", "?": "Offen" };
+export const coverageLabel = (code: string | null | undefined) => code ? labels[code] ?? null : null;
+const codeFor = (status: string | null | undefined) => {
+  const normalized = status === "Fehlsignal" ? "Fehlschlag" : status;
+  return Object.entries(labels).find(([, label]) => label === normalized)?.[0] ?? null;
+};
+export type DailyCoverage = Record<string, { status: string | null; reason: string | null }>;
 const weekdays = ["Mo", "Di", "Mi", "Do", "Fr"];
 
 export type CoverageData = ReturnType<typeof collectCoverage>;
@@ -37,7 +43,7 @@ export function writeCoverage(notes: string, settings: CoverageSettings) {
   return notes + header + JSON.stringify(settings);
 }
 
-export function collectCoverage(days: { day: string; tickers: string[]; pack?: Pack }[], start: string, end: string) {
+export function collectCoverage(days: { day: string; tickers: string[]; pack?: Pack; coverage?: DailyCoverage }[], start: string, end: string) {
   const watchlist = Array.from(new Set(days.flatMap((day) => day.tickers))).sort();
   const snapshots = days.map(({ day, pack }) => {
     const events = pack ? compute(pack.fills, day).events.filter((event) => !event.ignored && /^(Entry |Add |Exit → )/.test(event.action)) : [];
@@ -82,16 +88,23 @@ export function collectCoverage(days: { day: string; tickers: string[]; pack?: P
   const leadership = watchlist.map((ticker) => {
     const week_pct = pct(ticker);
     const entries: (EntryCheck & { day: string })[] = [];
-    const daily = days.map(({ tickers }, i) => {
+    // Answers clicked in the Daily Review win over the system status of that day.
+    const answers: { day: string; status: string; reason: string | null }[] = [];
+    const daily = days.map(({ tickers, coverage }, i) => {
       if (!tickers.includes(ticker)) return null;
       const snapshot = snapshots[i];
       const check: TickerCheck | undefined = snapshot.checks.get(ticker);
       for (const entry of check?.entries ?? []) entries.push({ ...entry, day: weekdays[i] });
-      return snapshot.events.some((event) => event.symbol === ticker) ? "G" : check?.status ?? "?";
+      if (snapshot.events.some((event) => event.symbol === ticker)) return "G";
+      const answer = coverage?.[ticker];
+      const code = codeFor(answer?.status);
+      if (answer?.status && code) answers.push({ day: weekdays[i], status: labels[code], reason: answer.reason?.trim() || null });
+      return code ?? check?.status ?? "?";
     });
     const status = traded.includes(ticker) ? "Gehandelt" : coverageStatuses.find((choice) =>
       choice !== "Gehandelt" && choice !== "Offen" && !(choice === "Schwach" && daily.includes("?")) && daily.some((state) => state && labels[state] === choice)) ?? "Offen";
-    return { ticker, week_pct, rs_vs_qqq: benchmark !== null && week_pct !== null ? week_pct - benchmark : null, daily, status, entries };
+    const dailyReason = answers.filter((answer) => answer.status === status && answer.reason).at(-1)?.reason ?? null;
+    return { ticker, week_pct, rs_vs_qqq: benchmark !== null && week_pct !== null ? week_pct - benchmark : null, daily, status, entries, answers, dailyReason };
   });
   return { watchlist, traded, shadowlist, leadership, selection_quality: { hits, trading_days: tradingDays, evaluated_days: evaluatedDays },
     entry_fidelity: { system, total, evaluated }, by_model: byModel, imported_days: days.filter((day) => day.pack).length };
@@ -108,6 +121,7 @@ export function coverageMarkdown(data: CoverageData) {
     `- Selection Quality: ${data.selection_quality.hits}/${data.selection_quality.evaluated_days} auswertbare Tage`,
     `- Entry-Treue: ${data.entry_fidelity.system}/${data.entry_fidelity.evaluated} geprüft · ${data.entry_fidelity.total - data.entry_fidelity.evaluated} offen`,
     ...Object.entries(data.by_model).map(([model, entry]) => `- ${model}: ${entry.triggered} ausgelöst · ${entry.stopped} ausgestoppt · ${entry.missed} verpasst · ${entry.ambiguous} offen`),
-    ...data.leadership.map((row) => `- ${row.ticker}: ${row.status} · ${row.daily.map((day) => day ?? "·").join(" ")}${row.entries.length ? " · " + row.entries.map((entry) => `${entry.model} (${entry.day} ${entry.time} ET bei ${entry.level.toFixed(2)} USD${entry.stopped === true ? ", gestoppt" : entry.stopped === null ? ", Stop offen" : ""})`).join(", ") : ""}`),
+    ...data.leadership.map((row) => `- ${row.ticker}: ${row.status} · ${row.daily.map((day) => day ?? "·").join(" ")}${row.answers.some((answer) => answer.reason)
+      ? " · Daily: " + row.answers.filter((answer) => answer.reason).map((answer) => `${answer.day} ${answer.status} (${answer.reason})`).join(", ") : ""}${row.entries.length ? " · " + row.entries.map((entry) => `${entry.model} (${entry.day} ${entry.time} ET bei ${entry.level.toFixed(2)} USD${entry.stopped === true ? ", gestoppt" : entry.stopped === null ? ", Stop offen" : ""})`).join(", ") : ""}`),
   ].join("\n");
 }

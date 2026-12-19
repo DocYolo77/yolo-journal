@@ -33,6 +33,15 @@ as "out of scope":
   counted by `components/review/review-timer.tsx` into `review_time`
   (`supabase/migrations/20261219000000_review_time.sql`); the page degrades to 0 if the table
   is missing.
+- Shadowlist answers are clicked once per day in the Daily chapter "Entry-Check & Shadowlist"
+  (`components/daily-review/watchlist-coverage.tsx`) and stored on `daily_review_watchlist`
+  (`coverage_status`, `coverage_reason`, migration `20261219010000_watchlist_coverage_reason.sql`).
+  They override that day's system code in the weekly coverage matrix and prefill the weekly reason
+  ("aus dem Daily"); a status or reason set by hand in the weekly table still wins.
+- Weekly "Performance & Statistik" shows headline tiles, week curve, R distribution and an
+  expandable "Mehr Kennzahlen" grid (`weeklyDeepStats` in `lib/weekly-statistics.ts`). These are
+  display-only; the weekly IBKR Markdown lines are unchanged. The daily equity chart keeps
+  drawdown in its own underwater panel so the equity scale only covers the visible window.
 - Data feeding (fills, NLV, stops, candles) happens outside the app via the review-package
   import (`docs/local-import.md`); the automatic Flex sync is not used because it was unreliable.
 - The Markdown export ("Für Claude kopieren") is still the most important output; keep its

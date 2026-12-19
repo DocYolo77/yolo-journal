@@ -35,6 +35,9 @@ export function buildWeeklyStatistics(
       id: lot.id, ticker: lot.symbol, opened: eastern(lot.stamp), closed: eastern(lot.closedAt!),
       stop: risk == null ? null : lot.initial_stop ?? null, risk, net: lot.net,
       r: risk == null ? null : lot.net / risk,
+      direction: lot.qty > 0 ? "Long" : "Short",
+      closedMs: new Date(lot.closedAt!).getTime(),
+      holdHours: (new Date(lot.closedAt!).getTime() - new Date(lot.stamp).getTime()) / 3_600_000,
     };
   });
   const rTotals = closedRisk.flatMap(({ r }) => r == null ? [] : [r]);
@@ -133,6 +136,69 @@ export function weeklyPerformanceMetrics(week: string, stats: WeeklyStatistics |
     floating: stats?.finalOpen ?? archived?.unrealized ?? null,
     importedDays: stats?.days ?? 0,
     navHint: last ? `Bis ${last.day}${last.day < shiftTradeDate(week, 4) || week === "2026-12-14" ? " · vorläufig" : ""}` : "Schluss-NLV fehlt",
+  };
+}
+
+// Derived numbers for the expandable "Mehr Kennzahlen" block. Display only:
+// the Markdown export above keeps its fixed lines.
+export const rBuckets = [
+  { label: "≤ −1,25", hint: "über den Stop hinaus", test: (r: number) => r <= -1.25 },
+  { label: "≈ −1", hint: "am Stop", test: (r: number) => r > -1.25 && r <= -0.75 },
+  { label: "≈ −0,5", hint: "vor dem Stop raus", test: (r: number) => r > -0.75 && r <= -0.25 },
+  { label: "≈ 0", hint: "Breakeven", test: (r: number) => r > -0.25 && r < 0.25 },
+  { label: "+0,25–1", hint: "kleiner Gewinn", test: (r: number) => r >= 0.25 && r < 1 },
+  { label: "+1–2", hint: "solider Gewinn", test: (r: number) => r >= 1 && r < 2 },
+  { label: "+2–3", hint: "großer Gewinn", test: (r: number) => r >= 2 && r < 3 },
+  { label: "≥ +3", hint: "Ausreißer", test: (r: number) => r >= 3 },
+] as const;
+
+export function weeklyDeepStats(metrics: ReturnType<typeof weeklyPerformanceMetrics>, stats: WeeklyStatistics | null) {
+  const trades = metrics.closedRisk.filter((row): row is typeof row & { r: number } => row.r != null);
+  const rs = trades.map((row) => row.r);
+  const mean = (values: number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+  const winners = trades.filter((row) => row.r > 0);
+  const losers = trades.filter((row) => row.r < 0);
+  const avgWin = mean(winners.map((row) => row.r));
+  const avgLoss = mean(losers.map((row) => row.r));
+  const best = trades.reduce<(typeof trades)[number] | null>((top, row) => !top || row.r > top.r ? row : top, null);
+  const worst = trades.reduce<(typeof trades)[number] | null>((low, row) => !low || row.r < low.r ? row : low, null);
+  let lossRun = 0, longestLossRun = 0;
+  for (const row of [...trades].sort((a, b) => a.closedMs - b.closedMs)) {
+    lossRun = row.r < 0 ? lossRun + 1 : 0;
+    longestLossRun = Math.max(longestLossRun, lossRun);
+  }
+  const side = (direction: string) => {
+    const rows = trades.filter((row) => row.direction === direction);
+    return { count: rows.length, r: rows.length ? rows.reduce((sum, row) => sum + row.r, 0) : null };
+  };
+  let peak = -Infinity, maxDrawdown = 0;
+  for (const point of metrics.curve) {
+    peak = Math.max(peak, point.value);
+    maxDrawdown = Math.min(maxDrawdown, point.value / peak - 1);
+  }
+  const days = metrics.breakdown.filter((row): row is typeof row & { net: number } => row.net != null);
+  const bestDay = days.reduce<(typeof days)[number] | null>((top, row) => !top || row.net > top.net ? row : top, null);
+  const worstDay = days.reduce<(typeof days)[number] | null>((low, row) => !low || row.net < low.net ? row : low, null);
+  const sum = (values: (number | null)[]) => values.every((value) => value != null) && values.length ? values.reduce<number>((a, b) => a + (b ?? 0), 0) : null;
+  return {
+    count: trades.length,
+    expectancy: mean(rs), avgWin, avgLoss,
+    payoff: avgWin != null && avgLoss != null && avgLoss < 0 ? avgWin / Math.abs(avgLoss) : null,
+    best, worst, longestLossRun,
+    beyondStop: rs.filter((r) => r <= -1.25).length,
+    holdWin: mean(winners.map((row) => row.holdHours)),
+    holdLoss: mean(losers.map((row) => row.holdHours)),
+    long: side("Long"), short: side("Short"),
+    maxDrawdown: metrics.curve.length >= 2 ? maxDrawdown * 100 : null,
+    bestDay, worstDay,
+    perDay: stats?.days ? stats.entries.length / stats.days : null,
+    orders: stats?.orders ?? null, fills: stats?.fills ?? null,
+    fresh: sum(metrics.breakdown.map((row) => row.fresh)),
+    carried: sum(metrics.breakdown.map((row) => row.carried)),
+    buckets: rBuckets.map((bucket) => {
+      const rows = trades.filter((row) => bucket.test(row.r));
+      return { label: bucket.label, hint: bucket.hint, count: rows.length, tickers: rows.map((row) => row.ticker) };
+    }),
   };
 }
 

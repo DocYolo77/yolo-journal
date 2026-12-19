@@ -3,7 +3,7 @@ import type { WeeklyStatistics } from "@/lib/weekly-statistics";
 import type { WeeklyReviewData } from "@/lib/data/weekly-review";
 import { RiskBars } from "@/components/daily-review/risk-bars";
 import { inPercent, inUsd, tone, visualWeeklyStart } from "@/lib/review-visuals";
-import { weeklyPerformanceMetrics } from "@/lib/weekly-statistics";
+import { weeklyDeepStats, weeklyPerformanceMetrics } from "@/lib/weekly-statistics";
 
 const amount = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const signed = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" });
@@ -101,30 +101,108 @@ export function WeeklyPerformance({ week, days, statistics }: {
   );
 }
 
+const rText = (value: number | null | undefined) => value == null ? "—" : `${signed.format(value)} R`;
+const oneDecimal = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
+const hoursText = (hours: number | null) => hours == null ? "—" : hours < 24
+  ? `${oneDecimal.format(hours)} h` : `${oneDecimal.format(hours / 24)} Tage`;
+const dayText = (day: string) => `${day.slice(8)}.${day.slice(5, 7)}.`;
+
 function NewWeeklyPerformance({ week, days, statistics }: {
   week: string; days: WeeklyReviewData["dailyPerformance"]; statistics: WeeklyStatistics | null;
 }) {
   const m = weeklyPerformanceMetrics(week, statistics, days);
+  const deep = weeklyDeepStats(m, statistics);
   const range = Math.max(1, ...m.breakdown.map((row) => Math.abs(row.fresh ?? 0) + Math.abs(row.carried ?? 0)));
-  return <div className="space-y-4">
-    <dl className="review-kpi-grid weekly-headlines">
-      {[
-        ["Woche · Anfangs-Equity", inPercent(m.weekPct), m.weekPct, m.navHint],
-        ["Geschlossene Trades · Setup-R", m.setupR == null ? "—" : `${signed.format(m.setupR)} R`, m.setupR, `${m.setupRCoverage}/${m.closedInWeek} mit Setup-R · inkl. Vorwochenbestand`],
-        ["Profit Factor", m.profitFactor == null ? "—" : amount.format(m.profitFactor), null, "Realisierte Gewinne ÷ Verluste"],
-        ["Winrate", m.winrate == null ? "—" : percent.format(m.winrate), null, `${m.won} Wins · ${m.lost} Losses · ${m.flat} Breakeven`],
-      ].map(([label, value, valueTone, hint]) => <div key={String(label)} className="review-kpi">
-        <dt className="review-eyebrow">{label}</dt>
-        <dd className={`review-kpi-number ${tone(typeof valueTone === "number" ? valueTone : null)}`}>{value}</dd>
-        <dd className="text-xs text-muted-foreground">{hint}</dd>
-      </div>)}
+  const usdChange = m.dollars && m.curve.length >= 2 ? m.curve.at(-1)!.value - m.curve[0].value : null;
+  const decided = m.won + m.lost + m.flat;
+  const lossCount = deep.buckets.slice(0, 3).reduce((sum, bucket) => sum + bucket.count, 0);
+  const more: { label: string; value: string; hint: string; tone?: number | null }[] = [
+    { label: "Erwartungswert", value: rText(deep.expectancy), hint: "Ø R je geschlossenem Trade", tone: deep.expectancy },
+    { label: "Ø Gewinner / Ø Verlierer", value: `${rText(deep.avgWin)} / ${rText(deep.avgLoss)}`,
+      hint: deep.payoff == null ? "Payoff-Ratio offen" : `Payoff-Ratio ${amount.format(deep.payoff)}` },
+    { label: "Größter Gewinner", value: rText(deep.best?.r), tone: deep.best?.r,
+      hint: deep.best ? `${deep.best.ticker} · ${dayText(deep.best.closed.slice(0, 10))}` : "—" },
+    { label: "Größter Verlierer", value: rText(deep.worst?.r), tone: deep.worst?.r,
+      hint: deep.worst ? `${deep.worst.ticker} · ${dayText(deep.worst.closed.slice(0, 10))}` : "—" },
+    { label: "Stop-Disziplin", value: lossCount ? `${deep.beyondStop} von ${lossCount}` : "—",
+      hint: "Verluste schlechter als −1,25 R", tone: deep.beyondStop ? -1 : null },
+    { label: "Längste Verlustserie", value: deep.count ? String(deep.longestLossRun) : "—", hint: "Geschlossene Trades in Folge, nach Exit-Zeit" },
+    { label: "Haltedauer", value: `${hoursText(deep.holdWin)} / ${hoursText(deep.holdLoss)}`, hint: "Ø Gewinner / Ø Verlierer" },
+    { label: "Long / Short", value: `${deep.long.count} / ${deep.short.count}`,
+      hint: `Long ${rText(deep.long.r)} · Short ${rText(deep.short.r)}` },
+    { label: "Max. Drawdown der Woche", value: inPercent(deep.maxDrawdown), hint: "Hoch bis Tief der Schluss-NLV", tone: deep.maxDrawdown },
+    { label: "Bester / schwächster Tag", value: `${inUsd(deep.bestDay?.net)} / ${inUsd(deep.worstDay?.net)}`,
+      hint: deep.bestDay && deep.worstDay ? `${dayText(deep.bestDay.day)} / ${dayText(deep.worstDay.day)} · realisiert` : "—" },
+    { label: "Einstiege pro Handelstag", value: deep.perDay == null ? "—" : amount.format(deep.perDay),
+      hint: deep.orders == null ? "—" : `${deep.orders} Orders · ${deep.fills} Ausführungen` },
+    { label: "Diese Woche / Vorwochenbestand", value: `${inUsd(deep.fresh)} / ${inUsd(deep.carried)}`, hint: "Realisiert nach Einstiegswoche" },
+  ];
+  return <div className="space-y-4 weekly-perf">
+    <dl className="weekly-kpis">
+      <div className="weekly-kpi">
+        <dt>Woche</dt>
+        <dd className={`weekly-kpi-number ${tone(m.weekPct)}`}>{inPercent(m.weekPct)}</dd>
+        <dd className="weekly-kpi-hint">{usdChange == null ? m.navHint : `${signed.format(usdChange)} USD · ${m.navHint}`}</dd>
+        {m.curve.length >= 2 && <Sparkline values={m.curve.map((point) => point.value)} />}
+      </div>
+      <div className="weekly-kpi">
+        <dt>Setup-R geschlossen</dt>
+        <dd className={`weekly-kpi-number ${tone(m.setupR)}`}>{rText(m.setupR)}</dd>
+        <dd className="weekly-kpi-hint">Ø {rText(deep.expectancy)} je Trade · {m.setupRCoverage}/{m.closedInWeek} mit Initialstop</dd>
+      </div>
+      <div className="weekly-kpi">
+        <dt>Winrate</dt>
+        <dd className="weekly-kpi-number">{m.winrate == null ? "—" : percent.format(m.winrate)}</dd>
+        {decided > 0 && <dd className="weekly-split" aria-hidden="true">
+          <i data-kind="win" style={{ flexGrow: m.won }} /><i data-kind="flat" style={{ flexGrow: m.flat }} /><i data-kind="loss" style={{ flexGrow: m.lost }} />
+        </dd>}
+        <dd className="weekly-kpi-hint">{m.won} Wins · {m.lost} Losses · {m.flat} Breakeven</dd>
+      </div>
+      <div className="weekly-kpi">
+        <dt>Profit Factor</dt>
+        <dd className="weekly-kpi-number">{m.profitFactor == null ? "—" : amount.format(m.profitFactor)}</dd>
+        <dd className="weekly-kpi-hint">{deep.payoff == null ? "Realisierte Gewinne ÷ Verluste" : `Payoff ${amount.format(deep.payoff)} · Ø ${rText(deep.avgWin)} / ${rText(deep.avgLoss)}`}</dd>
+      </div>
     </dl>
     <p className="review-performance-foot">
       Realisiert <strong className={tone(m.realized)}>{inUsd(m.realized)}</strong> · Gewinne {inUsd(m.gains)} · Verluste {inUsd(m.losses)}
       {" · "}Offen seit Entry {inUsd(m.floating)} · {statistics?.entries.length ?? "—"} Einstiege · {statistics?.counts.open ?? "—"} offen
       {" · "}Schluss-NLV {m.curve.at(-1)?.value && m.dollars ? amount.format(m.curve.at(-1)!.value) + " USD" : "—"}
     </p>
-    {m.curve.length >= 2 && <WeeklyEquity points={m.curve} dollars={m.dollars} percentageAxis />}
+    <div className="weekly-perf-charts">
+      {m.curve.length >= 2 && <WeekCurve points={m.curve} dollars={m.dollars} />}
+      {deep.count > 0 && <section className="review-kpi weekly-r-dist">
+        <h3>R-Verteilung <small>{deep.count} Trades mit Setup-R</small></h3>
+        <div className="weekly-r-hist">
+          {deep.buckets.map((bucket, i) => {
+            const max = Math.max(1, ...deep.buckets.map((entry) => entry.count));
+            return <div key={bucket.label} data-side={i < 3 ? "loss" : i === 3 ? "flat" : "win"}
+              title={`${bucket.label} R · ${bucket.hint}${bucket.tickers.length ? ` · ${bucket.tickers.join(", ")}` : ""}`}>
+              <div className="weekly-r-bar">
+                <span>{bucket.count || ""}</span>
+                <i style={{ height: `${bucket.count ? Math.max(4, (bucket.count / max) * 100) : 0}%` }} />
+              </div>
+              <small>{bucket.label}</small>
+            </div>;
+          })}
+        </div>
+        <p className="weekly-kpi-hint">Landen Verluste am Stop oder darüber hinaus, und dürfen Gewinner laufen?</p>
+      </section>}
+    </div>
+    <details className="review-kpi weekly-more">
+      <summary>
+        <span>Mehr Kennzahlen</span>
+        <small>Erwartungswert {rText(deep.expectancy)} · Max. DD {inPercent(deep.maxDrawdown)} · Verlustserie {deep.count ? deep.longestLossRun : "—"}</small>
+      </summary>
+      <dl className="weekly-more-grid">
+        {more.map((cell) => <div key={cell.label}>
+          <dt>{cell.label}</dt>
+          <dd className={tone(cell.tone ?? null)}>{cell.value}</dd>
+          <dd className="weekly-kpi-hint">{cell.hint}</dd>
+        </div>)}
+      </dl>
+      <p className="weekly-kpi-hint">R-Werte nur für geschlossene Trades mit Initialstop ({deep.count}/{m.closedInWeek}), inklusive Vorwochenbestand und Gebühren.</p>
+    </details>
     {m.closedRisk.length > 0 && <details className="review-kpi">
       <summary>Initialstops und Setup-R · {m.setupRCoverage}/{m.closedInWeek} belegt</summary>
       <p className="text-sm text-muted-foreground">Setup-R je geschlossenem Einstieg, inklusive Gebühren und aller zugehörigen Teilverkäufe.</p>
@@ -165,6 +243,57 @@ function NewWeeklyPerformance({ week, days, statistics }: {
     </div>
     {m.importedDays < 5 && <p className="review-performance-foot">IBKR-Import für {m.importedDays}/5 Handelstage. Fehlende Daten bleiben offen.</p>}
   </div>;
+}
+
+function Sparkline({ values }: { values: number[] }) {
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const spread = high - low || 1;
+  const points = values.map((value, i) => `${(i * 100) / (values.length - 1)},${26 - ((value - low) * 22) / spread}`).join(" ");
+  return <dd className="weekly-spark" aria-hidden="true">
+    <svg viewBox="0 0 100 28" preserveAspectRatio="none">
+      <polyline points={points} fill="none" stroke={values.at(-1)! >= values[0] ? "var(--positive)" : "var(--negative)"} strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
+  </dd>;
+}
+
+// Week equity: closing NLV per day with the daily change under each date.
+function WeekCurve({ points, dollars }: { points: { day: string; value: number }[]; dollars: boolean }) {
+  const first = points[0].value;
+  const low = Math.min(...points.map(({ value }) => value));
+  const high = Math.max(...points.map(({ value }) => value));
+  const pad = (high - low) * 0.12 || 1;
+  const left = 66, right = 572, top = 16, bottom = 150;
+  const x = (i: number) => left + (i * (right - left)) / (points.length - 1);
+  const y = (value: number) => bottom - ((value - low + pad) * (bottom - top)) / (high - low + 2 * pad);
+  const line = points.map(({ value }, i) => `${x(i)},${y(value)}`).join(" ");
+  const change = points.at(-1)!.value - first;
+  return (
+    <section className="review-kpi weekly-curve">
+      <h3>Equity der Woche <small>{dollars ? "Schluss-NLV in USD" : "IBKR-TWR-Index"} · {dollars ? `${signed.format(change)} USD` : percent.format(points.at(-1)!.value / first - 1)}</small></h3>
+      <svg viewBox="0 0 640 200" fontSize="11" role="img" aria-label="Equity der Woche nach Datum">
+        {[high, (high + low) / 2, low].map((value) => <g key={value}>
+          <line x1={left} x2={right} y1={y(value)} y2={y(value)} stroke="var(--review-chart-grid, var(--border))" />
+          <text x={left - 8} y={y(value) + 4} textAnchor="end" fill="var(--muted-foreground)">{dollars ? amount.format(value).replace(/,\d\d$/, "") : amount.format(value)}</text>
+          <text x={right + 8} y={y(value) + 4} fill="var(--muted-foreground)">{inPercent((value / first - 1) * 100)}</text>
+        </g>)}
+        <polygon points={`${x(0)},${bottom} ${line} ${x(points.length - 1)},${bottom}`} fill="var(--accent)" fillOpacity=".08" />
+        <polyline points={line} fill="none" stroke="var(--accent)" strokeWidth="2.4" strokeLinejoin="round" />
+        {points.map(({ day, value }, i) => {
+          const daily = i ? (value / points[i - 1].value - 1) * 100 : null;
+          return <g key={day}>
+            <circle cx={x(i)} cy={y(value)} r="4" fill="var(--review-panel, #fff)" stroke="var(--accent)" strokeWidth="2">
+              <title>{`${day} · ${amount.format(value)}${daily == null ? "" : ` · ${inPercent(daily)}`}`}</title>
+            </circle>
+            <text x={x(i)} y={172} textAnchor="middle" fill="var(--foreground)" fontWeight="600">{dayText(day)}</text>
+            <text x={x(i)} y={188} textAnchor="middle" fill={daily == null ? "var(--muted-foreground)" : daily >= 0 ? "var(--positive)" : "var(--negative)"}>
+              {daily == null ? "Start" : inPercent(daily)}
+            </text>
+          </g>;
+        })}
+      </svg>
+    </section>
+  );
 }
 
 function WeeklyEquity({ points, dollars, percentageAxis = false }: { points: { day: string; value: number }[]; dollars: boolean; percentageAxis?: boolean }) {

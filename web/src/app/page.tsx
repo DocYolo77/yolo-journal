@@ -15,6 +15,10 @@ const monthName = new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "
 const statusText: Record<DayStatus, string> = {
   complete: "Fertig", partial: "Lückenhaft", missing: "Fehlt", holiday: "Börse geschlossen", upcoming: "Bevorstehend",
 };
+// Week tiles are narrow: short words that fit, the long one stays in the tooltip.
+const tileText: Record<DayStatus, string> = {
+  complete: "Fertig", partial: "Lücken", missing: "Fehlt", holiday: "Zu", upcoming: "Offen",
+};
 const utc = (day: string) => new Date(`${day}T12:00:00Z`);
 
 function FlameIcon() {
@@ -33,31 +37,52 @@ function ClockIcon() {
   );
 }
 
+// One block per calendar month; a week that crosses a month boundary is
+// split, so every month starts in its own column with a gap before it.
 function Heatmap({ days }: { days: HomeDay[] }) {
-  const weeks: HomeDay[][] = [];
-  for (let i = 0; i < days.length; i += 5) weeks.push(days.slice(i, i + 5));
+  const months: { key: string; label: string; weeks: (HomeDay | null)[][] }[] = [];
+  for (const entry of days) {
+    const key = entry.day.slice(0, 7);
+    const weekday = utc(entry.day).getUTCDay() - 1;
+    if (weekday < 0 || weekday > 4) continue;
+    let month = months.at(-1);
+    if (!month || month.key !== key) {
+      month = { key, label: monthName.format(utc(entry.day)).replace(".", ""), weeks: [] };
+      months.push(month);
+    }
+    let week = month.weeks.at(-1);
+    if (!week || week.slice(weekday).some(Boolean)) {
+      week = [null, null, null, null, null];
+      month.weeks.push(week);
+    }
+    week[weekday] = entry;
+  }
   return (
     <div className="home-heat" role="img" aria-label="Review-Status der letzten 26 Wochen">
       <div className="home-heat-days" aria-hidden="true">
         <span />
         {["Mo", "Di", "Mi", "Do", "Fr"].map((label) => <span key={label}>{label}</span>)}
       </div>
-      <div className="home-heat-weeks">
-        {weeks.map((week, index) => {
-          const month = monthName.format(utc(week[0].day));
-          const showMonth = index === 0 || month !== monthName.format(utc(weeks[index - 1][0].day));
-          return (
-            <div key={week[0].day} className="home-heat-week">
-              <span className="home-heat-month" aria-hidden="true">{showMonth ? month : ""}</span>
-              {week.map((entry) => (
-                <Link key={entry.day} href={`/daily-review?date=${entry.day}`} prefetch={false} className="home-heat-cell" data-status={entry.status}
-                  title={`${dayMonth.format(utc(entry.day))} · ${statusText[entry.status]}${entry.seconds ? ` · ${formatDuration(entry.seconds)} Review` : ""}`}>
-                  <span className="sr-only">{entry.day} {statusText[entry.status]}</span>
-                </Link>
+      <div className="home-heat-months">
+        {months.map((month, index) => (
+          <div key={month.key} className="home-heat-block">
+            <span className="home-heat-month" aria-hidden="true">
+              {month.weeks.length > 1 || index === months.length - 1 ? month.label : ""}
+            </span>
+            <div className="home-heat-weeks">
+              {month.weeks.map((week, weekIndex) => (
+                <div key={weekIndex} className="home-heat-week">
+                  {week.map((entry, slot) => entry ? (
+                    <Link key={entry.day} href={`/daily-review?date=${entry.day}`} prefetch={false} className="home-heat-cell" data-status={entry.status}
+                      title={`${dayMonth.format(utc(entry.day))} · ${statusText[entry.status]}${entry.seconds ? ` · ${formatDuration(entry.seconds)} Review` : ""}`}>
+                      <span className="sr-only">{entry.day} {statusText[entry.status]}</span>
+                    </Link>
+                  ) : <i key={slot} className="home-heat-gap" />)}
+                </div>
               ))}
             </div>
-          );
-        })}
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -110,9 +135,9 @@ export default async function HomePage() {
           <div className="home-week-days">
             {stats.thisWeek.map((entry) => (
               <Link key={entry.day} href={`/daily-review?date=${entry.day}`} prefetch={false} data-status={entry.status}
-                aria-current={entry.day === stats.today ? "date" : undefined}>
+                aria-current={entry.day === stats.today ? "date" : undefined} title={`${dayMonth.format(utc(entry.day))} · ${statusText[entry.status]}`}>
                 <strong>{shortDay.format(utc(entry.day)).replace(".", "")}</strong>
-                <small>{statusText[entry.status]}</small>
+                <small>{tileText[entry.status]}</small>
               </Link>
             ))}
           </div>

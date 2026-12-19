@@ -67,6 +67,12 @@ export function TradeGallery({
   const ratedCount = rows.filter((row) => row.rated === 3).length;
   const current = rows.find((row) => row.entry.id === selected);
 
+  // Opening a card shows the full replay below the gallery and scrolls there.
+  const toggle = (id: string) => {
+    const next = selected === id ? null : id;
+    setSelected(next);
+    if (next) requestAnimationFrame(() => document.getElementById(`trade-${next}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
   return (
     <div className="review-gallery-wrap">
       <div className="review-gallery-bar">
@@ -94,9 +100,10 @@ export function TradeGallery({
                 <span className={r == null ? "" : r > 0 ? "text-positive" : r < 0 ? "text-negative" : ""}>{r == null ? "R —" : `${signed.format(r)} R`}</span>
                 <small>{stat?.status ?? ""}{stat?.open && stat.status !== "Offen" ? " · offen" : ""}</small>
               </div>
-              <div className={tone == null ? "review-spark-box" : tone ? "review-spark-box review-spark-up" : "review-spark-box review-spark-down"}>
+              <button type="button" className={tone == null ? "review-spark-box" : tone ? "review-spark-box review-spark-up" : "review-spark-box review-spark-down"}
+                aria-label={`${entry.ticker}: Chart und Notizen öffnen`} onClick={() => toggle(entry.id)}>
                 <Sparkline chart={chart} stamp={entry.fill.stamp} positive={tone} />
-              </div>
+              </button>
               {trade ? (
                 <div className="review-trade-grades">
                   {([["grade_selektion", "Selektion"], ["grade_entry", "Entry"], ["grade_management", "Management"]] as const).map(([field, label]) => (
@@ -108,7 +115,7 @@ export function TradeGallery({
                 </div>
               ) : <p className="review-missing">Trade-Karte wird angelegt …</p>}
               <button type="button" className="review-trade-open" aria-expanded={selected === entry.id}
-                onClick={() => setSelected(selected === entry.id ? null : entry.id)}>
+                onClick={() => toggle(entry.id)}>
                 {selected === entry.id ? "Details schließen" : "Chart & Notizen"}
               </button>
             </article>
