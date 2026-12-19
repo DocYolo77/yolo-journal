@@ -2,6 +2,8 @@
 
 ## Read first: current state (2026-12-19)
 
+Full change list of the 2026-12-19 rework (commits after `eee67f5`): `docs/changelog-2026-12-19.md`.
+
 The v2 "capture tool, not an analysis tool" text further down is **partly superseded**. Since the
 Daily Review v3 / local review-package import (2026-12-16) and the visual review rework
 (2026-12-18/19), the app deliberately computes and shows trading metrics again. Do not remove them
