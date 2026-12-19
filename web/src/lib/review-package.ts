@@ -37,6 +37,7 @@ export type Pack = {
   positions: { symbol: string; qty: number }[] | null;
   charts: Record<string, { daily: Bar[]; m5: Bar[]; stop?: number }>;
   equity?: EquitySeries;
+  closingNlvUsd?: number;
   entryChecks?: DailyEntryChecks;
 };
 export const maxBytes = 800000;
@@ -73,6 +74,8 @@ export function parsePack(raw: string, day: string): Pack {
   const symbol = (s: string) =>
     typeof s === "string" && /^[A-Z0-9][A-Z0-9.-]{0,13}$/.test(s);
   const positive = (n: number) => Number.isFinite(n) && n > 0;
+  if (p.closingNlvUsd !== undefined &&
+      (!positive(p.closingNlvUsd) || eastern(p.asOf) < day + " 16:00:00")) return bad();
   const ids = new Set<string>();
   const fills = p.fills.map((f) => {
     if (
@@ -148,5 +151,5 @@ export function parsePack(raw: string, day: string): Pack {
     }) ?? null;
   const equity = parseEquity(p.equity, day);
   if (p.equity !== undefined && !equity) return bad();
-  return { version: 1, day, asOf: p.asOf, fills, charts, positions, equity };
+  return { version: 1, day, asOf: p.asOf, fills, charts, positions, equity, closingNlvUsd: p.closingNlvUsd };
 }

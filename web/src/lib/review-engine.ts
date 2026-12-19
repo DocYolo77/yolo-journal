@@ -73,8 +73,13 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
     }
   }
   const lots: Array<
-    Fill & { left: number; net: number; gross: number; partial: boolean }
+    Fill & { left: number; net: number; gross: number; partial: boolean; reducedToday: boolean }
   > = [];
+  const performance = {
+    trades: 0, wins: 0, losses: 0, breakeven: 0, partials: 0, open: 0,
+    gainsUsd: 0, lossesUsd: 0, gainsR: 0, lossesR: 0,
+    missingUsd: 0, missingR: 0, measuredR: 0,
+  };
   const events = [];
   let incomplete = false;
   for (const f of [...grouped.values()].sort((a, b) =>
@@ -87,6 +92,13 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
       open.length && open[0].qty * f.qty < 0 ? Math.min(size, total) : 0;
     const partial = close > 0 && total - close > 1e-8;
     const closedEntries = close ? open.map((lot) => lot.id) : [];
+    const today = eastern(f.stamp).startsWith(day);
+    if (today && partial && !f.ignored) performance.partials++;
+    if (today && (close > 0 || f.closing)) {
+      if (f.realized === undefined) performance.missingUsd++;
+      else if (f.realized > 0) performance.gainsUsd += f.realized;
+      else performance.lossesUsd += f.realized;
+    }
     if (close)
       for (const l of open) {
         const q = (l.left * close) / total;
@@ -96,6 +108,16 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
         l.net += net;
         l.gross += gain;
         if (partial && net > 1e-8) l.partial = true;
+        if (today && !l.ignored && !f.ignored) {
+          l.reducedToday = true;
+          const risk = l.initial_stop === undefined ? 0 : Math.abs(l.price - l.initial_stop) * Math.abs(l.qty);
+          if (risk > 0) {
+            const result = net / risk;
+            performance.measuredR++;
+            if (result > 0) performance.gainsR += result;
+            else performance.lossesR += result;
+          } else performance.missingR++;
+        }
       }
     // A closing execution without its opening lot must never become a new entry.
     const orphan = f.closing && size - close > 1e-8;
@@ -118,9 +140,22 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
         net: 0,
         gross: 0,
         partial: false,
+        reducedToday: false,
       });
     if (eastern(f.stamp).startsWith(day))
       events.push({ ...f, closedEntries, action: orphan ? "Abbau · Einstieg fehlt" : action });
+  }
+  for (const lot of lots) {
+    if (lot.ignored) continue;
+    const enteredToday = eastern(lot.stamp).startsWith(day);
+    if (enteredToday) performance.trades++;
+    if (lot.left > 1e-8) {
+      performance.open++;
+    } else if (lot.reducedToday) {
+      if (Math.abs(lot.net) < 0.005) performance.breakeven++;
+      else if (lot.net > 0) performance.wins++;
+      else performance.losses++;
+    }
   }
   const pulse = lots
     .filter((l) => !l.ignored)
@@ -138,7 +173,7 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
               ? "Gewinn"
               : "Verlust",
     }));
-  return { events, pulse, incomplete };
+  return { events, pulse, incomplete, performance };
 }
 export type Snapshot = ReturnType<typeof compute> & {
   notice: string;

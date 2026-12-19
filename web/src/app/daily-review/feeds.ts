@@ -101,11 +101,15 @@ export async function uploadPackage(day: string, raw: string) {
   const { error } = await db
     .from("review_packages")
     .insert({ day, payload: pack, digest });
-  return error
-    ? error.code === "23505"
-      ? "Bereits im Archiv."
-      : "Import fehlgeschlagen. Anmeldung und Migration prüfen."
-    : "Import gespeichert.";
+  if (error && error.code !== "23505")
+    return "Import fehlgeschlagen. Anmeldung und Migration prüfen.";
+  if (pack.closingNlvUsd !== undefined) {
+    const journal = getSupabaseAdmin();
+    const { error: closeError } = await journal.from("daily_reviews")
+      .update({ nlv_close: pack.closingNlvUsd }).eq("trade_date", day).is("nlv_close", null);
+    if (closeError) return "Import gespeichert. NLV Close konnte nicht übernommen werden.";
+  }
+  return error ? "Bereits im Archiv." : "Import gespeichert.";
 }
 export async function broker(day: string): Promise<Snapshot> {
   const current = await latest(day);

@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { broker } from "@/app/daily-review/feeds";
 import { exportDaily } from "@/app/daily-review/actions";
-import { fields, eastern, type Snapshot } from "@/lib/review-engine";
+import { compute, fields, eastern, type Snapshot } from "@/lib/review-engine";
 import { readDailyFocus, writeDailyFocus } from "@/lib/daily-report-card";
 import { GradeLegend } from "./grade-legend";
 import { gradeMeaning, reportGrades } from "@/lib/report-grades";
@@ -653,6 +653,47 @@ function Extra({
   );
 }
 
+function SessionPerformance({ snapshot }: { snapshot: Snapshot }) {
+  const p = snapshot.performance;
+  const decisive = p.wins + p.losses;
+  const signed = (amount: number) => (
+    <span className={amount > 0 ? "text-positive" : amount < 0 ? "text-negative" : undefined}>
+      {amount > 0 ? "+" : ""}{amount.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+    </span>
+  );
+  const stats = [
+    ["Trades", p.trades], ["Wins", p.wins], ["Losses", p.losses],
+    ["Partials", p.partials], ["Offen", p.open],
+    ["Winrate", decisive ? `${Math.round(p.wins / decisive * 100)} %` : "—"],
+    ["R Gains / Losses", p.measuredR ? <>{signed(p.gainsR)} / {signed(p.lossesR)} R</> : "—"],
+    ["$ Gains / Losses", p.missingUsd && !p.gainsUsd && !p.lossesUsd
+      ? "—" : <>{signed(p.gainsUsd)} / {signed(p.lossesUsd)} USD</>],
+  ] as const;
+  return (
+    <Block title="Performance">
+      {snapshot.local ? (
+        <>
+          <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            {stats.map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="font-semibold">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-xs text-muted-foreground">
+            Trades = heutige Einstiege inkl. Adds. Wins und Losses = heute vollständig geschlossene Einstiege, inkl. Altbestand. Offen = Einstiege mit Restbestand.
+            {p.breakeven > 0 ? ` Breakeven: ${p.breakeven}.` : ""}
+            {p.missingR > 0 ? ` R auf Basis der belegten Initialstops (${p.missingR} Zuordnungen ohne R).` : ""}
+            {p.missingUsd > 0 ? ` Bei ${p.missingUsd} Ausführungen fehlt das IBKR-Ergebnis.` : ""}
+            {snapshot.incomplete ? " Die Fill-Historie ist unvollständig." : ""}
+          </p>
+        </>
+      ) : <p className="text-sm text-muted-foreground">IBKR-Import fehlt.</p>}
+    </Block>
+  );
+}
+
 export function DailyReviewForm({
   tradeDate,
   review,
@@ -680,9 +721,7 @@ export function DailyReviewForm({
     [ticker, pick] = useState("");
   const [chartStart, setChartStart] = useState({ daily: false, revision: 0 });
   const [snapshot, show] = useState<Snapshot>({
-    events: [],
-    incomplete: false,
-    pulse: [],
+    ...compute([], tradeDate),
     notice: "Importarchiv wird geladen …",
   });
   const [reload, retry] = useState(0);
@@ -695,9 +734,7 @@ export function DailyReviewForm({
       .catch(() => {
         if (live)
           show({
-            events: [],
-            incomplete: false,
-            pulse: [],
+            ...compute([], tradeDate),
             notice:
               "Importarchiv nicht erreichbar · Anmeldung und Migration prüfen",
           });
@@ -950,7 +987,7 @@ export function DailyReviewForm({
                   className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-accent focus:outline-none"
                 />
               </Field>
-              <Field label="1R in USD">
+              <Field label="1% in USD">
                 <input
                   value={rValueUsd}
                   onChange={(e) => onRValueUsdChange(e.target.value)}
@@ -1108,7 +1145,6 @@ export function DailyReviewForm({
                 : undefined;
               const initialUsd = stop === undefined ? undefined
                 : Number(Math.abs((e.price - stop) * e.qty).toFixed(8));
-              const portfolioR = parseOptionalNumber(rValueUsd).value;
               return (
               <button
                 className="execution"
@@ -1128,9 +1164,7 @@ export function DailyReviewForm({
                   {initialUsd !== undefined && (
                     <small className="block text-muted-foreground">
                       Stop {stop?.toFixed(2)} USD · Initial $ {initialUsd.toFixed(2)}
-                      {portfolioR && portfolioR > 0
-                        ? ` · Initial R ${(initialUsd / portfolioR).toFixed(2)}`
-                        : " · Initial R —"}
+                      {initialUsd > 0 ? " · Initial R 1,00" : ""}
                     </small>
                   )}
                 </span>
@@ -1202,6 +1236,7 @@ export function DailyReviewForm({
         </div>
         <div hidden={tab !== 2}>
           <SectionDivider label="Postmarket" />
+          <SessionPerformance snapshot={snapshot} />
           <Block title="6 · Easiest Money · Move des Tages">
             <p className="text-xs text-muted-foreground">
               Universum: Ticker aus dem Marktausblick der Woche und den Watchlists bis zu diesem Handelstag.

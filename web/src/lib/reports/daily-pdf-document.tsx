@@ -89,7 +89,7 @@ export function DailyReviewPdfDocument({
 
         <Section title="Risk Assessment">
           {review.risk_pct != null ? <DetailRow label="Risk %" value={fmt(review.risk_pct)} /> : null}
-          {review.r_value_usd != null ? <DetailRow label="1R USD" value={fmt(review.r_value_usd)} /> : null}
+          {review.r_value_usd != null ? <DetailRow label="1% in USD" value={fmt(review.r_value_usd)} /> : null}
           {review.nlv_close != null ? <DetailRow label="NLV Close" value={fmt(review.nlv_close)} /> : null}
           {review.traction_recent_trades ? <Text style={styles.paragraph}>Traktion (3/6/12 Trades): {review.traction_recent_trades}</Text> : null}
           {watchlist.length > 0 ? <DetailRow label="Watchlist" value={watchlist.map((w) => w.ticker).join(", ")} /> : null}

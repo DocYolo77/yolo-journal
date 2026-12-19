@@ -1,6 +1,7 @@
 import { dailyFocusMarkdown, readDailyFocus } from "@/lib/daily-report-card";
 import {extras} from "@/lib/review-engine";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { shiftTradeDate } from "@/lib/trade-date";
 import type {
   DailyReviewRow,
   DailyReviewWatchlistRow,
@@ -93,10 +94,22 @@ export async function getDailyReviewData(
   if (reviewResult.error || !reviewResult.data) {
     return { data: null, error: reviewResult.error ?? "Daily Review konnte nicht geladen werden." };
   }
-  const review = reviewResult.data;
+  let review = reviewResult.data;
 
   try {
     const supabase = getSupabaseAdmin();
+    const weekday = new Date(`${tradeDate}T00:00:00Z`).getUTCDay();
+    if (tradeDate >= "2026-12-21" && weekday >= 1 && weekday <= 5 && review.r_value_usd === null) {
+      const { data: close } = await supabase.from("daily_reviews").select("nlv_close")
+        .lt("trade_date", tradeDate).gte("trade_date", shiftTradeDate(tradeDate, -7))
+        .gt("nlv_close", 0).order("trade_date", { ascending: false }).limit(1).maybeSingle();
+      const reference = Math.floor(Number(close?.nlv_close) / 100);
+      if (reference > 0) {
+        const { data: updated } = await supabase.from("daily_reviews")
+          .update({ r_value_usd: reference }).eq("id", review.id).is("r_value_usd", null).select("*").maybeSingle();
+        if (updated) review = updated;
+      }
+    }
 
     const [{ data: watchlist }, { data: trades }, { data: guardrails }] = await Promise.all([
       supabase.from("daily_review_watchlist").select("*").eq("review_id", review.id).order("sort_order"),
@@ -383,7 +396,7 @@ export function buildMarkdownExport(data: DailyReviewData): string {
 
   const riskLines: string[] = [];
   if (review.risk_pct !== null) riskLines.push(`- Risk: ${plainNumber(review.risk_pct)} %`);
-  if (review.r_value_usd !== null) riskLines.push(`- 1R: ${plainNumber(review.r_value_usd)} USD`);
+  if (review.r_value_usd !== null) riskLines.push(`- 1% in USD: ${plainNumber(review.r_value_usd)}`);
   if (review.nlv_close !== null) riskLines.push(`- NLV Close: ${plainNumber(review.nlv_close)} USD`);
   if (review.traction_recent_trades) riskLines.push(`- Traktion (3/6/12 Trades): ${review.traction_recent_trades}`);
   if (watchlist.length > 0) riskLines.push(`- Watchlist: ${watchlist.map((w) => w.ticker).join(", ")}`);

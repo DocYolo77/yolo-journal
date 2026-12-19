@@ -28,7 +28,7 @@ function describeDay(row: JournalRow): JournalDay | null {
 
   const risk = [
     row.risk_pct != null && `Risk ${row.risk_pct} %`,
-    row.r_value_usd != null && `1R = ${row.r_value_usd} USD`,
+    row.r_value_usd != null && `1% in USD = ${row.r_value_usd} USD`,
   ].filter(Boolean).join(" · ");
   const watchlist = [...row.daily_review_watchlist].sort((a, b) => a.sort_order - b.sort_order)
     .map((item) => item.note ? `${item.ticker} (${item.note})` : item.ticker).join(", ");
