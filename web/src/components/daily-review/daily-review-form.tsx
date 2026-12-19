@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { broker } from "@/app/daily-review/feeds";
 import { exportDaily } from "@/app/daily-review/actions";
-import { compute, fields, eastern, type Snapshot } from "@/lib/review-engine";
+import { compute, fields, eastern, floatingPerformance, type Snapshot } from "@/lib/review-engine";
 import { readDailyFocus, writeDailyFocus } from "@/lib/daily-report-card";
 import { GradeLegend } from "./grade-legend";
 import { gradeMeaning, reportGrades } from "@/lib/report-grades";
@@ -655,6 +655,7 @@ function Extra({
 
 function SessionPerformance({ snapshot }: { snapshot: Snapshot }) {
   const p = snapshot.performance;
+  const floating = floatingPerformance(snapshot);
   const decisive = p.wins + p.losses;
   const signed = (amount: number) => (
     <span className={amount > 0 ? "text-positive" : amount < 0 ? "text-negative" : undefined}>
@@ -662,30 +663,56 @@ function SessionPerformance({ snapshot }: { snapshot: Snapshot }) {
     </span>
   );
   const stats = [
-    ["Trades", p.trades], ["Wins", p.wins], ["Losses", p.losses],
-    ["Partials", p.partials], ["Offen", p.open],
-    ["Winrate", decisive ? `${Math.round(p.wins / decisive * 100)} %` : "—"],
-    ["R Gains / Losses", p.measuredR ? <>{signed(p.gainsR)} / {signed(p.lossesR)} R</> : "—"],
-    ["$ Gains / Losses", p.missingUsd && !p.gainsUsd && !p.lossesUsd
-      ? "—" : <>{signed(p.gainsUsd)} / {signed(p.lossesUsd)} USD</>],
+    { title: "Trades", items: [
+      ["Einstiege", p.trades], ["Wins", p.wins], ["Losses", p.losses],
+      ["Partials", p.partials], ["Offen", p.open],
+      ["Winrate", decisive ? `${Math.round(p.wins / decisive * 100)} %` : "—"],
+    ] },
+    { title: "Realisiert", items: [
+      ["R Gains / Losses", p.measuredR ? <>{signed(p.gainsR)} / {signed(p.lossesR)} R</> : "—"],
+      ["$ Gains / Losses", p.missingUsd && !p.gainsUsd && !p.lossesUsd
+        ? "—" : <>{signed(p.gainsUsd)} / {signed(p.lossesUsd)} USD</>],
+    ] },
+    { title: "Offene Positionen", items: [
+      ["Floating $", floating.usdCount || floating.positions === 0 ? <>{signed(floating.usd)} USD</> : "—"],
+      ["Floating R", floating.rCount || floating.positions === 0 ? <>{signed(floating.r)} R</> : "—"],
+      ["Floating Risk $ / R", floating.positions === undefined ? "—" : <>
+        {floating.unknownRiskUsd && !floating.riskUsd ? "—"
+          : `${floating.referenceRiskUsd ? "≈ " : ""}${floating.riskUsd.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`}
+        {" / "}{floating.riskR} R
+      </>],
+    ] },
   ] as const;
   return (
     <Block title="Performance">
       {snapshot.local ? (
         <>
-          <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-            {stats.map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-xs text-muted-foreground">{label}</dt>
-                <dd className="font-semibold">{value}</dd>
+          <div className="session-performance">
+            {stats.map(({ title, items }) => (
+              <div key={title} className="session-performance-card">
+                <h4>{title}</h4>
+                <dl>
+                  {items.map(([label, value]) => (
+                    <div key={label}>
+                      <dt className="text-xs text-muted-foreground">{label}</dt>
+                      <dd className="font-semibold tabular-nums">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
               </div>
             ))}
-          </dl>
+          </div>
           <p className="text-xs text-muted-foreground">
             Trades = heutige Einstiege inkl. Adds. Wins und Losses = heute vollständig geschlossene Einstiege, inkl. Altbestand. Offen = Einstiege mit Restbestand.
             {p.breakeven > 0 ? ` Breakeven: ${p.breakeven}.` : ""}
             {p.missingR > 0 ? ` R auf Basis der belegten Initialstops (${p.missingR} Zuordnungen ohne R).` : ""}
             {p.missingUsd > 0 ? ` Bei ${p.missingUsd} Ausführungen fehlt das IBKR-Ergebnis.` : ""}
+            {floating.positions !== undefined && floating.usdCount < floating.positions
+              ? ` Floating $: ${floating.usdCount}/${floating.positions} Positionen mit IBKR-P&L.` : ""}
+            {p.open > 0 && floating.rCount < p.open
+              ? ` Floating R: ${floating.rCount}/${p.open} offene Einstiege mit belegtem Setup-R und Kurs/P&L.` : ""}
+            {floating.referenceRiskUsd > 0 ? " ≈ Dollar-Risiko enthält Stop-Referenzen mit Status REPLACED." : ""}
+            {floating.unknownRiskUsd > 0 ? ` Dollar-Risiko unvollständig (${floating.unknownRiskUsd} ohne Stopkurs).` : ""}
             {snapshot.incomplete ? " Die Fill-Historie ist unvollständig." : ""}
           </p>
         </>
@@ -1148,6 +1175,7 @@ export function DailyReviewForm({
                 : undefined;
               const initialUsd = stop === undefined ? undefined
                 : Number(Math.abs((e.price - stop) * e.qty).toFixed(8));
+              const referenceUsd = parseOptionalNumber(rValueUsd).value;
               return (
               <button
                 className="execution"
@@ -1167,6 +1195,9 @@ export function DailyReviewForm({
                   {initialUsd !== undefined && (
                     <small className="block text-muted-foreground">
                       Stop {stop?.toFixed(2)} USD · Initial $ {initialUsd.toFixed(2)}
+                      {referenceUsd && referenceUsd > 0
+                        ? ` · Initialrisiko ${(initialUsd / referenceUsd).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`
+                        : ""}
                       {initialUsd > 0 ? " · Initial R 1,00" : ""}
                     </small>
                   )}

@@ -174,13 +174,57 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
               ? "Gewinn"
               : "Verlust",
     }));
-  return { events, pulse, incomplete, performance };
+  const openEntries = lots.filter((lot) => !lot.ignored && lot.left > 1e-8);
+  return { events, pulse, incomplete, performance, openEntries };
 }
 export type Snapshot = ReturnType<typeof compute> & {
   notice: string;
   local?: import("./review-package").Pack;
   equity?: import("./review-package").EquitySeries;
 };
+
+export function floatingPerformance(snapshot: Snapshot) {
+  const positions = snapshot.local?.positions;
+  const result = {
+    usd: 0, usdCount: 0, r: 0, rCount: 0, riskUsd: 0, riskR: 0,
+    unknownRiskUsd: 0, referenceRiskUsd: 0, positions: positions?.length,
+  };
+  if (!positions) return result;
+  const positionsBySymbol = new Map(positions.map((position) => [position.symbol, position]));
+  for (const position of positions) {
+    if (position.unrealizedUsd !== undefined) {
+      result.usd += position.unrealizedUsd;
+      result.usdCount++;
+    }
+  }
+  for (const entry of snapshot.openEntries) {
+    const position = positionsBySymbol.get(entry.symbol);
+    const direction = Math.sign(entry.qty);
+    if (!position || Math.sign(position.qty) !== direction) continue;
+    const riskPerShare = entry.initial_stop === undefined ? 0 : Math.abs(entry.price - entry.initial_stop);
+    if (riskPerShare > 0 && (position.markPrice !== undefined || position.unrealizedUsd !== undefined)) {
+      const wholePosition = Math.abs(Math.abs(position.qty) - entry.left) < 1e-8;
+      const floating = wholePosition && position.unrealizedUsd !== undefined
+        ? position.unrealizedUsd
+        : position.markPrice === undefined ? undefined : (position.markPrice - entry.price) * direction * entry.left;
+      if (floating !== undefined) {
+        result.r += floating / (riskPerShare * Math.abs(entry.qty));
+        result.rCount++;
+      }
+    }
+    const stop = position.stopPrice;
+    if (position.stopAtEntry === true || (stop !== undefined && (stop - entry.price) * direction >= -0.000001)) continue;
+    result.riskR++;
+    const level = stop ?? position.stopReference;
+    if (level === undefined) result.unknownRiskUsd++;
+    else {
+      result.riskUsd += Math.max(0, (entry.price - level) * direction) * entry.left;
+      if (stop === undefined) result.referenceRiskUsd++;
+    }
+  }
+  result.riskUsd = Number(result.riskUsd.toFixed(8));
+  return result;
+}
 
 export function summaries(s: Snapshot) {
   return [

@@ -101,6 +101,32 @@
 .sand-review button.benchmark-ticker + button:not(.benchmark-ticker) {
   margin-inline-start: 8px;
 }
+.sand-review .session-performance {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 10px;
+}
+.sand-review .session-performance-card {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.sand-review .session-performance-card h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 750;
+}
+.sand-review .session-performance-card dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0;
+}
+.sand-review .session-performance-card dd {
+  margin: 0;
+  font-size: 15px;
+}
 .sand-review .pulses {
   display: grid;
   grid-template-columns: repeat(12, 1fr);

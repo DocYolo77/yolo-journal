@@ -29,12 +29,21 @@ export function parseEquity(
   return { points: parsed };
 }
 
+export type ImportedPosition = {
+  symbol: string;
+  qty: number;
+  markPrice?: number;
+  unrealizedUsd?: number;
+  stopPrice?: number;
+  stopReference?: number;
+  stopAtEntry?: boolean;
+};
 export type Pack = {
   version: 1;
   day: string;
   asOf: string;
   fills: Fill[];
-  positions: { symbol: string; qty: number }[] | null;
+  positions: ImportedPosition[] | null;
   charts: Record<string, { daily: Bar[]; m5: Bar[]; stop?: number }>;
   equity?: EquitySeries;
   closingNlvUsd?: number;
@@ -153,7 +162,14 @@ export function parsePack(raw: string, day: string): Pack {
   const positions =
     p.positions?.map((x) => {
       if (!x || !symbol(x.symbol) || !Number.isFinite(x.qty)) return bad();
-      return { symbol: x.symbol, qty: x.qty };
+      return {
+        symbol: x.symbol, qty: x.qty,
+        markPrice: x.markPrice !== undefined && positive(x.markPrice) ? x.markPrice : undefined,
+        unrealizedUsd: Number.isFinite(x.unrealizedUsd) ? x.unrealizedUsd : undefined,
+        stopPrice: x.stopPrice !== undefined && positive(x.stopPrice) ? x.stopPrice : undefined,
+        stopReference: x.stopReference !== undefined && positive(x.stopReference) ? x.stopReference : undefined,
+        stopAtEntry: typeof x.stopAtEntry === "boolean" ? x.stopAtEntry : undefined,
+      };
     }) ?? null;
   const equity = parseEquity(p.equity, day);
   if (p.equity !== undefined && !equity) return bad();
