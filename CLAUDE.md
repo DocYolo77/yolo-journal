@@ -30,9 +30,8 @@ as "out of scope":
   rows stay untouched in the database and the export.
 - Weekly "Bester Prozess" lives inside "Studien der Woche" (same `good_trade_*` columns, same
   export). Weekly trades are reviewed in a gallery sorted by R (`trade-gallery.tsx`).
-- Coverage status "Fehlschlag" (signal triggered, then failed) replaced "Fehlsignal"; stored
-  rows with the old word are read as Fehlschlag. "Guter Skip" has its own reasons
-  (`skipReasons` in `lib/stock-coverage.ts`).
+- The five-way coverage status (Verpasst / Fehlschlag / Guter Skip / Schwach / Offen) is
+  superseded by the decision-plus-signal model below; old words are only read, never written.
 - `/` is a start page (streak, review time, week, 26-week heatmap). Active review time is
   counted by `components/review/review-timer.tsx` into `review_time`
   (`supabase/migrations/20261219000000_review_time.sql`, plus the service_role grant in
