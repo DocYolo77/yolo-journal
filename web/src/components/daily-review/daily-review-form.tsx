@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { GrowText } from "@/components/review/grow-text";
+import { ShadowlistStoryButton } from "./shadowlist-story-button";
 import { broker } from "@/app/daily-review/feeds";
 import { exportDaily } from "@/app/daily-review/actions";
 import { berlinTime, compute, extras, fields, eastern, floatingPerformance, type Snapshot } from "@/lib/review-engine";
@@ -1042,8 +1043,11 @@ export function DailyReviewForm({
   ] : [];
   const guardrailLabel = (key: string, label: string) =>
     key === "own_trigger" ? "Entry abgewartet" : key === "daily_limit" ? "Vereinbartes Entry-Limit eingehalten" : label;
+  // "Tageslimit 3 Ticker" is counted automatically since 2026-12-19 (slot pill
+  // against the premarket ticker plan), so it is no longer asked as a click.
   const guardrailRules = DAILY_REVIEW_GUARDRAILS.filter((rule) =>
-    !["freq_stop", "stop_sacred"].includes(rule.key) && !focusGuardrails.includes(rule.key));
+    !["freq_stop", "stop_sacred"].includes(rule.key) && !focusGuardrails.includes(rule.key)
+    && !(visual && rule.key === "daily_limit"));
   const guardrailStatus = new Map(initialGuardrails.map((row) => [row.guardrail_key, row]));
   const held = guardrailRules.filter((rule) => {
     const status = guardrailLive.get(rule.key);
@@ -1081,9 +1085,9 @@ export function DailyReviewForm({
       { id: "d-card", label: "Fokus & Guardrails",
         done: graded === dailyHabits.length && guardrailsSet === guardrailRules.length,
         summary: `${graded}/${dailyHabits.length} Fokus benotet · ${held}/${guardrailRules.length} Guardrails eingehalten` },
-      { id: "d-learn", label: "Learnings", done: Boolean(whatWentWell.trim() && whatToImprove.trim()), summary: clip(whatWentWell) },
-      { id: "d-close", label: "Abschluss & Note", done: Boolean(selfGrade.trim() && overviewNote.trim()),
-        summary: [selfGrade.trim() && `Note ${selfGrade.trim()}`, clip(overviewNote, 90)].filter(Boolean).join(" · ") },
+      { id: "d-close", label: "Abschluss & Note",
+        done: Boolean(selfGrade.trim() && (overviewNote.trim() || (whatWentWell.trim() && whatToImprove.trim()))),
+        summary: [selfGrade.trim() && `Note ${selfGrade.trim()}`, clip(overviewNote || whatWentWell, 90)].filter(Boolean).join(" · ") },
       { id: "d-entry", label: "Entry-Check & Shadowlist", done: entryChecks.length > 0 && reasonsOpen.length === 0,
         summary: !entryChecks.length ? "Kommt mit dem Kurspaket nach Handelsschluss"
           : reasonsOpen.length ? `Entscheidung offen: ${reasonsOpen.join(", ")}`
@@ -1143,11 +1147,11 @@ export function DailyReviewForm({
         })}
       </div>, fields: [["Notizen", guardrailsNote], ...initialGuardrails.filter((row) => row.note).map((row) =>
         [guardrailRules.find((rule) => rule.key === row.guardrail_key)?.label ?? row.guardrail_key, row.note] as const)] },
+      { title: "Gesamtfazit", fields: [["", overviewNote], ["Was nicht gut lief", whatWentWrong]] },
       { title: "Was ich heute gelernt habe", fields: [["", whatWentWell]] },
       { title: "Was ich ab heute ändern muss", fields: [["", whatToImprove]] },
-      { title: "Doing", fields: [["", doing]] },
       { title: "Being", fields: [["", being]] },
-      { title: "Gesamtüberblick", fields: [["", overviewNote], ["Was nicht gut lief", whatWentWrong]] },
+      { title: "Doing", fields: [["", doing]] },
       { title: "Self Grade", fields: [], content: grade ? <GradeChip grade={grade} /> : undefined },
       { title: "AI-Coaching-Fazit", fields: [["", coach]] },
       { title: "Long-Entry-Check", fields: [], content: snapshot.local?.entryChecks?.items.length
@@ -1607,7 +1611,18 @@ export function DailyReviewForm({
             </>}
           </Block>
 
-          {visual && <Block title="Learnings" {...chapter("d-learn")}>
+          {/* One closing chapter (2026-12-19): a free overall Fazit first (stream of
+              thought, may be diffuse), then learned, change, Being and the grade.
+              Doing was folded away; it only shows for older days that hold text. */}
+          {visual && <Block title="Abschluss & Note" {...chapter("d-close")}>
+            <Field label="Gesamtfazit">
+              <ShadowTextarea
+                value={overviewNote}
+                onChange={(value) => onPostSessionReviewChange(savedHabits ? writeDailyFocus(value, savedHabits) : value)}
+                placeholder="Freier Gedankenfluss: Prozess, Gefühl, Markt, alles, was heute hängen bleibt. Darf diffus sein."
+                rows={6}
+              />
+            </Field>
             <div className="review-two-col">
               <Field label={fieldLabel("9", "Was ich heute gelernt habe")}>
                 <ShadowTextarea value={whatWentWell} onChange={onWhatWentWellChange} placeholder={SHADOW_TEXTS.whatWentWell} />
@@ -1615,24 +1630,15 @@ export function DailyReviewForm({
               <Field label={fieldLabel("10", "Was ich ab heute ändern muss")}>
                 <ShadowTextarea value={whatToImprove} onChange={onWhatToImproveChange} placeholder={SHADOW_TEXTS.whatToImprove} rows={2} />
               </Field>
-              <Extra name="doing" label="Doing" review={review} value={doing} onChange={onDoingChange} hint="Wie war die Entscheidung mit dem Wissen von damals?" />
-              <Extra name="being" label="Being" review={review} value={being} onChange={onBeingChange} hint="Wie ging es mir und was hat das verändert?" />
             </div>
+            <Extra name="being" label="Being" review={review} value={being} onChange={onBeingChange}
+              hint="Wie ging es mir, welches Gefühl wollte ich nicht aushalten, und was hat das verändert?" />
+            {review.doing?.trim() && <Extra name="doing" label="Doing" review={review} value={doing} onChange={onDoingChange} hint="Wie war die Entscheidung mit dem Wissen von damals?" />}
             {review.what_went_wrong && (
               <Field label="Was lief nicht gut">
                 <ShadowTextarea value={whatWentWrong} onChange={onWhatWentWrongChange} placeholder={SHADOW_TEXTS.whatWentWrong} />
               </Field>
             )}
-          </Block>}
-
-          {visual && <Block title="Abschluss & Note" {...chapter("d-close")}>
-            <Field label="Gesamtüberblick">
-              <ShadowTextarea
-                value={overviewNote}
-                onChange={(value) => onPostSessionReviewChange(savedHabits ? writeDailyFocus(value, savedHabits) : value)}
-                placeholder="Meine persönliche Zusammenfassung"
-              />
-            </Field>
             <div>
               <span className="review-field-label">Self Grade</span>
               <GradePicker label="Self Grade" value={selfGrade} onChange={onSelfGradeChange} />
@@ -1652,6 +1658,7 @@ export function DailyReviewForm({
             {visual && <WatchlistCoverage rows={watchlist} checks={entryChecks} charts={snapshot.local?.charts ?? {}} day={tradeDate}
               partial={Boolean(snapshot.local?.asOf && eastern(snapshot.local.asOf) < `${tradeDate} 16:00:00`)}
               onRowChange={(id, patch) => setWatchlist((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row))} />}
+            {visual && watchlist.length > 0 && <ShadowlistStoryButton tradeDate={tradeDate} />}
             {visual && snapshot.local?.entryChecks?.items.length ? (
               <details className="review-fold">
                 <summary>Entry-Modelle im Detail · {snapshot.local.entryChecks.items.length} Ticker</summary>

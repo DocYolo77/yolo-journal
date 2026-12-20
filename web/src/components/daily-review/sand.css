@@ -947,3 +947,6 @@
 .review-import-check[data-tone="red"] { color: var(--negative); background: var(--review-loss, #f8dcdc); }
 .review-import-check[data-tone="amber"] { color: var(--review-amber-ink, #724a00); background: var(--review-amber-bg, #f7ebcb); }
 .review-import-check[data-tone="green"] { color: var(--positive); background: var(--review-win, #d7efe0); }
+
+/* Story PNG export in the Daily shadowlist chapter */
+.sand-review .review-story-export { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 10px; }

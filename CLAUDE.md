@@ -8,6 +8,34 @@ built and how exports are read: `docs/DATEN-BEFUELLUNG.md`.
 > direction is **superseded**. The app deliberately computes and shows trading metrics again.
 > Do not remove R, heat, sizing, slots, coverage or statistics as "out of scope".
 
+## Final state (defined 2026-12-19)
+
+The journal is feature-complete for the live phase that starts on 2027-01-01. From here on:
+
+- **The first question for any change is "what can go?", not "what can be added?".** The goal is
+  a narrower, more compact journal. A new field, chapter, widget or metric needs an explicit
+  product decision by the trader; overlap with something that already exists is a reason to
+  reject it. Proposals that only add are the wrong default.
+- Allowed without a new decision: bug fixes, robustness of the data feeding, speed, and removing
+  redundancy.
+- **Daily** (visual layout): Risiko & Watchlist (incl. ticker plan) · Traktion & Equity (auto) ·
+  Premarket Plan · Morning Temperature · Intraday Report Card (optional) · Trades & Portfolio ·
+  Easiest Money · Fokus & Guardrails · Abschluss & Note (Gesamtfazit as a free stream of thought,
+  Gelernt, Ändern, Being, Note) ·
+  Entry-Check & Shadowlist (incl. story PNG export) · AI-Coaching-Fazit (optional).
+- **Weekly** (visual layout): Performance (auto) · Markt · Mentales & Demons · Trade-Review (four
+  grades + execution gap) · Stock Selection · Studien der Woche · Fokus & Learnings · Self-Grade ·
+  AI-Coaching-Fazit (optional).
+- **Monthly**: beta. Refined at the end of December 2026; it has to work from the end of January
+  2027 (first real month: January).
+- Slimmed on 2026-12-19 (data stays in the database and in the exports, the input only shows
+  where it already holds text): Daily "Doing" (Learnings and Abschluss are one chapter; the
+  free "Gesamtfazit" stays on purpose — it captures the day's raw decision flow and is the most
+  valuable text of the Daily), the guardrail "Tageslimit 3 Ticker" (counted by slots and the ticker plan), the
+  weekly role check Stockpicker/Allocator/Operator (covered by the four trade grades), the weekly
+  market "Leadership" field (lives in Stock Selection), and the standalone `/shadowlist` page
+  (redirects to the Daily chapter).
+
 ## What the app is
 
 A private trading journal for one discretionary momentum swing trader (US equities, IBKR).
@@ -19,8 +47,8 @@ Three review levels, all always editable, autosaved, no lock and no DRAFT/FINAL 
   coverage/shadowlist matrix, studies, focus habits, roles and self-grade.
 - **Monthly Review — Beta** (`/monthly-review?month=YYYY-MM`) — see below.
 
-Supporting pages: `/` start page (streak, review time, week, heatmap), archive, shadowlist
-(legacy, see "Known leftovers"), rules timeline placeholder.
+Supporting pages: `/` start page (streak, review time, week, heatmap), archive, rules timeline
+placeholder. `/shadowlist` only redirects to the Daily chapter "Entry-Check & Shadowlist".
 
 The most important output of every review is the Markdown export ("Für Claude kopieren"). It
 feeds an LLM coaching chat. Keep its section order and wording stable; treat format changes as
@@ -141,7 +169,7 @@ with clicks and at most a few sentences.
   `grade_note`, `coach`.
 - Chapters: Zahlen (auto) · Highlight Reel (top 3 winners: A+? and size) · Teuerste Trades
   (3 worst: one cause chip) · Demons (same keys as the weekly Demon Finder, frequency chips, hints
-  from weekly marks and slot-limit days) · Sitzen und Zuschlagen · Drei Fragen · Eine Sache für
+  from weekly marks and days above the ticker plan or the guideline) · Sitzen und Zuschlagen · Drei Fragen · Eine Sache für
   den nächsten Monat (+ "im Drawdown beschlossen?") · Monatsnote A–D · AI-Coaching-Fazit
   (optional). Export: Markdown download and "Für Claude kopieren".
 - Month return comes from the newest package's indexed equity curve (last point before the month
@@ -212,9 +240,9 @@ Authoritative shapes: the migrations in `supabase/migrations/`. Hand-written TS 
 
 ## Known leftovers
 
-- The old `/shadowlist` page (taken/note per watchlist ticker) duplicates the Daily chapter
-  "Entry-Check & Shadowlist" and writes the same `note` field. Candidate for removal or a
-  redirect; not done yet.
+- `daily_review_watchlist.taken` is still exported as "Genommen" but has no input anymore since the
+  old `/shadowlist` page is gone ("Gehandelt" comes from the fills). Candidate for removal from the
+  export after a product decision.
 
 ## Technical base
 

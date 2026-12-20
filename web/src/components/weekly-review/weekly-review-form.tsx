@@ -611,6 +611,8 @@ export function WeeklyReviewForm({
 }) {
   const saveStatusState = useSaveStatusState();
   const visual = review.week_start >= visualWeeklyStart;
+  const showRoles = [review.rolle_stockpicker_ja_nein, review.rolle_allocator_ja_nein, review.rolle_operator_ja_nein].some((value) => value != null)
+    || [review.rolle_stockpicker_text, review.rolle_allocator_text, review.rolle_operator_text].some((value) => value?.trim());
   const [reading, setReading] = useState(() => visual && Boolean(readWeeklyGrade(review.self_grade_begruendung, review.self_grade).grade || review.self_grade));
   const contextValue = useMemo(
     () => ({ reportSaving: saveStatusState.reportSaving, reportDone: saveStatusState.reportDone }),
@@ -967,7 +969,7 @@ export function WeeklyReviewForm({
       summary: [studyCount ? `${studyCount} Studien` : "", goodTradeTicker && `Bester eigener Trade: ${goodTradeTicker}`].filter(Boolean).join(" · ") },
     { id: "weekly-block-Fokus", label: "Fokus & Learnings", done: Boolean(focusHabits.length && focusHabits.every((habit) => habit.grade) && focus.learned.trim()),
       summary: focusHabits.map((habit) => `${habit.behavior}${habit.grade ? ` (${habit.grade})` : ""}`).join(" · ") },
-    { id: "weekly-block-8", label: "Rollen & Note", done: Boolean(weeklyGrade.grade),
+    { id: "weekly-block-8", label: visual ? "Self-Grade" : "Rollen & Note", done: Boolean(weeklyGrade.grade),
       summary: weeklyGrade.grade ? `Note ${weeklyGrade.grade}${weeklyGrade.note ? " · " + clip(weeklyGrade.note, 80) : ""}` : undefined },
     ...(visual ? [{ id: "weekly-coach", label: "AI-Coaching-Fazit", optional: true, done: Boolean(coach.trim()),
       summary: clip(coach) || "Optional · separates Coaching einfügen" }] : []),
@@ -1036,9 +1038,11 @@ export function WeeklyReviewForm({
                 />
               </div>
             </div>
-            <Field label="Leadership">
+            {/* Leadership lives in Stock Selection (weekly_leadership) since 2026-12-19;
+                this field only shows for weeks that already hold text. */}
+            {(!visual || review.leadership?.trim()) && <Field label="Leadership">
               <GrowText value={leadership} onChange={(e) => onLeadershipChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.leadership} className={inputClass} />
-            </Field>
+            </Field>}
           </div>
           <Field label="Kommentar zum Wochenverlauf">
             <ShadowTextarea value={satzDerWoche} onChange={onSatzDerWocheChange} placeholder="" rows={3} />
@@ -1309,8 +1313,10 @@ export function WeeklyReviewForm({
           )}
         </Block>
 
-        <Block title={visual ? "Rollen & Self-Grade" : "8 · Rollen-Check & Self-Grade"} {...chapter("weekly-block-8")}>
-          <div className="review-roles">
+        <Block title={visual ? "Self-Grade" : "8 · Rollen-Check & Self-Grade"} {...chapter("weekly-block-8")}>
+          {/* The role check (Stockpicker / Allocator / Operator) is covered by the
+              four trade grades since 2026-12-19 and only shows where it holds data. */}
+          {(!visual || showRoles) && <div className="review-roles">
             <RoleRow
               label="Stock Picker (Selektion/Watchlist)"
               value={rolleStockpicker}
@@ -1332,7 +1338,7 @@ export function WeeklyReviewForm({
               onValueChange={onRolleOperatorChange}
               onTextChange={onRolleOperatorTextChange}
             />
-          </div>
+          </div>}
           <div className="review-two-col">
             <div>
               <span className="review-field-label">Self Grade</span>
