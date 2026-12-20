@@ -48,6 +48,7 @@ export async function updateWeeklyTradeCardAction(
     trigger_tactic: string | null;
     verlauf: string | null;
     grade_selektion: string | null;
+    grade_timing: string | null;
     grade_entry: string | null;
     grade_management: string | null;
     prozess_vs_ergebnis: string | null;

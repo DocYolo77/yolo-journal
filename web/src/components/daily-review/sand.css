@@ -883,3 +883,70 @@
 .sand-review .review-rvol[data-high="up"] { background: var(--review-win); color: var(--positive); }
 .sand-review .review-rvol[data-high="down"] { background: var(--review-loss); color: var(--negative); }
 .review-v2 .review-pill.review-cell[data-rvol="high"] { outline: 1.5px solid color-mix(in srgb, var(--foreground) 35%, transparent); outline-offset: 1px; }
+
+/* Short text fields that grow with their content (GrowText) */
+.sand-review textarea.review-grow { min-block-size: 2.4rem; resize: none; overflow: hidden; line-height: 1.45; }
+
+/* Monthly Review beta */
+.monthly-review .monthly-tiles, .monthly-review .monthly-edge { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; margin: 0 0 14px; }
+.monthly-review .monthly-tiles > div, .monthly-review .monthly-edge > div { display: grid; align-content: start; gap: 3px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--review-inner, var(--surface)); }
+.monthly-review dt { color: var(--muted-foreground); font-size: 11.5px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; }
+.monthly-review dd { margin: 0; font-variant-numeric: tabular-nums; }
+.monthly-review .monthly-tiles dd:not(.monthly-hint) { font-size: 28px; font-weight: 750; letter-spacing: -0.02em; }
+.monthly-review .monthly-edge dd:not(.monthly-hint) { font-size: 20px; font-weight: 700; }
+.monthly-review .monthly-hint { color: var(--muted-foreground); font-size: 12.5px; }
+.monthly-review .monthly-weeks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.monthly-review .monthly-trade { display: grid; gap: 8px; margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--review-inner, var(--surface)); }
+.monthly-review .monthly-trade-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.monthly-review .monthly-trade-head strong { font-size: 15px; }
+.monthly-review .monthly-trade-head small { color: var(--muted-foreground); }
+.monthly-review .monthly-trade-head .review-link { margin-left: auto; font-size: 13px; }
+.monthly-review .monthly-trade-body { display: grid; gap: 6px; }
+.monthly-review .monthly-chiprow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 4px 0; }
+.monthly-review .monthly-chiprow > span { min-width: 9rem; color: var(--muted-foreground); font-size: 13px; }
+.monthly-review .monthly-demons { display: grid; gap: 8px; }
+.monthly-review .monthly-demon { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--review-inner, var(--surface)); }
+.monthly-review .monthly-demon > span { display: grid; gap: 1px; font-size: 14px; }
+.monthly-review .monthly-demon small { color: var(--review-amber-ink, var(--muted-foreground)); font-size: 12px; }
+.monthly-review .monthly-field { display: grid; gap: 4px; margin: 10px 0; }
+.monthly-review .monthly-field textarea, .monthly-review .monthly-review-coach { width: 100%; }
+
+/* Ticker plan chips in the daily risk chapter */
+.sand-review .review-ticker-plan { display: grid; gap: 6px; margin: 6px 0 14px; }
+.sand-review .review-ticker-plan .review-why-chips button { min-width: 2.4rem; justify-content: center; }
+.sand-review .review-ticker-plan .review-why-chips button[data-guide="true"]:not([aria-checked="true"]) { border-style: dashed; }
+.sand-review .review-ticker-plan small { color: var(--muted-foreground); font-size: 12.5px; }
+
+/* Weekly trade review: grade overview above the gallery */
+.review-v2 .review-grade-overview { display: grid; gap: 10px; margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--review-inner, var(--surface)); }
+.review-v2 .review-grade-rows { display: grid; gap: 7px; }
+.review-v2 .review-grade-row { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) 11.5rem 3.6rem; align-items: center; gap: 12px; }
+.review-v2 .review-grade-name { display: grid; font-size: 14px; font-weight: 650; line-height: 1.15; }
+.review-v2 .review-grade-name small { color: var(--muted-foreground); font-size: 11.5px; font-weight: 500; }
+.review-v2 .review-grade-bar { display: flex; height: 20px; overflow: hidden; border-radius: 6px; background: color-mix(in srgb, var(--border), transparent 50%); }
+.review-v2 .review-grade-bar i { display: grid; place-items: center; min-width: 18px; font-size: 11.5px; font-style: normal; font-weight: 650; font-variant-numeric: tabular-nums; }
+.review-v2 .review-grade-bar i + i { border-left: 2px solid var(--surface); }
+.review-v2 .review-grade-bar em { align-self: center; padding: 0 8px; color: var(--muted-foreground); font-size: 12px; font-style: normal; }
+.review-v2 .review-grade-counts { color: var(--muted-foreground); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.review-v2 .review-grade-avg { justify-self: end; padding: 2px 8px; border-radius: 999px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.review-v2 .review-grade-avg:not([data-grade]) { color: var(--muted-foreground); }
+.review-v2 .review-grade-gap { margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 13.5px; background: color-mix(in srgb, var(--border), transparent 60%); }
+.review-v2 .review-grade-gap strong { margin-right: 8px; }
+.review-v2 .review-grade-gap small { color: var(--muted-foreground); }
+.review-v2 .review-grade-gap[data-tone="amber"] { color: var(--review-amber-ink); background: var(--review-amber-bg); }
+.review-v2 .review-grade-gap[data-tone="red"] { color: var(--negative); background: var(--review-loss); }
+@media (max-width: 720px) {
+  .review-v2 .review-grade-row { grid-template-columns: 7.5rem minmax(0, 1fr) 3.4rem; }
+  .review-v2 .review-grade-counts { display: none; }
+}
+
+/* Package check in the import box */
+.review-import-check { display: grid; gap: 6px; margin: 10px 0; padding: 10px 12px; border-radius: 10px; font-size: 13.5px; background: color-mix(in srgb, var(--border), transparent 60%); }
+.review-import-check ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 3px; }
+.review-import-check small { color: inherit; opacity: 0.8; }
+.review-import-check[data-tone="red"] { color: var(--negative); background: var(--review-loss, #f8dcdc); }
+.review-import-check[data-tone="amber"] { color: var(--review-amber-ink, #724a00); background: var(--review-amber-bg, #f7ebcb); }
+.review-import-check[data-tone="green"] { color: var(--positive); background: var(--review-win, #d7efe0); }
+
+/* Story PNG export in the Daily shadowlist chapter */
+.sand-review .review-story-export { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 10px; }

@@ -170,13 +170,30 @@ Nach Handelsschluss lädt die App fehlende Watchlist-, Positions- und zuletzt ge
 - [ ] Keine erfundenen Werte, keine Journaltexte, kein `entryChecks`.
 - [ ] Datei kleiner als 800 KB.
 
-### Fehlermeldungen der App
+### Prüfung beim Import (seit 19.12.2026)
+
+Die App prüft jedes Paket vollständig, bevor etwas gespeichert wird. Gespeichert wird erst mit "Import bestätigen".
+
+- **Fehler (rot, Paket abgelehnt):** Die App listet alle Fehler auf einmal, jeweils mit der Stelle im JSON, zum Beispiel `fills[0] (MU): qty fehlt oder ist 0` oder `charts.S.m5[3]: nicht auf dem 5-Minuten-Raster (insgesamt 2 fehlerhafte Kerzen)`. Korrigiere genau diese Stellen und baue das Paket neu. Rate keine Werte.
+- **Hinweise (gelb, Paket gültig):** Lücken, die das Review stillschweigend schwächen. Das Paket kann trotzdem importiert werden. Schließe die Lücke, wenn die Daten vorhanden sind.
+
+| Hinweis | Bedeutung |
+|---|---|
+| Einstiege ohne `initial_stop` | Für diese Trades gibt es kein R, bis der Stop nachgetragen ist. Stop aus der IBKR-Order übernehmen, wenn vorhanden. |
+| Schluss ohne Einstieg in der Historie | Die Fills-Historie reicht nicht weit genug zurück. Ältere Fills des Tickers mitliefern. |
+| Kein Chartsatz / keine m5-Kerzen für gehandelte Ticker | Das Replay fällt auf den Massive-Fallback zurück. Kerzen mitliefern. |
+| Weniger als 51 Tageskerzen | RVOL lässt sich nicht berechnen. Bei jungen Aktien (IPO) normal. |
+| Datenstand vor Börsenschluss | Der Tag ist noch nicht vollständig; später ein neueres Paket importieren. |
+| `closingNlvUsd` / `openingNlvUsd` fehlt | Tages-% und Monatsrendite bleiben unvollständig. |
+| `equity` fehlt | Equity-Chart und Monatsrendite ohne Verlauf. |
+| `positions` ist null / offene Position ohne Stop | Heat nicht oder nur teilweise berechenbar. |
+
+### Weitere Meldungen der App
 
 | Meldung | Ursache und Lösung |
 |---|---|
-| "Falscher Handelstag. Öffne zuerst das passende Datum." | `day` passt nicht zum geöffneten Daily Review. |
-| "Ungültiges Paket. Bitte den lokalen Export prüfen." | Eine Regel aus Abschnitt 3 ist verletzt, zum Beispiel `qty: 0`, ein Fill nach `asOf`, unsortierte Kerzen, `h` kleiner als `c` oder `closingNlvUsd` vor 16:00 Uhr. |
-| "Keine gültige JSON-Datei." | JSON-Syntaxfehler, zum Beispiel ein Komma zu viel. |
+| "Falscher Handelstag: day ist …, geöffnet ist …" | `day` passt nicht zum geöffneten Daily Review. |
+| "Keine gültige JSON-Datei (…)" | JSON-Syntaxfehler, zum Beispiel ein Komma zu viel. Die Klammer nennt die Stelle. |
 | "Datei zu groß (max. 800 KB)." | Kerzen kürzen, siehe Grundregel 7. |
 | "Ein neuerer Datenstand ist bereits vorhanden." | Es gibt schon ein Paket mit späterem `asOf`. Nur neuere Stände importieren. |
 | "Bereits importiert." | Dasselbe Paket wurde schon gespeichert. Nichts zu tun. |
@@ -202,6 +219,8 @@ Im Daily und im Weekly gibt es "Für Claude kopieren" (Markdown) und im Daily zu
 - **RVOL** = Volumen der Session ÷ durchschnittliches Volumen der 50 vorherigen Sessions (Swing-Data-Methode, Tageschart). Ab 1,5 gilt es als erhöht und ist im Chart grün (Tag schloss höher) oder rot (Tag schloss tiefer) markiert. "laufend" heißt: Paket vor Handelsschluss, Volumen noch unvollständig.
 - **Shadowlist-Entscheidung** (klickt nur Phil): `Gehandelt` (aus den Fills), `Verpasst` (unbewusst ausgelassen), `Skip` (bewusst ausgelassen).
 - **Signal** (berechnet die App): `Signal hielt` (ein Entry-Modell triggerte und der Stop hielt), `Signal gescheitert` (alle Trigger wurden ausgestoppt), `Kein Signal`, `Kein Check` (Daten unvollständig).
+- **Ticker-Slots** = Anzahl neuer Ticker am Tag (Re-Entries und Adds zählen nicht). Richtzahl 3. Phil legt vor der Session optional einen eigenen Plan fest (`Ticker-Plan heute: max. N` im Daily-Export). Über dem eigenen Plan = Bruch einer in Ruhe getroffenen Entscheidung, über 3 ohne Planbruch = Hinweis.
+- **Trade-Noten** (vergibt nur Phil, A–D): Selektion (der richtige Name), Timing (der richtige Tag im Daily-Chart), Entry (der richtige Moment am Tag, m5), Management (alles nach dem Fill). Selektion und Timing fallen in Ruhe, Entry und Management unter Druck. Die Zeile "In Ruhe entschieden … · unter Druck … · Abstand" im Weekly-Export ist der Execution Gap der Woche.
 - **Weekly-Tageszellen**: Buchstabe der Entscheidung plus Signalsymbol, zum Beispiel `S×` = Skip und das Signal scheiterte (Skip bestätigt), `V+` = verpasst und das Signal hielt (echte verpasste Chance). Legende: G gehandelt, V verpasst, S Skip, + Signal hielt, × gescheitert, – kein Signal, ? kein Check, · nicht auf der Tages-Watchlist.
 
 Rechne R und Prozentwerte nicht selbst neu, wenn sie im Export stehen. Übernimm die Werte der App. Fehlt ein Wert, sag, dass er fehlt.

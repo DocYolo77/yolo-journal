@@ -107,12 +107,33 @@ All additive and nullable. No existing row was changed or deleted. Applied with 
 - Lint: `equity-curve.tsx` reassignment, `pdf/route.tsx` directive placement (both pre-existing).
 - Package import box is compact; "Fehlsignal" was renamed "Fehlschlag" mid-day and is now superseded by the signal model above.
 
+## Late additions (evening 2026-12-19)
+
+- **Ticker slots** (`lib/slots.ts`): distinct tickers with a fresh entry per day (adds and re-entries are free). Weekly "Mehr Kennzahlen" replaces "Einstiege pro Handelstag" with "Ticker-Slots je Tag".
+- **Slots: plan instead of hard limit** (late evening): 3 is the guideline. New `daily_reviews.ticker_plan` (chips 1–6 in "Risiko & Watchlist"). Pill: "Slots n/plan geplant", red above the own plan, amber above 3 without breaking the plan. Weekly and Monthly show "über Plan" and "über Richtzahl 3" separately. Daily export: new line `- Ticker-Plan heute: max. N (Richtzahl 3)` in Risk Assessment.
+- **Fourth trade grade "Timing"** (`weekly_review_trades.grade_timing`): the right day on the daily chart, between Selektion and Entry. Guiding questions as tooltips. Required for "vollständig bewertet" from 2026-12-21.
+- **Grade overview / execution gap** (`lib/trade-grades.ts`): A–D distribution per dimension above the trade gallery, plus "In Ruhe entschieden (Selektion, Timing) vs. unter Druck (Entry, Management)" per trade. Weekly export: new lines at the top of `## 4 · Trade-Karten` and `- Grade Timing:` per trade.
+- **Package check**: all errors listed with JSON path instead of "Ungültiges Paket", warnings for gaps (entries without initial stop, missing NLV/equity/charts, open positions without stop) before "Import bestätigen". Migration `20261219050000_trade_timing_and_ticker_plan.sql`.
+- **Growing text fields**: new `components/review/grow-text.tsx`. All single-line free-text inputs in Daily and Weekly (role "Warum?", self-grade "Begründung", demon notes, trade card setup/trigger, coverage gap and notes, focus habit fields, report card comments, guardrail notes, shadowlist note) are now auto-height textareas. Tickers, numbers, dates, URLs and legacy autocomplete fields stay inputs.
+- **Monthly Review beta** (`/monthly-review?month=YYYY-MM`): Tom Dante / Lance Breitstein structure, numbers automatic, answers by click. New table `monthly_reviews` (migration `20261219040000_monthly_reviews.sql`, with `service_role` grant). Own Markdown export (`lib/monthly-review.ts` → `monthlyMarkdown`). Details in CLAUDE.md.
+- **CLAUDE.md rewritten** as a current-state document; the superseded "v2 capture tool, computes nothing" sections are gone.
+
+## Slimming and final state (night of 2026-12-19, decided by Phil)
+
+The guiding question from now on is "what can go?". Defined as "Final state" at the top of CLAUDE.md.
+
+- Daily: "Learnings" and "Abschluss & Note" are one chapter "Abschluss & Note": Gesamtfazit (free stream of thought, first and always visible; UI label for the former "Gesamtüberblick", export heading unchanged) · Gelernt · Ändern · Being · Note. "Doing" only shows for days that already hold text. Being hint now asks which feeling was avoided. The guardrail "Tageslimit 3 Ticker" is hidden in the visual layout (slots and ticker plan count it). Chapter completion: note + (Gesamtfazit or Gelernt + Ändern), same rule as the review status.
+- Weekly: the role check only shows for weeks that already hold role data; the chapter is called "Self-Grade". The market "Leadership" field only shows where it holds text; Leadership lives in Stock Selection.
+- Navigation: "Shadowlist" removed; `/shadowlist` redirects to `/daily-review?date=…#d-entry`. The story PNG export moved into the Daily chapter (`shadowlist-story-button.tsx`); `shadowlist-view.tsx` deleted.
+- No schema change for the slimming; all columns and exports stay. Migrations `20261219040000` and `20261219050000` applied to preview and production on 2026-12-19.
+- Not built on purpose: an extra "avoided feeling" click element (redundant with Being and the Demon Finder).
+
 ## Known issues and open points
 
 - `node --experimental-strip-types --test tests/*.mjs` fails with `ERR_MODULE_NOT_FOUND '@/lib'` on Node 22, identically on the pre-change `main`. `docs/daily-v3.md` says Node 24 is required. Typecheck, lint and build pass.
 - One pre-existing lint warning: unused `day` in `replay.tsx`.
 - Optional chapters can appear open after switching from reading mode to edit mode (they mount while reading). Cosmetic.
-- The old `/shadowlist` page still writes `taken`/`note`; `note` is the same field as the new shadowlist note. Candidate for removal or redirect, not decided.
+- `daily_review_watchlist.taken` has no input anymore (old page removed) but is still exported as "Genommen".
 - Production `daily_reviews` has rows for 2026-12-19 and 2026-12-20 (weekend). Origin unknown, untouched; the app ignores them.
 - `MARKET_HOLIDAYS` ends with 2028.
 - The chart fallback and the import fallback need `MASSIVE_API_KEY` on Vercel (present, verified live with SKHY on 2026-12-18).

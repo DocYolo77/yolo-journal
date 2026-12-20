@@ -21,6 +21,8 @@ import { berlinTime, eastern } from "@/lib/review-engine";
 import type { WeeklyChart, WeeklyEntry } from "./weekly-charts";
 import { WeeklyCharts } from "./weekly-charts";
 import { StudyChart } from "./study-chart";
+import { GrowText } from "@/components/review/grow-text";
+import { TRADE_GRADE_DIMENSIONS, requiredGradeFields, type TradeGradeField } from "@/lib/trade-grades";
 import { TradeGallery } from "./trade-gallery";
 import { Chapter } from "@/components/review/chapter";
 import { SectionNav } from "@/components/review/section-nav";
@@ -281,6 +283,7 @@ type WeeklyTradeField =
   | "trigger_tactic"
   | "verlauf"
   | "grade_selektion"
+  | "grade_timing"
   | "grade_entry"
   | "grade_management"
   | "prozess_vs_ergebnis"
@@ -291,8 +294,10 @@ function WeeklyTradeCard({
   tickerSuggestions,
   onUpdate,
   onRemove,
+  withTiming = false,
 }: {
   trade: WeeklyReviewTradeRow;
+  withTiming?: boolean;
   tickerSuggestions: string[];
   onUpdate: (id: string, patch: Partial<WeeklyReviewTradeRow>) => void;
   onRemove?: (id: string) => void;
@@ -368,11 +373,11 @@ function WeeklyTradeCard({
       </Field>
 
       <Field label="Struktur / Setup">
-        <input defaultValue={trade.setup ?? ""} onChange={(e) => handleFieldChange("setup", e.target.value)} className={inputClass} />
+        <GrowText defaultValue={trade.setup ?? ""} onChange={(e) => handleFieldChange("setup", e.target.value)} className={inputClass} />
       </Field>
 
       <Field label="Trigger / Taktik">
-        <input
+        <GrowText
           defaultValue={trade.trigger_tactic ?? ""}
           onChange={(e) => handleFieldChange("trigger_tactic", e.target.value)}
           className={inputClass}
@@ -389,10 +394,10 @@ function WeeklyTradeCard({
           <ShadowTextarea value={assessment} onChange={(v) => handleFieldChange("verlauf", joinWeeklyTradeNotes(recap, v))} placeholder="" />
         </Field>
         <div className="review-trade-grade-grid">
-          {([["grade_selektion", "Grade Selektion"], ["grade_entry", "Grade Entry"], ["grade_management", "Grade Management"]] as const).map(([field, label]) => (
+          {TRADE_GRADE_DIMENSIONS.filter(({ field }) => field !== "grade_timing" || withTiming || trade.grade_timing).map(({ field, label, question }) => (
             <div key={field}>
-              <span className="review-field-label">{label}</span>
-              <GradePicker label={label} value={trade[field] ?? ""} options={WEEKLY_TRADE_GRADE_OPTIONS} onChange={(value) => handleFieldChange(field, value)} />
+              <span className="review-field-label" title={question}>Grade {label}</span>
+              <GradePicker label={`Grade ${label}`} value={trade[field] ?? ""} options={WEEKLY_TRADE_GRADE_OPTIONS} onChange={(value) => handleFieldChange(field, value)} />
             </div>
           ))}
         </div>
@@ -528,7 +533,7 @@ function DemonRow({
   if (mode === "text") {
     return <label className="review-demon-text">
       <span>{label}</span>
-      <input value={current.text} onChange={(e) => handleText(e.target.value)} placeholder="Wo / wie" className={inputClass} />
+      <GrowText value={current.text} onChange={(e) => handleText(e.target.value)} placeholder="Wo / wie" className={inputClass} />
     </label>;
   }
   return (
@@ -538,7 +543,7 @@ function DemonRow({
         <input type="checkbox" checked={current.aktiv} onChange={toggleAktiv} className="h-4 w-4" />
         {label}
       </label>}
-      <input value={current.text} onChange={(e) => handleText(e.target.value)} placeholder="Wo / wie" className={inputClass} />
+      <GrowText value={current.text} onChange={(e) => handleText(e.target.value)} placeholder="Wo / wie" className={inputClass} />
     </div>
   );
 }
@@ -562,7 +567,7 @@ function RoleRow({
         <span className="text-sm font-semibold text-foreground">{label}</span>
         <ToggleYesNo value={value} onChange={onValueChange} />
       </div>
-      <input value={text} onChange={(e) => onTextChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.rolleWarum} className={inputClass} />
+      <GrowText value={text} onChange={(e) => onTextChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.rolleWarum} className={inputClass} />
     </div>
   );
 }
@@ -606,6 +611,8 @@ export function WeeklyReviewForm({
 }) {
   const saveStatusState = useSaveStatusState();
   const visual = review.week_start >= visualWeeklyStart;
+  const showRoles = [review.rolle_stockpicker_ja_nein, review.rolle_allocator_ja_nein, review.rolle_operator_ja_nein].some((value) => value != null)
+    || [review.rolle_stockpicker_text, review.rolle_allocator_text, review.rolle_operator_text].some((value) => value?.trim());
   const [reading, setReading] = useState(() => visual && Boolean(readWeeklyGrade(review.self_grade_begruendung, review.self_grade).grade || review.self_grade));
   const contextValue = useMemo(
     () => ({ reportSaving: saveStatusState.reportSaving, reportDone: saveStatusState.reportDone }),
@@ -906,8 +913,8 @@ export function WeeklyReviewForm({
     { title: "Trade-Karten", id: "weekly-block-4", fields: [],
       content: trades.length ? <div className="review-read-trades">{charts?.length ? <WeeklyCharts charts={charts} /> : null}{trades.map((trade) =>
         <details key={trade.id}><summary>{trade.ticker} · {trade.seite}</summary>
-          <div className="review-inline">{[trade.grade_selektion, trade.grade_entry, trade.grade_management].map((value, i) =>
-            value && <span key={i}>{["Selektion", "Entry", "Management"][i]} <GradeChip grade={value} /></span>)}</div>
+          <div className="review-inline">{TRADE_GRADE_DIMENSIONS.map(({ field, label }) =>
+            trade[field] && <span key={field}>{label} <GradeChip grade={trade[field]!} /></span>)}</div>
           <p>{[trade.setup, trade.trigger_tactic, trade.verlauf, trade.prozess_vs_ergebnis].filter(Boolean).join("\n\n")}</p>
         </details>)}</div> : undefined },
     { title: "Stock Selection & Coverage", id: "weekly-block-5", content: <StockCoverage {...coverageProps} reading />, fields: [
@@ -928,7 +935,7 @@ export function WeeklyReviewForm({
     ], content: weeklyGrade.grade ? <GradeChip grade={weeklyGrade.grade} /> : undefined },
     { title: "AI-Coaching-Fazit", id: "weekly-coach", fields: [["Fazit", coach]] },
   ];
-  function handleGrade(id: string, field: "grade_selektion" | "grade_entry" | "grade_management", value: string) {
+  function handleGrade(id: string, field: TradeGradeField, value: string) {
     const patch = { [field]: value || null } as Partial<WeeklyReviewTradeRow>;
     handleUpdateTradeCard(id, patch);
     saveStatusState.reportSaving();
@@ -938,7 +945,7 @@ export function WeeklyReviewForm({
   const statEntries = statistics?.entries ?? [];
   const ratedEntries = entries.filter((entry) => {
     const trade = trades.find((item) => item.id === entry.id);
-    return trade && trade.grade_selektion && trade.grade_entry && trade.grade_management;
+    return trade && requiredGradeFields(review.week_start).every((field) => trade[field]);
   }).length;
   const closedR = statEntries.filter((entry) => !entry.open && entry.r != null);
   const worstSuggestion = closedR.length ? closedR.reduce((worst, entry) => (entry.r! < worst.r! ? entry : worst)) : null;
@@ -962,7 +969,7 @@ export function WeeklyReviewForm({
       summary: [studyCount ? `${studyCount} Studien` : "", goodTradeTicker && `Bester eigener Trade: ${goodTradeTicker}`].filter(Boolean).join(" · ") },
     { id: "weekly-block-Fokus", label: "Fokus & Learnings", done: Boolean(focusHabits.length && focusHabits.every((habit) => habit.grade) && focus.learned.trim()),
       summary: focusHabits.map((habit) => `${habit.behavior}${habit.grade ? ` (${habit.grade})` : ""}`).join(" · ") },
-    { id: "weekly-block-8", label: "Rollen & Note", done: Boolean(weeklyGrade.grade),
+    { id: "weekly-block-8", label: visual ? "Self-Grade" : "Rollen & Note", done: Boolean(weeklyGrade.grade),
       summary: weeklyGrade.grade ? `Note ${weeklyGrade.grade}${weeklyGrade.note ? " · " + clip(weeklyGrade.note, 80) : ""}` : undefined },
     ...(visual ? [{ id: "weekly-coach", label: "AI-Coaching-Fazit", optional: true, done: Boolean(coach.trim()),
       summary: clip(coach) || "Optional · separates Coaching einfügen" }] : []),
@@ -1023,7 +1030,7 @@ export function WeeklyReviewForm({
                 <ToggleYesNo value={biasFlip} onChange={onBiasFlipChange} />
               </Field>
               <div className="min-w-48 flex-1">
-                <input
+                <GrowText
                   value={biasFlipText}
                   onChange={(e) => onBiasFlipTextChange(e.target.value)}
                   placeholder={WEEKLY_SHADOW_TEXTS.biasFlipText}
@@ -1031,9 +1038,11 @@ export function WeeklyReviewForm({
                 />
               </div>
             </div>
-            <Field label="Leadership">
-              <input value={leadership} onChange={(e) => onLeadershipChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.leadership} className={inputClass} />
-            </Field>
+            {/* Leadership lives in Stock Selection (weekly_leadership) since 2026-12-19;
+                this field only shows for weeks that already hold text. */}
+            {(!visual || review.leadership?.trim()) && <Field label="Leadership">
+              <GrowText value={leadership} onChange={(e) => onLeadershipChange(e.target.value)} placeholder={WEEKLY_SHADOW_TEXTS.leadership} className={inputClass} />
+            </Field>}
           </div>
           <Field label="Kommentar zum Wochenverlauf">
             <ShadowTextarea value={satzDerWoche} onChange={onSatzDerWocheChange} placeholder="" rows={3} />
@@ -1118,7 +1127,7 @@ export function WeeklyReviewForm({
               <ToggleYesNo value={wiederholung} onChange={onWiederholungChange} />
             </Field>
             <div className="min-w-48 flex-1">
-              <input
+              <GrowText
                 value={wiederholungText}
                 onChange={(e) => onWiederholungTextChange(e.target.value)}
                 placeholder={WEEKLY_SHADOW_TEXTS.wiederholungText}
@@ -1149,6 +1158,7 @@ export function WeeklyReviewForm({
               charts={charts ?? []}
               trades={trades}
               stats={statEntries}
+              weekStart={review.week_start}
               onGrade={handleGrade}
               renderDetail={(entry) => renderEntryDetail(entry)}
             />
@@ -1175,7 +1185,7 @@ export function WeeklyReviewForm({
           {trades.filter((trade) => !entries.some((entry) => entry.id === trade.id)).map((trade) => (
             <details key={trade.id} className="review-card" open={!trade.ticker}>
               <summary className="cursor-pointer font-bold">{trade.ticker || "Neue Trade-Karte"}</summary>
-              <WeeklyTradeCard trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} onRemove={handleRemoveTradeCard} />
+              <WeeklyTradeCard trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} onRemove={handleRemoveTradeCard} withTiming={visual} />
             </details>
           ))}
           <div>
@@ -1303,8 +1313,10 @@ export function WeeklyReviewForm({
           )}
         </Block>
 
-        <Block title={visual ? "Rollen & Self-Grade" : "8 · Rollen-Check & Self-Grade"} {...chapter("weekly-block-8")}>
-          <div className="review-roles">
+        <Block title={visual ? "Self-Grade" : "8 · Rollen-Check & Self-Grade"} {...chapter("weekly-block-8")}>
+          {/* The role check (Stockpicker / Allocator / Operator) is covered by the
+              four trade grades since 2026-12-19 and only shows where it holds data. */}
+          {(!visual || showRoles) && <div className="review-roles">
             <RoleRow
               label="Stock Picker (Selektion/Watchlist)"
               value={rolleStockpicker}
@@ -1326,7 +1338,7 @@ export function WeeklyReviewForm({
               onValueChange={onRolleOperatorChange}
               onTextChange={onRolleOperatorTextChange}
             />
-          </div>
+          </div>}
           <div className="review-two-col">
             <div>
               <span className="review-field-label">Self Grade</span>
@@ -1339,7 +1351,7 @@ export function WeeklyReviewForm({
               {weeklyGrade.grade && <p className="mt-2 text-sm text-muted-foreground">{gradeMeaning[weeklyGrade.grade as keyof typeof gradeMeaning]}</p>}
             </div>
             <Field label="Begründung">
-              <input value={weeklyGrade.note} onChange={(e) => onSelfGradeBegruendungChange(writeWeeklyGrade(e.target.value, weeklyGrade.grade))} className={inputClass} />
+              <GrowText value={weeklyGrade.note} onChange={(e) => onSelfGradeBegruendungChange(writeWeeklyGrade(e.target.value, weeklyGrade.grade))} className={inputClass} />
             </Field>
           </div>
           {!visual && <GradeLegend />}
@@ -1388,7 +1400,7 @@ export function WeeklyReviewForm({
           {!eastern(exit.stamp).startsWith(entry.day) && <> · <a className="review-link" href={`/daily-review?date=${eastern(exit.stamp).slice(0, 10)}`}>Exit-Session öffnen</a></>}
         </li>)}
       </ul>}
-      {trade && <WeeklyTradeCard trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} />}
+      {trade && <WeeklyTradeCard trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} withTiming />}
     </div>;
   }
 }

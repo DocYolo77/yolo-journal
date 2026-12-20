@@ -54,16 +54,6 @@ export const NAV_ITEMS: NavItem[] = [
     ),
   },
   {
-    href: "/shadowlist",
-    label: "Shadowlist",
-    icon: (
-      <svg {...iconProps} aria-hidden="true">
-        <path d="M2 12c2.5-4.5 6-6.5 10-6.5s7.5 2 10 6.5c-2.5 4.5-6 6.5-10 6.5S4.5 16.5 2 12Z" />
-        <circle cx="12" cy="12" r="3" />
-      </svg>
-    ),
-  },
-  {
     href: "/archive",
     label: "Archiv",
     icon: (

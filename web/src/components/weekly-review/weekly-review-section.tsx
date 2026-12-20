@@ -58,7 +58,7 @@ export async function WeeklyReviewSection({ monday, startReview }: {
   const charts = chartDays?.flatMap((day) => day.charts) ?? null;
   const packs = chartDays?.flatMap(({ snapshot }) => snapshot?.local ? [snapshot.local] : []) ?? [];
   const equity = chartDays?.flatMap(({ snapshot }) => snapshot?.equity ? [snapshot.equity] : []).at(-1);
-  const statistics = chartDays ? buildWeeklyStatistics(packs, monday, shiftTradeDate(monday, 4), equity) : null;
+  const statistics = chartDays ? buildWeeklyStatistics(packs, monday, shiftTradeDate(monday, 4), equity, data.dailyPlans) : null;
 
   const coverage = collectCoverage(Array.from({ length: 5 }, (_, i) => {
     const day = shiftTradeDate(monday, i);

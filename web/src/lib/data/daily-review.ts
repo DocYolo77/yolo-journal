@@ -151,6 +151,7 @@ export type DailyReviewFieldPatch = Partial<
     | "nlv_close"
     | "self_grade"
     | "traction_recent_trades"
+    | "ticker_plan"
     | "personal_state"
     | "focus_level"
     | "what_went_well"
@@ -402,6 +403,7 @@ export function buildMarkdownExport(data: DailyReviewData): string {
   if (review.r_value_usd !== null) riskLines.push(`- 1% in USD: ${plainNumber(review.r_value_usd)}`);
   if (review.nlv_close !== null) riskLines.push(`- NLV Close: ${plainNumber(review.nlv_close)} USD`);
   if (review.traction_recent_trades) riskLines.push(`- Traktion (3/6/12 Trades): ${review.traction_recent_trades}`);
+  if (review.ticker_plan != null) riskLines.push(`- Ticker-Plan heute: max. ${review.ticker_plan} (Richtzahl 3)`);
   if (watchlist.length > 0) riskLines.push(`- Watchlist: ${watchlist.map((w) => w.ticker).join(", ")}`);
   const takenTickers = watchlist.filter((w) => w.taken);
   if (takenTickers.length > 0) riskLines.push(`- Genommen: ${takenTickers.map((w) => w.ticker).join(", ")}`);

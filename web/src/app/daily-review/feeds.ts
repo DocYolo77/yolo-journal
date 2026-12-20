@@ -31,8 +31,8 @@ export async function uploadPackage(day: string, raw: string) {
   let pack: Pack;
   try {
     pack = parsePack(raw, day);
-  } catch {
-    return "Ungültige Datei oder falscher Handelstag.";
+  } catch (error) {
+    return error instanceof Error && error.message ? error.message : "Ungültige Datei oder falscher Handelstag.";
   }
   const db = await getSupabaseAuthServerClient();
   const current = await latest(day);

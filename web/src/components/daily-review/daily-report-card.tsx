@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { GrowText } from "@/components/review/grow-text";
 import { reportGrades } from "@/lib/report-grades";
 import { GradePicker } from "@/components/review/grade-picker";
 import { intradayBerlin } from "@/lib/review-engine";
@@ -27,7 +28,7 @@ export function DailyFocusFields({ habits, onChange, annotate }: {
             {annotate?.(habit.behavior)}
           </div>
           <Grade label={`Note für ${habit.behavior}`} value={habit.grade} options={reportGrades} onChange={(grade) => update({ grade })} />
-          <input aria-label={`Kommentar zu ${habit.behavior}`} placeholder="Kommentar" className={fieldClass}
+          <GrowText aria-label={`Kommentar zu ${habit.behavior}`} placeholder="Kommentar" className={fieldClass}
             value={habit.comment} onChange={(event) => update({ comment: event.target.value })} />
         </div>
       );
