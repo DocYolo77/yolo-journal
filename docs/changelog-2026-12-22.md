@@ -17,6 +17,10 @@ nicer and smoother). Guiding question unchanged: what can go? No schema change, 
 - **Quiet premarket start**: no empty performance block before the first import of the day.
 - **Ticker list of the week**: only tickers that need an answer, buttons instead of dropdowns; everything
   else behind "Alle N mit Entry-Modellen zeigen" and one fold.
+- **Timing question** extended (Phil, 08:00): "Form der EMAs: geclustert oder auseinanderlaufend?". The grade
+  itself and the export lines are unchanged.
+- A focus habit added for the coming weeks (no grade, no decision yet) no longer reopens the chapter
+  "Fokus & Learnings" of the week it was added in.
 - Demon heatmap appears once two weeks are documented.
 - Start page and week list: today is "Offen" until the day is over, not "Fehlt". The Weekly Review is the
   last line of the week list instead of a separate box.

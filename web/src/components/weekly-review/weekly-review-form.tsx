@@ -966,6 +966,10 @@ export function WeeklyReviewForm({
   const demonTexts = WEEKLY_DEMON_ITEMS.filter((item) => demonState[item.key]?.aktiv || demonState[item.key]?.text);
   const studyCount = studies.length + missed.length;
   const focusHabits = focus.habits.filter((habit) => habit.behavior.trim());
+  // A habit added for the coming weeks has no grade and no decision yet; it must
+  // not reopen the chapter of the week it was added in.
+  const focusGraded = focusHabits.some((habit) => habit.grade)
+    && focusHabits.every((habit) => habit.grade || (!habit.decision && !habit.reflection.trim()));
   const chapterList: { id: string; label: string; done: boolean; auto?: boolean; optional?: boolean; summary?: string }[] = [
     { id: "weekly-block-1", label: "Performance", auto: true, done: Boolean(statistics),
       summary: performance ? "Kennzahlen, Equity und Traktion der Woche" : undefined },
@@ -978,7 +982,7 @@ export function WeeklyReviewForm({
     { id: "weekly-block-5", label: "Stock Selection", done: Boolean(hauptbefund.trim()), summary: clip(hauptbefund) },
     { id: "weekly-block-6", label: "Studien der Woche", done: Boolean(studyCount && (editableFields[2].editable.trim() || editableFields[4].editable.trim())),
       summary: [studyCount ? `${studyCount} Studien` : "", goodTradeTicker && `Bester eigener Trade: ${goodTradeTicker}`].filter(Boolean).join(" · ") },
-    { id: "weekly-block-Fokus", label: "Fokus & Learnings", done: Boolean(focusHabits.length && focusHabits.every((habit) => habit.grade) && focus.learned.trim()),
+    { id: "weekly-block-Fokus", label: "Fokus & Learnings", done: Boolean(focusGraded && focus.learned.trim()),
       summary: focusHabits.map((habit) => `${habit.behavior}${habit.grade ? ` (${habit.grade})` : ""}`).join(" · ") },
     { id: "weekly-block-8", label: visual ? "Self-Grade" : "Rollen & Note", done: Boolean(weeklyGrade.grade),
       summary: weeklyGrade.grade ? `Note ${weeklyGrade.grade}${weeklyGrade.note ? " · " + clip(weeklyGrade.note, 80) : ""}` : undefined },

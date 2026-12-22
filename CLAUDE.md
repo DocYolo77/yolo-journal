@@ -85,7 +85,7 @@ breaking changes and record them in the changelog.
   decision taken in calm), above 3 without breaking the plan = amber ("über Richtzahl"). Shown as
   a pill in the Daily activity line, in weekly "Mehr Kennzahlen" and in the Monthly execution tile.
 - `lib/trade-grades.ts`: four trade grades in decision order — Selektion (the name), Timing (the
-  day on the daily chart), Entry (the moment, m5), Management (after the fill). `gradeDistribution`
+  day on the daily chart, incl. the shape of the EMAs: clustered or fanning out), Entry (the moment, m5), Management (after the fill). `gradeDistribution`
   counts A–D per dimension. The former calm-vs-pressure average ("execution gap") was removed on
   2026-12-22: with real grades it pointed the wrong way (self-grades of hard weeks were better
   under pressure than in calm). Timing is

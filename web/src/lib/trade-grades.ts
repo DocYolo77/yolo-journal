@@ -9,7 +9,7 @@ export const TRADE_GRADE_DIMENSIONS = [
   { field: "grade_selektion", label: "Selektion",
     question: "Der richtige Name? Relative Stärke, Wochenchart, Potenzial. Unabhängig vom Tag." },
   { field: "grade_timing", label: "Timing",
-    question: "Der richtige Tag? Nur Daily-Chart: tightester Tag, Sweep oder Reclaim, nicht extended vom EMA10." },
+    question: "Der richtige Tag? Nur Daily-Chart: tightester Tag, Sweep oder Reclaim, nicht extended vom EMA10. Form der EMAs: geclustert oder auseinanderlaufend?" },
   { field: "grade_entry", label: "Entry",
     question: "Der richtige Moment am Tag? m5: ORB, VWAP, sauberer Trigger und Stop-Platzierung." },
   { field: "grade_management", label: "Management",
