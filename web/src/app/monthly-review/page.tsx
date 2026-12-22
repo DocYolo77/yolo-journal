@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { PageHeader } from "@/components/layout/page-header";
+import { ReviewHeader } from "@/components/review/review-header";
 import { MonthlyReviewForm } from "@/components/monthly-review/monthly-review-form";
 import { getMonthlyReviewData } from "@/lib/data/monthly-review";
 import { getCurrentTradeDateET } from "@/lib/trade-date";
@@ -20,17 +19,12 @@ export default async function MonthlyReviewPage({ searchParams }: { searchParams
   const [year, number] = selected.split("-");
   return (
     <div>
-      <PageHeader title="Monthly Review" description={`${monthLabel} · Beta`} />
-      <div className="review-datebar">
-        <Link href={`/daily-review?year=${year}&month=${number}`} className="review-link">← Kalender</Link>
-        <div className="review-datebar-day">
-          <Link href={`/monthly-review?month=${shiftMonth(selected, -1)}`} aria-label="Vorheriger Monat" className="review-link">←</Link>
-          <strong>{monthLabel}</strong>
-          {selected < current && <Link href={`/monthly-review?month=${shiftMonth(selected, 1)}`} aria-label="Nächster Monat" className="review-link">→</Link>}
-        </div>
-      </div>
+      <ReviewHeader title={monthLabel} kind="Monthly Review" note="Beta"
+        back={{ href: `/daily-review?year=${year}&month=${number}`, label: "Kalender" }}
+        previous={{ href: `/monthly-review?month=${shiftMonth(selected, -1)}`, label: "Vorheriger Monat" }}
+        next={selected < current ? { href: `/monthly-review?month=${shiftMonth(selected, 1)}`, label: "Nächster Monat" } : undefined} />
       {error || !data ? <p className="text-sm text-negative">{error ?? "Monthly Review konnte nicht geladen werden."}</p>
-        : <MonthlyReviewForm data={data} monthLabel={monthLabel} />}
+        : <MonthlyReviewForm key={selected} data={data} monthLabel={monthLabel} />}
     </div>
   );
 }

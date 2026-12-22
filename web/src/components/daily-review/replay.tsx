@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useWidth } from "@/components/review/use-width";
 import type { Pack } from "@/lib/review-package";
 import { berlinTime, dailySessionDate, eastern, type Snapshot } from "@/lib/review-engine";
 import type { MassiveAggBar as Bar } from "@/lib/market-data/massive-client";
@@ -19,17 +20,26 @@ export function Replay({
   fixedTimeframe = initialDaily,
   entryStamp,
   cleanMarks = false,
+  compact = false,
+  through,
 }: {
   initialDaily?: boolean;
   fixedTimeframe?: boolean;
   entryStamp?: string;
   cleanMarks?: boolean;
+  /** Inside a card that already names the ticker and lists the fills. */
+  compact?: boolean;
+  /** Set later, the chart moves on to this moment (the last exit) by itself. */
+  through?: string;
   chart?: Pack["charts"][string];
   day: string;
   symbol: string;
   events: Snapshot["events"];
 }) {
   const [daily, setDaily] = useState(initialDaily);
+  // The chart is drawn in real pixels of its container (one unit = one pixel),
+  // so labels keep their size on every screen and nothing scrolls sideways.
+  const [measure, size] = useWidth(1160, 300);
   const [extended, setExtended] = useState(() =>
     events.some((event) => !isRegular(event.stamp)) || (entryStamp !== undefined && !isRegular(entryStamp)),
   );
@@ -51,6 +61,18 @@ export function Replay({
   const [position, seek] = useState<number | undefined>(() => chart ? startAt(initialDaily) : undefined),
     [zoom, setZoom] = useState(initialDaily && entryStamp ? 60 : entryStamp ? events.length === 1 ? 35 : chart?.m5.length || 120 : 80),
     [play, run] = useState(false);
+  // Exits uncovered: walk both timeframes on to the exit, keep the chosen one.
+  const [seenThrough, setSeenThrough] = useState(through);
+  if (through !== seenThrough) {
+    setSeenThrough(through);
+    if (through && rows) {
+      const time = Date.parse(through);
+      const index = daily ? rows.findIndex((bar) => dailySessionDate(bar.t) === eastern(through).slice(0, 10))
+        : rows.findIndex((bar) => time >= bar.t && time < bar.t + 300000);
+      seek(index < 0 ? rows.length : Math.min(rows.length, index + 1));
+      if (!daily) setZoom(rows.length);
+    }
+  }
   const cursor = Math.min(position ?? rows?.length ?? 0, rows?.length ?? 0);
   useEffect(() => {
     if (!play || !rows) return;
@@ -102,27 +124,30 @@ export function Replay({
   const low = Math.min(...prices),
     high = Math.max(...prices),
     top = 44 + Math.max(0, ...slots.values()) * 14;
-  const dx = 1050 / data.length,
-    x = (i: number) => 30 + (i + 0.5) * dx,
-    y = (p: number) => top + (315 * (high - p)) / (high - low || 1);
+  const narrow = size < 620;
+  const left = 10, right = size - (narrow ? 52 : 66), plot = narrow ? 210 : 315, volume = narrow ? 42 : 60;
+  const volumeBase = top + plot + 15 + volume;
+  const dx = (right - left) / data.length,
+    x = (i: number) => left + (i + 0.5) * dx,
+    y = (p: number) => top + (plot * (high - p)) / (high - low || 1);
   const max = Math.max(1, ...data.map((b) => b.v)),
     w = Math.min(dx * 0.62, 14);
   const colors = daily ? ["var(--review-ema10)", "var(--review-ema20)", "var(--review-equity)"] : ["var(--review-equity)"];
   return (
     <section>
-      <div className="controls">
-        <b>{symbol}</b>
-        {fixedTimeframe ? <span>{daily ? "Daily" : "m5"}</span> : <>
-        <button aria-pressed={daily} onClick={() => frame(true)}>
-          Daily
-        </button>
-        <button aria-pressed={!daily} onClick={() => frame(false)}>
-          m5
-        </button>
-        </>}
-        <button onClick={() => setZoom(Math.max(10, zoom - 20))}>+ Zoom</button>
-        <button onClick={() => setZoom(zoom + 20)}>− Zoom</button>
-        <button onClick={() => setZoom(rows?.length || 80)}>Gesamt</button>
+      <div className="replay-bar">
+        {!compact && <b>{symbol}</b>}
+        {fixedTimeframe ? <span>{daily ? "Daily" : "m5"}</span> : (
+          <div className="review-segmented" role="group" aria-label="Zeiteinheit">
+            <button type="button" aria-pressed={daily} onClick={() => frame(true)}>Daily</button>
+            <button type="button" aria-pressed={!daily} onClick={() => frame(false)}>m5</button>
+          </div>
+        )}
+        <div className="review-segmented" role="group" aria-label="Zoom">
+          <button type="button" aria-label="Weiter hinein" title="Weiter hinein" onClick={() => setZoom(Math.max(10, zoom - 20))}>+</button>
+          <button type="button" aria-label="Weiter heraus" title="Weiter heraus" onClick={() => setZoom(zoom + 20)}>−</button>
+          <button type="button" onClick={() => setZoom(rows?.length || 80)}>Alles</button>
+        </div>
         {!daily && !!regular?.length && regular.length !== chart?.m5.length && (
           <button aria-pressed={extended} onClick={() => {
             run(false);
@@ -137,27 +162,15 @@ export function Replay({
         "Keine Kursdaten für diesen Zeitraum im Import."
       ) : (
         <>
-          <div className="controls">
-            <button
-              onClick={() => {
-                seek(1);
-                run(false);
-              }}
-            >
-              Anfang
-            </button>
-            <button onClick={() => seek(Math.max(1, cursor - 1))}>←</button>
-            <button
-              onClick={() => {
+          <div className="replay-bar">
+            <div className="review-segmented" role="group" aria-label="Abspielen">
+              <button type="button" aria-label="Eine Kerze zurück" title="Eine Kerze zurück" onClick={() => seek(Math.max(1, cursor - 1))}>‹</button>
+              <button type="button" onClick={() => {
                 if (cursor === rows.length) seek(1);
                 run(!play);
-              }}
-            >
-              {play ? "Pause" : "Replay"}
-            </button>
-            <button onClick={() => seek(Math.min(rows.length, cursor + 1))}>
-              →
-            </button>
+              }}>{play ? "Pause" : "Replay"}</button>
+              <button type="button" aria-label="Eine Kerze vor" title="Eine Kerze vor" onClick={() => seek(Math.min(rows.length, cursor + 1))}>›</button>
+            </div>
             <input
               aria-label="Replay"
               type="range"
@@ -169,20 +182,15 @@ export function Replay({
                 seek(+e.target.value);
               }}
             />
-            <button
-              onClick={() => {
-                run(false);
-                seek(rows.length);
-              }}
-            >
-              Rückblick
-            </button>
-            {cursor} / {rows.length} · {data.at(-1)?.label} ET
+            <span className="replay-date">{daily ? shortDate(data.at(-1)?.label) : `${data.at(-1)?.label} ET`}</span>
+            <button type="button" disabled={cursor === rows.length} onClick={() => {
+              run(false);
+              seek(rows.length);
+            }}>Bis zum Ende</button>
           </div>
-          <div style={{ overflowX: "auto" }}>
+          <div ref={measure} className="replay-canvas">
             <svg
-              style={{ minWidth: 740, background: "var(--review-chart)" }}
-              viewBox={"0 0 1160 " + (top + 425)}
+              viewBox={`0 0 ${size} ${volumeBase + 28}`}
               role="img"
               aria-label={symbol + " Candlesticks"}
             >
@@ -190,39 +198,15 @@ export function Replay({
                 <g key={i}>
                   <path
                     stroke="var(--review-chart-grid)"
-                    d={"M25 " + (top + i * 78.75) + "h1055"}
+                    d={`M${left} ${top + i * plot / 4}H${right}`}
                   />
-                  <text x={1085} y={top + i * 78.75 + 4}>
+                  <text x={right + 7} y={top + i * plot / 4 + 4}>
                     {(high - ((high - low) * i) / 4).toFixed(2)}
                   </text>
                 </g>
               ))}
-              {entryStops.map((mark) => {
-                const price = mark.initial_stop!;
-                const exit = marks.find((candidate) =>
-                  candidate.stamp > mark.stamp && candidate.closedEntries.includes(mark.id) &&
-                  candidate.action.startsWith("Exit"),
-                );
-                const limit = exit && exit.i > mark.i ? x(exit.i) - w / 2 - 2 : 1080;
-                // Daily: the entry bar sits at the right edge, so the stub reaches back
-                // over the last sessions; m5: a short stub forward from the entry.
-                const start = cleanMarks && daily ? Math.max(30, x(mark.i) - Math.max(70, 5 * dx)) : x(mark.i) + w / 2 + 2;
-                const end = cleanMarks ? daily ? x(mark.i) + w / 2 + 4 : Math.min(limit, start + Math.max(70, 8 * dx)) : limit;
-                const text = `Stop ${price.toFixed(2).replace(".", ",")}`;
-                return end > start && (
-                  <g key={mark.id}>
-                    <line x1={start} x2={end}
-                      y1={y(price)} y2={y(price)} stroke="var(--negative)"
-                      strokeOpacity={cleanMarks ? 0.85 : 0.65} strokeDasharray="5 5" strokeWidth={cleanMarks ? 1.5 : 1}>
-                      <title>{`Initialstop ${price.toFixed(2)} USD`}</title>
-                    </line>
-                    {cleanMarks && <text x={start} y={y(price) + (daily ? -6 : 15)} fill="var(--negative)" fontSize="12"
-                      stroke="var(--review-chart)" strokeWidth={4} paintOrder="stroke">{text}</text>}
-                  </g>
-                );
-              })}
               {stop && (
-                <line x1={30} x2={1080} y1={y(stop)} y2={y(stop)}
+                <line x1={left} x2={right} y1={y(stop)} y2={y(stop)}
                   stroke="var(--negative)" strokeOpacity={0.65} strokeDasharray="5 5">
                   <title>{`Initialstop ${stop} USD`}</title>
                 </line>
@@ -246,16 +230,16 @@ export function Replay({
                   />
                   <rect
                     x={x(i) - w / 2}
-                    y={top + 390 - (b.v / max) * 60}
+                    y={volumeBase - (b.v / max) * volume}
                     width={w}
-                    height={(b.v / max) * 60}
+                    height={(b.v / max) * volume}
                     fill={daily && (rvolByTime.get(b.t) ?? 0) >= RVOL_HIGH ? b.c >= b.o ? "var(--positive)" : "var(--negative)"
                       : b.c >= b.o ? "var(--review-volume-up)" : "var(--review-volume-down)"}
                     fillOpacity={daily && (rvolByTime.get(b.t) ?? 0) >= RVOL_HIGH ? 0.8 : undefined}
                   />
-                  {i % Math.ceil(data.length / 8) === 0 && (
-                    <text x={x(i)} y={top + 410} textAnchor="middle">
-                      {daily ? b.label.slice(5) : b.label}
+                  {i % Math.ceil(data.length / (narrow ? 4 : 8)) === 0 && (
+                    <text x={x(i)} y={volumeBase + 20} textAnchor={i ? "middle" : "start"}>
+                      {daily ? shortDate(b.label) : b.label}
                     </text>
                   )}
                 </g>
@@ -278,6 +262,31 @@ export function Replay({
                     .join(" ")}
                 />
               ))}
+              {/* After candles and averages, so the label stays readable. */}
+              {entryStops.map((mark) => {
+                const price = mark.initial_stop!;
+                const exit = marks.find((candidate) =>
+                  candidate.stamp > mark.stamp && candidate.closedEntries.includes(mark.id) &&
+                  candidate.action.startsWith("Exit"),
+                );
+                const limit = exit && exit.i > mark.i ? x(exit.i) - w / 2 - 2 : right;
+                // Daily: the entry bar sits at the right edge, so the stub reaches back
+                // over the last sessions; m5: a short stub forward from the entry.
+                const start = cleanMarks && daily ? Math.max(left, x(mark.i) - Math.max(70, 5 * dx)) : x(mark.i) + w / 2 + 2;
+                const end = cleanMarks ? daily ? x(mark.i) + w / 2 + 4 : Math.min(limit, start + Math.max(70, 8 * dx)) : limit;
+                const text = `Stop ${price.toFixed(2).replace(".", ",")}`;
+                return end > start && (
+                  <g key={mark.id}>
+                    <line x1={start} x2={end}
+                      y1={y(price)} y2={y(price)} stroke="var(--negative)"
+                      strokeOpacity={cleanMarks ? 0.85 : 0.65} strokeDasharray="5 5" strokeWidth={cleanMarks ? 1.5 : 1}>
+                      <title>{`Initialstop ${price.toFixed(2)} USD`}</title>
+                    </line>
+                    {cleanMarks && <text x={daily ? start - 5 : start} y={y(price) + (daily ? 4 : 15)} textAnchor={daily ? "end" : "start"} style={{ fill: "var(--negative)" }} fontSize="12" fontWeight={600}
+                      stroke="var(--review-chart)" strokeWidth={4} paintOrder="stroke">{text}</text>}
+                  </g>
+                );
+              })}
               {placedMarks.map((e) => {
                 const stopOut = e.label === "Stop-Out";
                 const c = stopOut || e.qty < 0 ? "var(--negative)" : "var(--positive)";
@@ -303,19 +312,14 @@ export function Replay({
               })}
             </svg>
           </div>
-          <div className="controls">
-            {(daily
-              ? ["EMA10", "EMA20", "SMA50"]
-              : ["Session VWAP · 09:30–16:00 ET"]
-            ).map((l, i) => (
-              <span key={l} style={{ color: colors[i] }}>
-                {l}
-              </span>
-            ))}{" "}
-            · Volumen · Ausführungen nummeriert · Stop-Out ×
-            {stop ? ` · Initialstop ${stop.toFixed(2)} USD` : ""}
+          <div className="replay-legend">
+            {(daily ? ["EMA10", "EMA20", "SMA50"] : ["Session VWAP"]).map((l, i) => (
+              <span key={l} style={{ color: colors[i] }}>{l}</span>
+            ))}
+            {marks.some((mark) => mark.label === "Stop-Out") && <span>× Stop-Out</span>}
+            {stop ? <span>Initialstop {stop.toFixed(2)} USD</span> : null}
           </div>
-          {placedMarks.length > 0 && (
+          {!compact && placedMarks.length > 0 && (
             <div className="mt-2 text-sm" aria-label="Ausführungen im sichtbaren Ausschnitt">
               <ul className="mt-2 flex flex-wrap gap-2">
                 {placedMarks.map((e) => (
@@ -336,6 +340,8 @@ export function Replay({
     </section>
   );
 }
+
+const shortDate = (label?: string) => label ? `${label.slice(8, 10)}.${label.slice(5, 7)}.` : "";
 
 function indicators(rows: Bar[], cursor: number, daily: boolean, zoom: number) {
   let volume = 0,

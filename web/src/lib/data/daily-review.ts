@@ -135,6 +135,15 @@ export async function getDailyReviewData(
   }
 }
 
+/** "Was ich ab heute ändern muss" of the last reviewed session, shown the next morning. */
+export async function getCarriedChange(tradeDate: string): Promise<{ day: string; text: string } | null> {
+  const { data } = await getSupabaseAdmin().from("daily_reviews").select("trade_date,what_to_improve")
+    .lt("trade_date", tradeDate).gte("trade_date", shiftTradeDate(tradeDate, -10)).not("what_to_improve", "is", null)
+    .order("trade_date", { ascending: false }).limit(5);
+  const row = (data ?? []).find((item) => item.what_to_improve?.trim());
+  return row ? { day: row.trade_date, text: row.what_to_improve.trim() } : null;
+}
+
 export type DailyReviewFieldPatch = Partial<
   Pick<
     DailyReviewRow,

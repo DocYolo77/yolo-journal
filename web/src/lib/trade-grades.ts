@@ -2,18 +2,17 @@ import type { WeeklyReviewTradeRow } from "@/lib/supabase/types";
 
 // Four trade grades, in the order the decisions are taken:
 // which name (Selektion) → which day (Timing) → which moment (Entry) → what
-// after the fill (Management). Selektion and Timing are decided in calm,
-// before the session; Entry and Management under live pressure. The distance
-// between the two halves is the execution gap made visible: knowing what to do
-// versus doing it while money moves.
+// after the fill (Management). The former "execution gap" computed from these
+// grades is gone (2026-12-22); see lib/plan-fidelity.ts for the reason and
+// for what replaced it.
 export const TRADE_GRADE_DIMENSIONS = [
-  { field: "grade_selektion", label: "Selektion", calm: true,
+  { field: "grade_selektion", label: "Selektion",
     question: "Der richtige Name? Relative Stärke, Wochenchart, Potenzial. Unabhängig vom Tag." },
-  { field: "grade_timing", label: "Timing", calm: true,
-    question: "Der richtige Tag? Nur Daily-Chart: tightester Tag, Sweep oder Reclaim, nicht extended vom EMA10." },
-  { field: "grade_entry", label: "Entry", calm: false,
+  { field: "grade_timing", label: "Timing",
+    question: "Der richtige Tag? Nur Daily-Chart: tightester Tag, Sweep oder Reclaim, nicht extended vom EMA10. Form der EMAs: geclustert oder auseinanderlaufend?" },
+  { field: "grade_entry", label: "Entry",
     question: "Der richtige Moment am Tag? m5: ORB, VWAP, sauberer Trigger und Stop-Platzierung." },
-  { field: "grade_management", label: "Management", calm: false,
+  { field: "grade_management", label: "Management",
     question: "Alles nach dem Fill: Stop, Trims, Trail, Exit." },
 ] as const;
 
@@ -51,24 +50,12 @@ export function gradeDistribution(trades: Grades[]) {
     for (const grade of values) counts[grade as keyof typeof counts]++;
     return { ...dimension, counts, total: values.length, average: mean(values.map((grade) => points[grade])) };
   });
-  // Paired per trade: only trades with at least one calm and one pressure grade.
-  const pairs = trades.flatMap((trade) => {
-    const calm = TRADE_GRADE_DIMENSIONS.filter((d) => d.calm).map((d) => trade[d.field]).filter(Boolean).map((grade) => points[grade!]);
-    const pressure = TRADE_GRADE_DIMENSIONS.filter((d) => !d.calm).map((d) => trade[d.field]).filter(Boolean).map((grade) => points[grade!]);
-    return calm.length && pressure.length ? [{ calm: mean(calm)!, pressure: mean(pressure)! }] : [];
-  });
-  const calm = mean(pairs.map((pair) => pair.calm));
-  const pressure = mean(pairs.map((pair) => pair.pressure));
-  return { dimensions, calm, pressure, gap: calm != null && pressure != null ? calm - pressure : null, pairs: pairs.length };
+  return { dimensions };
 }
-
-const oneDecimal = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** Lines for the weekly Markdown export; empty when nothing is graded. */
 export function gradeDistributionLines(trades: Grades[]) {
   const result = gradeDistribution(trades);
-  const lines = result.dimensions.filter((dimension) => dimension.total > 0).map((dimension) =>
+  return result.dimensions.filter((dimension) => dimension.total > 0).map((dimension) =>
     `- Notenverteilung ${dimension.label}: A ${dimension.counts.A} · B ${dimension.counts.B} · C ${dimension.counts.C} · D ${dimension.counts.D} (Ø ${gradeLabel(dimension.average)})`);
-  if (result.gap != null) lines.push(`- In Ruhe entschieden (Selektion, Timing) Ø ${gradeLabel(result.calm)} · unter Druck (Entry, Management) Ø ${gradeLabel(result.pressure)} · Abstand ${oneDecimal.format(result.gap)} Noten (${result.pairs} Trades)`);
-  return lines;
 }

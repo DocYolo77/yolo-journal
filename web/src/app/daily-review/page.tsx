@@ -1,13 +1,14 @@
 import { redirect } from "next/navigation";
-import Link from "next/link";
-import { PageHeader } from "@/components/layout/page-header";
+import { ReviewHeader } from "@/components/review/review-header";
 import { DailyReviewForm } from "@/components/daily-review/daily-review-form";
 import { DailyReviewOverview } from "@/components/daily-review/daily-review-overview";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { initialFocus, readFocus } from "@/lib/weekly-focus";
-import { getDailyReviewData, getFieldSuggestions } from "@/lib/data/daily-review";
+import { getCarriedChange, getDailyReviewData, getFieldSuggestions } from "@/lib/data/daily-review";
 import { getReviewSeconds } from "@/lib/data/review-time";
-import { adjacentTradingWeekday, getCurrentTradeDateET, getTradingWeekBounds, isSessionDay, isValidTradeDate, shiftTradeDate } from "@/lib/trade-date";
+import { hasReviewPackage } from "@/lib/data/review-package-status";
+import { broker } from "./feeds";
+import { adjacentTradingWeekday, getCurrentTradeDateET, getIsoWeek, getTradingWeekBounds, isSessionDay, isValidTradeDate, shiftTradeDate } from "@/lib/trade-date";
 
 // Always reflects the live state of the selected date's review — a
 // pure capture tool, no draft/final distinction, never a build-time snapshot.
@@ -32,21 +33,20 @@ export default async function DailyReviewPage({ searchParams }: {
 
   const dateLabel = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
     .format(new Date(`${tradeDate}T12:00:00Z`));
-  const dateNav = (
-    <div className="review-datebar">
-      <Link href={overviewHref} className="review-link">← Wochenübersicht</Link>
-      <div className="review-datebar-day">
-        <Link prefetch={false} href={`/daily-review?date=${adjacentTradingWeekday(tradeDate, -1)}`} aria-label="Vorheriger Handelstag" className="review-link">←</Link>
-        <strong>{dateLabel}</strong>
-        <Link prefetch={false} href={`/daily-review?date=${showToday ? today : adjacentTradingWeekday(tradeDate, 1)}`}
-          aria-label={showToday ? "Heute" : "Nächster Handelstag"} className="review-link">{showToday ? "Heute →" : "→"}</Link>
-      </div>
-    </div>
+  const header = (
+    <ReviewHeader title={dateLabel} kind="Daily Review" note={`KW ${getIsoWeek(weekStart).isoWeek}`}
+      back={{ href: overviewHref, label: "Woche" }}
+      today={showToday ? { href: `/daily-review?date=${today}`, label: "Heute" } : undefined}
+      previous={{ href: `/daily-review?date=${adjacentTradingWeekday(tradeDate, -1)}`, label: "Vorheriger Handelstag" }}
+      next={{ href: `/daily-review?date=${adjacentTradingWeekday(tradeDate, 1)}`, label: "Nächster Handelstag" }} />
   );
 
+  // Started here and handed over as a promise: the text fields render at once,
+  // the broker data follows without a second round trip from the browser.
+  const initialSnapshot = broker(tradeDate).catch(() => null);
   const pastWeek = shiftTradeDate(weekStart, -7);
   const olderWeek = shiftTradeDate(weekStart, -14);
-  const [dataResult, setupSuggestions, triggerSuggestions, stopLogicSuggestions, weeklyFocusRows, reviewSeconds] = await Promise.all([
+  const [dataResult, setupSuggestions, triggerSuggestions, stopLogicSuggestions, weeklyFocusRows, reviewSeconds, carried, imported] = await Promise.all([
     getDailyReviewData(tradeDate),
     getFieldSuggestions("setup"),
     getFieldSuggestions("trigger_tactic"),
@@ -54,13 +54,14 @@ export default async function DailyReviewPage({ searchParams }: {
     getSupabaseAdmin().from("weekly_reviews").select("week_start,idea_capture")
       .in("week_start", [weekStart, pastWeek, olderWeek]),
     getReviewSeconds(tradeDate, "daily"),
+    getCarriedChange(tradeDate),
+    hasReviewPackage(tradeDate).catch(() => true),
   ]);
 
   if (dataResult.error || !dataResult.data) {
     return (
       <div>
-        <PageHeader title="Daily Review" description={`Trade-Datum: ${tradeDate}`} />
-        {dateNav}
+        {header}
         <p className="rounded-md border border-negative/40 bg-negative/10 px-3 py-2 text-sm text-negative">
           {dataResult.error ?? "Daily Review konnte nicht geladen werden."}
         </p>
@@ -75,15 +76,14 @@ export default async function DailyReviewPage({ searchParams }: {
 
   return (
     <div className="sand-review">
-      <PageHeader
-        title="Daily Review"
-        description="Tagesjournal · Automatische Speicherung"
-      />
-      {dateNav}
+      {header}
       <DailyReviewForm
         key={tradeDate}
         tradeDate={tradeDate}
         focusHabits={habits}
+        carried={carried}
+        imported={imported}
+        initialSnapshot={initialSnapshot}
         reviewSeconds={reviewSeconds}
         review={review}
         watchlist={watchlist}

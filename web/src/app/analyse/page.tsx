@@ -55,7 +55,7 @@ export default async function AnalysisPage({ searchParams }: {
         </form>
         {issue && <p role="alert" className="text-sm text-negative">{issue}</p>}
         {analysis && (
-          <CopyMarkdown key={`${from}/${to}`} markdown={buildAnalysisMarkdown(range, analysis)} />
+          <CopyMarkdown key={`copy-${from}/${to}`} markdown={buildAnalysisMarkdown(range, analysis)} />
         )}
       </section>
 

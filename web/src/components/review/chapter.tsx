@@ -37,6 +37,8 @@ export function Chapter({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  // Set by the first click, so chapters grow open on demand but not on page load.
+  const [animate, setAnimate] = useState(false);
   useEffect(() => {
     if (!id) return;
     const onOpen = (event: Event) => {
@@ -48,7 +50,7 @@ export function Chapter({
 
   const bodyId = id ? `${id}-body` : undefined;
   return (
-    <section id={id} className="review-chapter" data-open={open} data-done={done ? "true" : undefined}>
+    <section id={id} className="review-chapter" data-animate={animate ? "true" : undefined} data-open={open} data-done={done ? "true" : undefined}>
       <div className="review-chapter-head">
         {step !== undefined && (
           <span className="review-step" aria-hidden="true">
@@ -61,7 +63,7 @@ export function Chapter({
         )}
         <div className="review-chapter-title">
           <h2>
-            <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
+            <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => { setAnimate(true); setOpen(!open); }}>
               {title}
             </button>
           </h2>

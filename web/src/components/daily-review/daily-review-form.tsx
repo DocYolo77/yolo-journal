@@ -777,8 +777,16 @@ export function DailyReviewForm({
   tradeFieldSuggestions,
   focusHabits = [],
   reviewSeconds = 0,
+  carried = null,
+  imported = true,
+  initialSnapshot,
 }: {
   focusHabits?: string[];
+  /** "Was ich ab heute ändern muss" of the last reviewed session. */
+  carried?: { day: string; text: string } | null;
+  /** Broker data exists for this day. Without it the page opens with the plan, not with empty numbers. */
+  imported?: boolean;
+  initialSnapshot?: Promise<Snapshot | null>;
   reviewSeconds?: number;
   tradeDate: string;
   review: DailyReviewRow;
@@ -808,7 +816,12 @@ export function DailyReviewForm({
   const [reload, retry] = useState(0);
   useEffect(() => {
     let live = true;
-    broker(tradeDate)
+    const first = reload === 0 ? initialSnapshot : undefined;
+    // A promise handed over by the server is a bare thenable: its then() returns
+    // nothing, so it is wrapped before anything is chained to it.
+    (first
+      ? new Promise<Snapshot | null>((resolve, reject) => { first.then(resolve, reject); }).then((r) => r ?? broker(tradeDate))
+      : broker(tradeDate))
       .then((r) => {
         if (live) show(r);
       })
@@ -823,6 +836,8 @@ export function DailyReviewForm({
     return () => {
       live = false;
     };
+    // The promise belongs to the first render of this day; later loads ask again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tradeDate, reload]);
   const benchmarks = ["QQQ", "SPY"];
   const symbols = Array.from(
@@ -1214,7 +1229,7 @@ export function DailyReviewForm({
   return (
     <SaveStatusContext.Provider value={contextValue}>
       <div className={visual ? "review-v2" : undefined}>
-        {visual && <PerformanceHeader snapshot={snapshot} nlv={parseOptionalNumber(nlvClose).value}
+        {visual && (imported || snapshot.local || parseOptionalNumber(nlvClose).value != null) && <PerformanceHeader snapshot={snapshot} nlv={parseOptionalNumber(nlvClose).value}
           override={parseOptionalNumber(rValueUsd).value} grade={grade} held={held} rules={guardrailRules.length}
           plan={parseOptionalNumber(riskPct).value} tickerPlan={tickerPlan} reading={reading} showPositions={tab === 2}
           onSaved={() => retry((revision) => revision + 1)} />}
@@ -1233,7 +1248,14 @@ export function DailyReviewForm({
             }}>{reading ? "Bearbeiten" : "Lesen"}</button>}
           </>}
         />
-        {snapshot.notice && <p className="review-notice">{snapshot.notice}</p>}
+        {visual && tab === 0 && !reading && (carried || dailyHabits.length > 0) && <aside className="carry" aria-label="Vorsatz für heute">
+          {carried && <blockquote>
+            <p>{carried.text}</p>
+            <footer>Das wolltest du ab {new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(new Date(`${carried.day}T12:00:00Z`))} ändern</footer>
+          </blockquote>}
+          {dailyHabits.length > 0 && <ul aria-label="Fokus der Woche">{dailyHabits.map(({ behavior }) => <li key={behavior}>{behavior}</li>)}</ul>}
+        </aside>}
+        {snapshot.notice && <p className="review-notice">{visual ? snapshot.notice.replace(/\d{4}-(\d\d)-(\d\d) (\d\d:\d\d):\d\d/, "$2.$1., $3") : snapshot.notice}</p>}
         <div hidden={reading}><PackageImport
           day={tradeDate}
           snapshot={snapshot}
@@ -1365,21 +1387,22 @@ export function DailyReviewForm({
                 </select>
               )}
             </Field>
-            <Extra
+            {/* Replaced by the sentence carried over from the last session (2026-12-22). */}
+            {(!visual || review.reminders?.trim()) && <Extra
               name="reminders"
               review={review}
               value={reminders}
               onChange={onRemindersChange}
               hint="Woran soll ich noch denken? Was will ich heute bewusst machen?"
-            />
-            <div className="review-focus-today">
+            />}
+            {!visual && <div className="review-focus-today">
               <span className="review-field-label">Fokus für heute</span>
               {dailyHabits.length ? (
                 <ul>
                   {dailyHabits.map(({ behavior }) => <li key={behavior}>{behavior}</li>)}
                 </ul>
               ) : <p className="text-sm text-muted-foreground">Für diese Woche sind noch keine Fokus-Gewohnheiten eingetragen.</p>}
-            </div>
+            </div>}
           </Block>
         </div>
 
@@ -1561,7 +1584,8 @@ export function DailyReviewForm({
                 {DAILY_REVIEW_GUARDRAILS.filter(
                   (g) =>
                     (!["freq_stop", "stop_sacred"].includes(g.key) ||
-                    initialGuardrails.some((r) => r.guardrail_key === g.key)) && !focusGuardrails.includes(g.key),
+                    initialGuardrails.some((r) => r.guardrail_key === g.key)) && !focusGuardrails.includes(g.key)
+                    && !(visual && g.key === "daily_limit"),
                 ).map((g) => (
                   <GuardrailRow
                     key={g.key}
@@ -1757,9 +1781,9 @@ export function DailyReviewForm({
   // state across re-renders while typing elsewhere on the page.
   function tractionContent() {
     return <>
-      <h3 className="review-subhead">Deine letzten 12 Einstiege</h3>
+      {(!visual || snapshot.pulse.length > 0) && <h3 className="review-subhead">Deine letzten {visual ? snapshot.pulse.length : 12} Einstiege</h3>}
       {visual ? <RiskBars entries={snapshot.pulse.map((lot) => ({
-        key: lot.id, label: lot.symbol, sublabel: `${lot.qty > 0 ? "Long" : "Short"} · ${eastern(lot.stamp).slice(0, 10)}`,
+        key: lot.id, label: lot.symbol, sublabel: `${lot.qty > 0 ? "Long" : "Short"} ${eastern(lot.stamp).slice(8, 10)}.${eastern(lot.stamp).slice(5, 7)}.`,
         value: tractionR(lot, snapshot), open: lot.left > 1e-8,
       }))} onPick={(id) => {
         const lot = snapshot.pulse.find((entry) => entry.id === id);

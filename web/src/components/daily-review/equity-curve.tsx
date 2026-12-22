@@ -1,3 +1,4 @@
+import { useWidth } from "@/components/review/use-width";
 import { useState, type PointerEvent } from "react";
 import type { EquitySeries } from "@/lib/review-package";
 import { inPercent, visualDailyStart } from "@/lib/review-visuals";
@@ -53,6 +54,7 @@ export function EquityCurve({
   tradeDate: string;
 }) {
   const { points } = series;
+  const [measure, width] = useWidth(1080);
   const [selected, setSelected] = useState<number | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
   const [range, setRange] = useState<
@@ -91,13 +93,14 @@ export function EquityCurve({
   const min = Math.min(...visible.flat());
   const max = Math.max(...visible.flat());
   const pad = (max - min) * 0.08 || 1;
-  const left = 66;
-  const right = 884;
+  const narrow = width < 560;
+  const left = narrow ? 54 : 66;
+  const right = width - 14;
   const mainTop = 14;
-  const mainBottom = upgraded ? 200 : 228;
-  const ddTop = 222;
-  const ddBottom = 270;
-  const height = upgraded ? 298 : 254;
+  const mainBottom = narrow ? 190 : 246;
+  const ddTop = mainBottom + 24;
+  const ddBottom = ddTop + (narrow ? 44 : 56);
+  const height = (upgraded ? ddBottom : mainBottom) + 28;
   const x = (i: number) => left + ((i - start) * (right - left)) / Math.max(1, last - start);
   const y = (value: number) =>
     mainBottom - ((value - min + pad) * (mainBottom - mainTop)) / (max - min + 2 * pad);
@@ -177,9 +180,9 @@ export function EquityCurve({
           −
         </button>
       </div>
-      <svg
-        viewBox={`0 0 900 ${height}`}
-        fontSize="11"
+      <div ref={measure}><svg
+        viewBox={`0 0 ${width} ${height}`}
+        fontSize="12"
         role="img"
         aria-label={upgraded ? "Equity Curve mit EMA10, EMA20 und Drawdown vom Hoch" : "Equity Curve mit EMA10 und EMA20"}
       >
@@ -216,7 +219,7 @@ export function EquityCurve({
             points={drawdowns.slice(start).map((value, i) => `${x(start + i)},${yDd(value)}`).join(" ")} />
           <text x={left - 8} y={ddTop + 4} textAnchor="end" fill="var(--muted-foreground)">0 %</text>
           <text x={left - 8} y={ddBottom + 4} textAnchor="end" fill="var(--review-fall)">{inPercent(ddLow * 100)}</text>
-          <text x={left + 6} y={ddTop - 5} fill="var(--muted-foreground)" fontSize="10">Drawdown vom Hoch</text>
+          <text x={left + 6} y={ddTop - 5} fill="var(--muted-foreground)" >Drawdown vom Hoch</text>
           <circle cx={x(active)} cy={yDd(drawdowns[active])} r="3" fill="var(--review-fall)" />
         </g>}
         <path
@@ -256,7 +259,7 @@ export function EquityCurve({
           onPointerCancel={() => setHovered(null)}
           onPointerDown={(event) => setSelected(pointAt(event))}
         />
-      </svg>
+      </svg></div>
       <input
         className="w-full"
         type="range"

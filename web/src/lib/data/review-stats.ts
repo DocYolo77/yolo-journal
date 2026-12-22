@@ -41,7 +41,9 @@ export async function getHomeStats() {
     if (day > today) { days.push({ day, status: "upcoming", seconds, missing: [] }); continue; }
     const row = byDay.get(day);
     const result = row ? getDailyReviewStatus(row, day) : { status: "missing" as const, missing: [] as string[] };
-    days.push({ day, status: result.status, seconds, missing: [...result.missing] });
+    // Today is open until it is over: an unstarted review is not "missing" yet.
+    const status = day === today && result.status === "missing" ? "upcoming" : result.status;
+    days.push({ day, status, seconds, missing: [...result.missing] });
   }
 
   // Streak: consecutive sessions with a started review, counted back from
