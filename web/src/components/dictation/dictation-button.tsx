@@ -197,7 +197,7 @@ export function DictationButton() {
   }
 
   return (
-    <div className="fixed top-4 right-4 z-50 flex flex-col items-end gap-2">
+    <div className="fixed right-4 bottom-4 z-50 flex flex-col-reverse items-end gap-2 pb-[env(safe-area-inset-bottom)]">
       <button
         type="button"
         onMouseDown={(e) => e.preventDefault()}
@@ -212,7 +212,7 @@ export function DictationButton() {
         }
         aria-pressed={state === "listening"}
         aria-label={state === "listening" ? "Diktat stoppen" : "Diktat starten"}
-        className={`flex h-10 w-10 items-center justify-center rounded-full border shadow-sm transition-colors ${
+        className={`flex h-12 w-12 items-center justify-center rounded-full border shadow-md transition-colors ${
           !isSupported
             ? "cursor-not-allowed border-border bg-surface text-muted-foreground/50"
             : state === "listening"

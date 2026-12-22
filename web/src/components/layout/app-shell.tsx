@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LinkPending } from "@/components/review/nav-link";
 import { CRYPTO_NAV_GROUP_LABEL, CRYPTO_NAV_ITEMS, NAV_ITEMS } from "./nav-items";
 import { logoutAction } from "@/app/login/actions";
 
@@ -18,6 +19,8 @@ function LogoutButton() {
 
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
+  // Daily, Weekly and Monthly are one area in the menu.
+  if (href === "/daily-review" && /^\/(weekly|monthly)-review(\/|$)/.test(pathname)) return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -44,6 +47,7 @@ function NavLinkRow({
     >
       <span className={active ? "text-accent" : ""}>{item.icon}</span>
       {item.label}
+      <LinkPending />
     </Link>
   );
 }
@@ -65,7 +69,7 @@ function NavLinks({
           apart from the stock-journal items above since Crypto is a
           functionally separate, much lighter section. */}
       <div className="mt-auto border-t border-border pt-3">
-        <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <p className="px-3 pb-1 text-xs font-semibold text-muted-foreground">
           {CRYPTO_NAV_GROUP_LABEL}
         </p>
         {CRYPTO_NAV_ITEMS.map((item) => (
@@ -174,13 +178,18 @@ export function AppShell({ children, initialTheme }: { children: ReactNode; init
           <button
             type="button"
             aria-pressed={theme === "dark"}
-            className="ml-auto shrink-0 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
+            aria-label="Dunkler Modus"
+            title={theme === "dark" ? "Helles Design" : "Dunkles Design"}
+            className="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
             onClick={toggleTheme}
           >
-            Dunkler Modus
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {theme === "dark" ? <><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M2.5 12h2M19.5 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4" /></>
+                : <path d="M20 14.2A8.2 8.2 0 0 1 9.8 4 8.2 8.2 0 1 0 20 14.2Z" />}
+            </svg>
           </button>
         </header>
-        <main className="flex-1 px-4 py-6 md:px-6">{children}</main>
+        <main className="flex-1 px-4 pt-6 pb-24 md:px-6">{children}</main>
       </div>
     </div>
   );

@@ -56,3 +56,39 @@ body {
   font-family: var(--font-sans);
   font-feature-settings: "cv11", "ss01";
 }
+
+/* The only text sizes in the app. Large single numbers may go beyond --t6. */
+:root { --t1: 12px; --t2: 13px; --t3: 15px; --t4: 17px; --t5: 22px; --t6: 30px; }
+
+/* Page header of Daily, Weekly and Monthly */
+.rv-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; max-width: 1600px; margin: 0 auto 18px; }
+.rv-head h1 { font-size: var(--t6); font-weight: 750; line-height: 1.12; letter-spacing: -0.022em; text-wrap: balance; }
+.rv-head p { margin-top: 5px; color: var(--muted-foreground); font-size: var(--t3); }
+.rv-head nav { display: flex; align-items: center; gap: 6px; }
+.rv-pair { display: flex; gap: 6px; }
+.rv-head nav a.rv-turn { display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--foreground); font-size: var(--t3); font-weight: 600; transition: background 0.15s, border-color 0.15s; }
+.rv-head nav .rv-pair a.rv-turn { padding: 0; }
+.rv-head nav a.rv-turn:hover { border-color: var(--accent); background: var(--surface-hover); }
+.rv-empty { display: grid; justify-items: start; gap: 14px; max-width: 34rem; font-size: var(--t3); }
+.rv-empty a { padding: 10px 18px; border-radius: 999px; background: var(--accent); color: var(--accent-foreground); font-weight: 600; }
+
+.rv-overview { --text-xs: var(--t1); --text-sm: var(--t2); max-width: 1600px; margin: 0 auto; font-size: var(--t3); }
+
+/* Page change: a thin line answers the click, the old page steps back */
+.nav-pending { position: fixed; inset: 0 0 auto 0; z-index: 60; height: 3px; background: var(--accent); opacity: 0; transform: scaleX(0); transform-origin: left; pointer-events: none; }
+.nav-pending[data-on="true"] { opacity: 1; transform: scaleX(0.86); transition: opacity 0.1s 0.08s, transform 2.4s cubic-bezier(.08, .7, .2, 1) 0.08s; }
+main { transition: opacity 0.18s; }
+body:has(.nav-pending[data-on="true"]) main { opacity: 0.5; transition: opacity 0.25s 0.12s; }
+
+.rv-skeleton { display: grid; gap: 12px; max-width: 1600px; margin: 0 auto; }
+.rv-skeleton i { display: block; border-radius: 14px; background: var(--surface-hover); }
+@media (prefers-reduced-motion: no-preference) {
+  .rv-skeleton i { animation: rv-breathe 1.3s ease-in-out infinite alternate; }
+}
+@keyframes rv-breathe { to { opacity: 0.45; } }
+@media (max-width: 640px) {
+  .rv-head { align-items: flex-start; }
+  .rv-head h1 { font-size: var(--t5); }
+  .rv-head nav { width: 100%; }
+  .rv-pair { margin-left: auto; }
+}

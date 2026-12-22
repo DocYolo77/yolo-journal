@@ -1,6 +1,5 @@
 import { readWeeklyGrade } from "@/lib/report-grades";
-import Link from "next/link";
-import { PageHeader } from "@/components/layout/page-header";
+import { NavLink as Link } from "@/components/review/nav-link";
 import { getDailyReviewStatus } from "@/lib/daily-review-status";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getIsoWeek, getTradingWeekBounds, isMarketHoliday, shiftTradeDate } from "@/lib/trade-date";
@@ -8,13 +7,14 @@ import { getIsoWeek, getTradingWeekBounds, isMarketHoliday, shiftTradeDate } fro
 const monthFormat = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "UTC" });
 const weekdayFormat = new Intl.DateTimeFormat("de-DE", { weekday: "long", timeZone: "UTC" });
 const dayFormat = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", timeZone: "UTC" });
-const navItem = "rounded-md border px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+const navItem = "rounded-full border px-3.5 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const inactive = "border-border bg-surface hover:bg-surface-hover";
 const active = "border-accent bg-accent/10 text-accent";
 const statusStyles = {
   complete: { label: "Fertig", color: "bg-positive/10 text-positive" },
   partial: { label: "Lückenhaft", color: "bg-accent/10 text-accent" },
   missing: { label: "Fehlt", color: "bg-negative/10 text-negative" },
+  open: { label: "Offen", color: "bg-surface-hover text-muted-foreground" },
   upcoming: { label: "Bevorstehend", color: "bg-surface-hover text-muted-foreground" },
   holiday: { label: "Börse geschlossen", color: "bg-surface-hover text-muted-foreground" },
   unknown: { label: "Status unbekannt", color: "bg-surface-hover text-muted-foreground" },
@@ -74,7 +74,7 @@ export async function DailyReviewOverview({ today, year, month, week }: {
   const weekly = weeklyReview.data;
   const hasWeeklyReflection = weekly && Object.values(weekly).some((value) => typeof value === "string" && value.trim());
   const weeklyBadge = weeklyReview.error ? statusStyles.unknown
-    : !hasWeeklyReflection ? statusStyles.missing
+    : !hasWeeklyReflection ? selectedWeek >= currentWeek ? statusStyles.open : statusStyles.missing
     : (readWeeklyGrade(weekly.self_grade_begruendung, weekly.self_grade).grade || weekly.self_grade) ? statusStyles.complete : statusStyles.partial;
   const currentByDate = new Map(currentReviews.data?.map((row) => [row.trade_date, getDailyReviewStatus(row, row.trade_date)]));
   const legacyByDate = new Map(legacyReviews.data?.map((row) => [row.trade_date, row.status]));
@@ -82,8 +82,8 @@ export async function DailyReviewOverview({ today, year, month, week }: {
   const statusUnavailable = Boolean(currentReviews.error || legacyReviews.error);
 
   return (
-    <div>
-      <PageHeader title="Daily Review" description="Wochenübersicht" />
+    <div className="rv-overview">
+      <header className="rv-head"><div><h1>Reviews</h1><p>Woche wählen, Tag öffnen</p></div></header>
       <div className="space-y-5">
         <nav aria-label="Jahr" className="flex flex-wrap items-center gap-2">
           {years.map((item) => (
@@ -116,7 +116,7 @@ export async function DailyReviewOverview({ today, year, month, week }: {
             Monthly Review
           </Link>
         </nav>
-        <section aria-labelledby="review-week" className="overflow-hidden rounded-lg border border-border bg-surface">
+        <section aria-labelledby="review-week" className="overflow-hidden rounded-2xl border border-border bg-surface">
           <h2 id="review-week" className="px-4 py-3 font-semibold">KW {getIsoWeek(selectedWeek).isoWeek} · {formatWeek(selectedWeek)}</h2>
           {(oldest.error || newest.error || oldestLegacy.error || statusUnavailable) && (
             <p className="border-t border-border px-4 py-3 text-sm text-negative">Der Status gespeicherter Reviews konnte nicht vollständig geladen werden.</p>
@@ -136,11 +136,11 @@ export async function DailyReviewOverview({ today, year, month, week }: {
               let status: keyof typeof statusStyles = review?.status ?? "missing";
               if (statusUnavailable) status = "unknown";
               else if (archived) status = legacy === "COMPLETED" ? "complete" : "partial";
-              else if (status === "missing" && date > today) status = "upcoming";
+              else if (status === "missing" && date >= today) status = date === today ? "open" : "upcoming";
               const badge = statusStyles[status];
               return (
                 <li key={date}>
-                  <Link prefetch={false} href={archived ? "/archive" : `/daily-review?date=${date}`}
+                  <Link href={archived ? "/archive" : `/daily-review?date=${date}`}
                     className="flex items-center justify-between gap-3 px-4 py-4 hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
                     <span className="min-w-0">
                       <span className="font-medium">
@@ -159,17 +159,17 @@ export async function DailyReviewOverview({ today, year, month, week }: {
                 </li>
               );
             })}
+            <li id="weekly-review" className="scroll-mt-4">
+              <Link href={`/weekly-review?week=${selectedWeek}`}
+                className="flex items-center justify-between gap-3 px-4 py-4 hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+                <span className="font-bold">Weekly Review</span>
+                <span className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${weeklyBadge.color}`}>{weeklyBadge.label}</span>
+                  <span aria-hidden="true">→</span>
+                </span>
+              </Link>
+            </li>
           </ul>
-        </section>
-        <section id="weekly-review" aria-labelledby="weekly-review-title" className="scroll-mt-4 space-y-4 rounded-lg border-2 border-foreground/30 bg-surface p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 id="weekly-review-title" className="text-lg font-bold">Weekly Review</h2>
-            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${weeklyBadge.color}`}>{weeklyBadge.label}</span>
-          </div>
-          <Link href={`/weekly-review?week=${selectedWeek}`} prefetch={false}
-            className="inline-flex rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-surface-hover">
-            Weekly Review öffnen →
-          </Link>
         </section>
       </div>
     </div>

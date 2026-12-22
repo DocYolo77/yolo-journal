@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { GrowText } from "@/components/review/grow-text";
 import { coverageLegend, coverageStatuses, missReasons, readCoverage, reasonsFor, skipReasons, writeCoverage, type CoverageData, type CoverageEdit } from "@/lib/stock-coverage";
 import { entryModels } from "@/lib/daily-entry-check";
@@ -134,8 +134,9 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
     </label>}
     {reading && settings.gap && <p>Coverage-Lücke · {settings.gap}</p>}
     {already.length > 0 && <p className="text-sm text-accent">Bereits auf der Wochen-Watchlist: {already.join(", ")}</p>}
-    <details className="review-fold review-coverage-table" open={!visual || reading || needsReason.length > 0}>
-    <summary>{visual ? `Ticker-Tabelle · ${rows.length} Ticker${needsReason.length ? ` · ${needsReason.length} ohne Grund` : " · alle Gründe gesetzt"}` : "Ticker-Tabelle"}</summary>
+    {visual ? <CoverageList rows={rows} reading={reading} change={change} /> : (
+    <details className="review-fold review-coverage-table" open>
+    <summary>Ticker-Tabelle</summary>
     <div className="overflow-x-auto rounded border border-border">
       <table className="w-full min-w-[970px] text-left text-sm">
         <thead className="bg-surface-hover"><tr>{["Rang", "Ticker", "Woche %", "RS vs. QQQ", "Mo–Fr", "Entry-Modelle", "Wochenstatus", "Grund", "Notiz", "EMS"].map((head) => <th scope="col" className="p-2" key={head}>{head}</th>)}</tr></thead>
@@ -184,10 +185,11 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
       {!rows.length && <p className="p-3 text-sm">Keine datierten Daily-Watchlists verfügbar.</p>}
     </div>
     </details>
-    <p className="text-xs text-muted-foreground">{coverageLegend}</p>
-    {visual && <p className="text-xs text-muted-foreground">Entry-Matrix: ● ausgelöst · × gestoppt · ? Stop offen</p>}
+    )}
+    {!visual && <p className="text-xs text-muted-foreground">{coverageLegend}</p>}
+    <Summary visual={visual}>
     <div className="space-y-1 text-sm">
-      <h3 className="font-bold">Execution-Zusammenfassung</h3>
+      {!visual && <h3 className="font-bold">Execution-Zusammenfassung</h3>}
       <p>{missed.map(({ rank, ticker, reason }) => `${rank ?? "–"}. ${ticker} (${reason || "Grund offen"})`).join(" · ") || "Keine verpassten Chancen."}
         {missed.length > 0 && ` · davon Signal hielt ${missedHeld}`}</p>
       {missReasons.some((reason) => missed.some((row) => row.reason === reason)) && <p>{missReasons.map((reason) => [reason, missed.filter((row) => row.reason === reason).length] as const).filter(([, count]) => count > 0).map(([reason, count]) => `${reason} ${count}`).join(" · ")}</p>}
@@ -197,10 +199,83 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
       <ul>{Object.entries(data.by_model).map(([model, stat]) => <li key={model}>{model}: {stat.missed} verpasst · {stat.triggered ? `${share.format(stat.stopped / stat.triggered * 100)} % gescheitert (${stat.stopped}/${stat.triggered})` : "keine Auswertung"}{stat.ambiguous ? ` · ${stat.ambiguous} offen` : ""}</li>)}</ul>
     </div>
     <div className="flex flex-wrap gap-2 text-sm">
-      {!reading && <button type="button" className="rounded border border-border px-3 py-1" onClick={assertCompletion}>Abschluss prüfen</button>}
+      {!reading && !visual && <button type="button" className="rounded border border-border px-3 py-1" onClick={assertCompletion}>Abschluss prüfen</button>}
       <button type="button" className="rounded border border-border px-3 py-1" onClick={() => download(filename + "_stock_selection.json", JSON.stringify({ stock_selection: summary }, null, 2), "application/json")}>Stock Selection JSON</button>
       <button type="button" className="rounded border border-border px-3 py-1" onClick={() => void saveCandidates(filename + "_ems_candidates.csv", ["Ticker,Woche,Rang,Woche %,Grund,Notiz", ...rows.filter((row) => row.ems).map((row) => [row.ticker,filename,row.rank,row.week_pct,row.reason,row.note].map(csv).join(","))].join("\r\n"))}>EMS-Kandidaten CSV</button>
     </div>
+    </Summary>
     {validation && <p role="status" className="text-sm">{validation}</p>}
+  </div>;
+}
+
+// Skips, model statistics and exports: useful now and then, so folded in the visual layout.
+function Summary({ visual, children }: { visual: boolean; children: ReactNode }) {
+  return visual ? <details className="review-fold"><summary>Skips, Entry-Modelle und Exporte</summary><div className="space-y-3">{children}</div></details> : <>{children}</>;
+}
+
+type ListRow = Omit<CoverageData["leadership"][number], "status"> & Pick<CoverageEdit, "reason" | "note" | "ems"> & {
+  status: (typeof coverageStatuses)[number]; fromDaily: boolean; rank: number | null;
+};
+
+// The names that still teach something: missed and undecided ones, plus skips
+// without a reason. Everything else (traded, no signal, explained skips) sits
+// behind one button together with the entry-model matrix.
+function CoverageList({ rows, reading, change }: { rows: ListRow[]; reading: boolean; change: (ticker: string, patch: CoverageEdit) => void }) {
+  const [all, setAll] = useState(false);
+  const order: Record<string, number> = { Verpasst: 0, Offen: 1, Skip: 2, Gehandelt: 3, "Kein Signal": 4 };
+  // Decided once on opening, so a row does not vanish under the cursor when it gets its answer.
+  const [initial] = useState(() => new Set(rows.filter((row) => row.status === "Verpasst" || row.status === "Offen"
+    || (row.status === "Skip" && !row.reason && !row.note && !row.dailyNote)).map((row) => row.ticker)));
+  const open = rows.filter((row) => initial.has(row.ticker) || row.status === "Verpasst" || row.status === "Offen");
+  const listed = [...(all ? rows : open)].sort((a, b) => order[a.status] - order[b.status] || (a.rank ?? 999) - (b.rank ?? 999));
+  const days = ["Mo", "Di", "Mi", "Do", "Fr"];
+  return <div className="coverage-list">
+    <div className="review-gallery-bar">
+      <h3 className="review-subhead">{all ? "Alle Ticker der Woche" : "Verpasst und offen"}</h3>
+      <button type="button" className="review-link" aria-expanded={all} onClick={() => setAll(!all)}>
+        {all ? "Nur verpasste und offene zeigen" : `Alle ${rows.length} mit Entry-Modellen zeigen`}</button>
+    </div>
+    {!listed.length && <p className="review-missing">{rows.length ? "Keine verpassten oder offenen Ticker." : "Keine datierten Daily-Watchlists verfügbar."}</p>}
+    <ul>{listed.map((row) => {
+      const decidable = row.status !== "Gehandelt";
+      const reasons = reasonsFor(row.status);
+      const modelDays = days.filter((day) => row.entries.some((entry) => entry.day === day));
+      return <li key={row.ticker} data-status={row.status}>
+        <div className="coverage-name">
+          <strong>{row.ticker}</strong>
+          <small className={row.week_pct == null ? undefined : row.week_pct > 0 ? "text-positive" : row.week_pct < 0 ? "text-negative" : undefined}
+            title={row.rs_vs_qqq == null ? undefined : `Gegen QQQ ${percent.format(row.rs_vs_qqq)} %`}>{row.week_pct == null ? "" : `${percent.format(row.week_pct)} %`}</small>
+        </div>
+        <div className="review-coverage-dots">{row.daily.map((code, i) =>
+          <span key={i} className="review-pill review-cell" data-decision={code === "G" ? "G" : code && code.length > 1 ? code[0] : undefined}
+            data-signal={code && code !== "G" ? code.at(-1) : undefined} data-rvol={(row.rvol[i] ?? 0) >= 1.5 ? "high" : undefined}
+            title={`${days[i]}: ${cellTitle(code)}${row.rvol[i] != null ? `, RVOL ${row.rvol[i]!.toFixed(1).replace(".", ",")}` : ""}`}>{code ?? "·"}</span>)}</div>
+        <div className="coverage-answer">
+          {reading || !decidable ? <span className="review-pill" data-coverage-status={row.status}>{row.status}</span>
+            : (["Verpasst", "Skip"] as const).map((status) => <button key={status} type="button" className="review-toggle" aria-pressed={row.status === status}
+              onClick={() => change(row.ticker, { status: row.status === status ? undefined : status, ems: undefined, reason: undefined })}>{status}</button>)}
+          {reading ? row.reason && <span>{row.reason}</span> : reasons && <select aria-label={`${row.ticker} Grund`} value={row.reason ?? ""} onChange={(e) => change(row.ticker, { reason: e.target.value })}>
+            <option value="">{row.status === "Skip" ? "Warum nicht?" : "Grund wählen"}</option>
+            {row.reason && !reasons.includes(row.reason) && <option value={row.reason}>{row.reason}</option>}
+            {reasons.map((reason) => <option key={reason}>{reason}</option>)}
+          </select>}
+          {row.status === "Verpasst" && (reading ? row.ems && <span className="review-pill">EMS</span>
+            : <button type="button" className="review-toggle" aria-label={`${row.ticker} als Easiest Money vormerken`} aria-pressed={row.ems} onClick={() => change(row.ticker, { ems: !row.ems })}>EMS</button>)}
+          {row.fromDaily && <small className="review-from-daily">aus dem Daily{row.dailyNote ? `: ${row.dailyNote}` : ""}</small>}
+        </div>
+        {reading ? row.note && <p className="coverage-note">{row.note}</p>
+          : decidable && <GrowText aria-label={`${row.ticker} Notiz`} className="coverage-note" placeholder="Notiz" value={row.note ?? ""} onChange={(e) => change(row.ticker, { note: e.target.value })} />}
+        {all && modelDays.length > 0 && <table className="review-signal-matrix">
+          <thead><tr><th scope="col">Entry-Modell</th>{modelDays.map((day) => <th key={day} scope="col">{day}</th>)}</tr></thead>
+          <tbody>{entryModels.map((model) => <tr key={model}><th scope="row">{model}</th>{modelDays.map((day) => {
+            const entry = row.entries.find((item) => item.day === day && item.model === model);
+            const state = entry ? entry.stopped === null ? "Stop offen" : entry.stopped ? "gestoppt" : "ausgelöst" : "kein Signal";
+            return <td key={day} title={entry ? `${entry.time} ET, ${state}` : state}
+              className={entry?.stopped === true ? "text-negative" : entry?.stopped === false ? "text-positive" : "text-muted-foreground"}>{entry ? entry.stopped === null ? "?" : entry.stopped ? "×" : "●" : "·"}</td>;
+          })}</tr>)}</tbody>
+        </table>}
+      </li>;
+    })}</ul>
+    <p className="coverage-legend">{coverageLegend}{all && <><br />Entry-Modelle: ● ausgelöst · × gestoppt · ? Stop offen</>}</p>
   </div>;
 }

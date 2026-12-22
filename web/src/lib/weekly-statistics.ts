@@ -48,6 +48,7 @@ export function buildWeeklyStatistics(
     ticker: lot.symbol,
     time: eastern(lot.stamp),
     direction: lot.qty > 0 ? "Long" : "Short",
+    net: lot.net,
     r: (() => {
       const risk = initialRiskUsd(lot);
       if (!risk) return null;

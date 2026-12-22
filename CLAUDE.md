@@ -1,7 +1,8 @@
 # CLAUDE.md — yolo-journal
 
-Current state as of 2026-12-19. This file describes what the app **is now**. Change history:
-`docs/changelog-2026-12-19.md` (full list of the 2026-12-18/19 rework). How review packages are
+Current state as of 2026-12-22. This file describes what the app **is now**. Change history:
+`docs/changelog-2026-12-22.md` (smoother round) and `docs/changelog-2026-12-19.md` (full list of the
+2026-12-18/19 rework). How review packages are
 built and how exports are read: `docs/DATEN-BEFUELLUNG.md`.
 
 > Earlier versions of this file described a "v2 capture tool that computes nothing". That
@@ -23,8 +24,8 @@ The journal is feature-complete for the live phase that starts on 2027-01-01. Fr
   Easiest Money · Fokus & Guardrails · Abschluss & Note (Gesamtfazit as a free stream of thought,
   Gelernt, Ändern, Being, Note) ·
   Entry-Check & Shadowlist (incl. story PNG export) · AI-Coaching-Fazit (optional).
-- **Weekly** (visual layout): Performance (auto) · Markt · Mentales & Demons · Trade-Review (four
-  grades + execution gap) · Stock Selection · Studien der Woche · Fokus & Learnings · Self-Grade ·
+- **Weekly** (visual layout): Performance (auto) · Markt · Mentales & Demons · Trade-Review (deck
+  with four grades + week view with Plan gegen Tat) · Stock Selection · Studien der Woche · Fokus & Learnings · Self-Grade ·
   AI-Coaching-Fazit (optional).
 - **Monthly**: beta. Refined at the end of December 2026; it has to work from the end of January
   2027 (first real month: January).
@@ -84,12 +85,17 @@ breaking changes and record them in the changelog.
   decision taken in calm), above 3 without breaking the plan = amber ("über Richtzahl"). Shown as
   a pill in the Daily activity line, in weekly "Mehr Kennzahlen" and in the Monthly execution tile.
 - `lib/trade-grades.ts`: four trade grades in decision order — Selektion (the name), Timing (the
-  day on the daily chart), Entry (the moment, m5), Management (after the fill). Selektion + Timing
-  are decided in calm, Entry + Management under pressure. `gradeDistribution` counts A–D per
-  dimension and compares calm vs. pressure per trade = the week's **execution gap**, shown above
-  the trade gallery and exported at the top of the weekly "## 4 · Trade-Karten" section. Timing is
+  day on the daily chart), Entry (the moment, m5), Management (after the fill). `gradeDistribution`
+  counts A–D per dimension. The former calm-vs-pressure average ("execution gap") was removed on
+  2026-12-22: with real grades it pointed the wrong way (self-grades of hard weeks were better
+  under pressure than in calm). Timing is
   visible from KW 51 and required for "vollständig bewertet" from `TIMING_REQUIRED_START`
   (2026-12-21).
+- `lib/plan-fidelity.ts` (`planFidelity`): **Plan gegen Tat** = the execution gap measured by
+  behaviour instead of self-grades. Splits the week's entries into "auf der Tagesliste" and "nicht
+  auf der Tagesliste" (ticker on that day's Daily watchlist or not; days without a watchlist are
+  left out), with wins of closed entries and realized USD, plus tickers marked "Verpasst". Shown in
+  the week view of the Trade-Review and exported at the top of "## 4 · Trade-Karten".
 - `lib/rvol.ts`: RVOL = session volume ÷ average volume of the previous 50 sessions (daily).
   ≥ 1.5 is elevated: green/red volume bars on the daily replay, pill in the Daily shadowlist,
   per-day values in the weekly coverage export, `## Shadowlist` section in the Daily Markdown
@@ -114,6 +120,16 @@ Metrics are display and export only. Nothing blocks, enforces or validates tradi
   where known, is a short labelled dashed stub next to the entry. Trade replays open on the daily
   chart up to the entry session (m5 one click away). Daily equity keeps drawdown in its own
   underwater panel.
+- **Six text sizes, no others:** `--t1` 12 · `--t2` 13 · `--t3` 15 · `--t4` 17 · `--t5` 22 · `--t6` 30 px
+  (`app/globals.css`); only the one hero number per page may be larger. Labels in sentence case, never
+  in capitals. Number tiles are quiet surfaces (`--tile`), not outlined boxes; lists use hairlines.
+- Page header: `components/review/review-header.tsx` (the date is the title). Links to review pages use
+  `NavLink` (`components/review/nav-link.tsx`): no prefetch (opening a review creates its row) and a
+  pending line at the top while the page loads. `loading.tsx` per review route shows the skeleton.
+- Charts are drawn in real container pixels (`components/review/use-width.ts`), so labels keep their
+  size on the phone. Do not scale a fixed viewBox with text in it.
+- Motion only answers a click (chapter opens, card turns, result uncovers) and respects
+  `prefers-reduced-motion`.
 - **Free text grows with its content.** Use `GrowText` (`components/review/grow-text.tsx`,
   auto-height textarea) or a textarea for anything a sentence could go into (reasons, notes,
   "Warum?", "Begründung", habit fields). Single-line `<input>` only for tickers, numbers, dates,
@@ -146,7 +162,16 @@ Metrics are display and export only. Nothing blocks, enforces or validates tradi
   `own_trigger`) is graded once, as the habit; the guardrail is hidden in the daily UI but its
   rows stay in the database and the export.
 - "Bester Prozess" lives inside "Studien der Woche" (same `good_trade_*` columns, same export).
-- Trades are reviewed in a gallery sorted by R (`trade-gallery.tsx`).
+- Trade-Review (`trade-review.tsx`) has two views. "Bewerten" = `trade-deck.tsx`, one trade at a time:
+  chart left, four grade questions right, keys A–D and ← →, swipe on the phone. **The outcome stays
+  covered**: exits appear in chart and fill list only once Selektion, Timing and Entry are graded (or
+  "Jetzt zeigen"), the R value only after the last required grade. With the exits uncovered the
+  chart walks on to the exit and takes its daily bars from the newest package of the week.
+  "Übersicht" = Plan gegen Tat (`plan-versus-action.tsx`), grade distribution and compact cards sorted
+  by R; ungraded cards say "verdeckt" instead of showing R.
+- Stock Selection lists only tickers that still need an answer (missed, open, skips without a
+  reason); "Alle N mit Entry-Modellen zeigen" opens the full list.
+- The demon heatmap only shows once at least two weeks are documented.
 - "Performance & Statistik": headline tiles, week curve, R distribution, "Mehr Kennzahlen". The
   weekly IBKR Markdown lines are unchanged by these display additions.
 - `weekly_reviews.coach` = optional AI-Coaching-Fazit, exported as its own last section.
@@ -237,6 +262,17 @@ Authoritative shapes: the migrations in `supabase/migrations/`. Hand-written TS 
 - `audit_events` hash-chained ledger.
 - DRAFT/FINAL report snapshots (`daily_report_snapshots`, `weekly_report_snapshots`).
 - Any enforcement: blocking, rule validation, auto-overrides.
+
+## Daily morning start (2026-12-22)
+
+- The Premarket opens with the trader's own sentence: `getCarriedChange` reads the last
+  `what_to_improve` ("Was ich ab heute ändern muss") within 10 days and shows it above the first
+  chapter, next to the focus habits of the week. It replaces "Fokus für heute" and the Reminders field
+  (Reminders only shows where it already holds text).
+- Without an import the performance block is hidden, so the day starts with the plan. The equity curve
+  stays in "Traktion & Equity" (explicit decision by Phil).
+- The page hands the broker snapshot to the form as a promise (`initialSnapshot`): the text fields
+  render at once, the numbers follow.
 
 ## Known leftovers
 

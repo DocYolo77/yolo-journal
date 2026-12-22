@@ -68,7 +68,7 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
   const bars = [["Realisiert", realized], ["Offene Positionen (Δ heute)", positionChange], ["Netto", net]] as const;
   return <section className="review-performance">
     <header className="review-panel-heading">
-      <div><p className="review-eyebrow">Daily Review</p><h2>Performance</h2></div>
+      <h2>Performance</h2>
       <div className="review-inline">
         <span className="review-pill" title={snapshot.openingNlvSource === "Journal" ? "Schlusswert des vorherigen Handelstags aus dem Journal" : "IBKR-Schlusswert als Tagesbasis"}>Tagesbasis {base == null ? "—" : `${decimal.format(base)} USD · 1 % = ${decimal.format(base / 100)} USD`}</span>
         {base != null && override != null && Math.abs(override - Number((base / 100).toFixed(2))) > 0.00001 &&

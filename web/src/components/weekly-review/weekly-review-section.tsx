@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import Link from "next/link";
 import { broker } from "@/app/daily-review/feeds";
 import { getWeeklyReviewData, getWeeklyTickerSuggestions } from "@/lib/data/weekly-review";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -10,6 +9,7 @@ import type { WeeklyReviewTradeRow } from "@/lib/supabase/types";
 import { shiftTradeDate } from "@/lib/trade-date";
 import type { WeeklyChart, WeeklyEntry } from "./weekly-charts";
 import { WeeklyReviewForm } from "./weekly-review-form";
+import { NavLink } from "@/components/review/nav-link";
 import { visualWeeklyStart } from "@/lib/review-visuals";
 import { getReviewSeconds } from "@/lib/data/review-time";
 import type { DemonWeek } from "./weekly-mental-viz";
@@ -23,10 +23,10 @@ export async function WeeklyReviewSection({ monday, startReview }: {
   if (error) return <p className="text-sm text-negative">{error}</p>;
   if (!data) {
     return (
-      <Link prefetch={false} href={`/weekly-review?week=${monday}&edit=1`}
-        className="inline-flex rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-surface-hover">
-        Weekly Review beginnen
-      </Link>
+      <div className="rv-empty">
+        <p>Für diese Woche gibt es noch kein Weekly Review. Zahlen, Trades und Watchlists kommen beim Start automatisch dazu.</p>
+        <NavLink href={`/weekly-review?week=${monday}&edit=1`}>Weekly Review beginnen</NavLink>
+      </div>
     );
   }
 
@@ -132,6 +132,6 @@ export async function WeeklyReviewSection({ monday, startReview }: {
 
   return <>
     {entryError && <p className="text-sm text-negative">Einige Eingabefelder für automatische Trade-Karten konnten nicht geladen werden.</p>}
-    <WeeklyReviewForm {...data} reviewSeconds={reviewSeconds} charts={charts} entries={entries} statistics={statistics} coverage={coverage} tickerSuggestions={tickerSuggestions} demonHistory={demonHistory} />
+    <WeeklyReviewForm key={data.review.id} {...data} reviewSeconds={reviewSeconds} charts={charts} entries={entries} statistics={statistics} coverage={coverage} tickerSuggestions={tickerSuggestions} demonHistory={demonHistory} />
   </>;
 }

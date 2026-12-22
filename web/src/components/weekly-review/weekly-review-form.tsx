@@ -23,7 +23,9 @@ import { WeeklyCharts } from "./weekly-charts";
 import { StudyChart } from "./study-chart";
 import { GrowText } from "@/components/review/grow-text";
 import { TRADE_GRADE_DIMENSIONS, requiredGradeFields, type TradeGradeField } from "@/lib/trade-grades";
-import { TradeGallery } from "./trade-gallery";
+import { TradeReview } from "./trade-review";
+import { PlanVersusAction } from "./plan-versus-action";
+import { planFidelity, planFidelityLines } from "@/lib/plan-fidelity";
 import { Chapter } from "@/components/review/chapter";
 import { SectionNav } from "@/components/review/section-nav";
 import { GradePicker } from "@/components/review/grade-picker";
@@ -295,9 +297,12 @@ function WeeklyTradeCard({
   onUpdate,
   onRemove,
   withTiming = false,
+  compact = false,
 }: {
   trade: WeeklyReviewTradeRow;
   withTiming?: boolean;
+  /** Inside the deck: ticker, side and grades are already on the card above. */
+  compact?: boolean;
   tickerSuggestions: string[];
   onUpdate: (id: string, patch: Partial<WeeklyReviewTradeRow>) => void;
   onRemove?: (id: string) => void;
@@ -327,8 +332,8 @@ function WeeklyTradeCard({
   const { recap, assessment } = splitWeeklyTradeNotes(trade.verlauf);
 
   return (
-    <div className="review-card">
-      <div className="flex items-center justify-between gap-2">
+    <div className={compact ? "deck-notes" : "review-card"}>
+      {!compact && <div className="flex items-center justify-between gap-2">
         <input
           list={`weekly-ticker-suggestions-${trade.id}`}
           defaultValue={trade.ticker}
@@ -344,7 +349,7 @@ function WeeklyTradeCard({
         {onRemove && <button type="button" onClick={() => onRemove(trade.id)} className="text-xs text-muted-foreground hover:text-negative">
           Karte entfernen
         </button>}
-      </div>
+      </div>}
 
       {onRemove && (
         <div>
@@ -361,7 +366,7 @@ function WeeklyTradeCard({
         </div>
       )}
 
-      <Field label="Seite">
+      {!compact && <Field label="Seite">
         <select defaultValue={trade.seite ?? ""} onChange={(e) => handleFieldChange("seite", e.target.value)} className={inputClass}>
           <option value="">—</option>
           {WEEKLY_TRADE_SEITE_OPTIONS.map((s) => (
@@ -370,7 +375,7 @@ function WeeklyTradeCard({
             </option>
           ))}
         </select>
-      </Field>
+      </Field>}
 
       <Field label="Struktur / Setup">
         <GrowText defaultValue={trade.setup ?? ""} onChange={(e) => handleFieldChange("setup", e.target.value)} className={inputClass} />
@@ -393,14 +398,14 @@ function WeeklyTradeCard({
         <Field label="Mein Rückblick zum Wochenschluss">
           <ShadowTextarea value={assessment} onChange={(v) => handleFieldChange("verlauf", joinWeeklyTradeNotes(recap, v))} placeholder="" />
         </Field>
-        <div className="review-trade-grade-grid">
+        {!compact && <div className="review-trade-grade-grid">
           {TRADE_GRADE_DIMENSIONS.filter(({ field }) => field !== "grade_timing" || withTiming || trade.grade_timing).map(({ field, label, question }) => (
             <div key={field}>
               <span className="review-field-label" title={question}>Grade {label}</span>
               <GradePicker label={`Grade ${label}`} value={trade[field] ?? ""} options={WEEKLY_TRADE_GRADE_OPTIONS} onChange={(value) => handleFieldChange(field, value)} />
             </div>
           ))}
-        </div>
+        </div>}
 
         <Field label="Prozess vs. Ergebnis">
           <select
@@ -588,6 +593,7 @@ export function WeeklyReviewForm({
   previousFocus,
   earlierFocus,
   demonHistory,
+  dailyWatchlists,
   dailyLearnings = [],
   reviewSeconds = 0,
 }: {
@@ -596,6 +602,7 @@ export function WeeklyReviewForm({
   previousFocus: WeeklyFocus | null;
   earlierFocus: WeeklyFocus | null;
   demonHistory: DemonWeek[];
+  dailyWatchlists: WeeklyReviewData["dailyWatchlists"];
   coverage: CoverageData;
   statistics: WeeklyStatistics | null;
   dailyPerformance: WeeklyReviewData["dailyPerformance"];
@@ -840,9 +847,12 @@ export function WeeklyReviewForm({
     try {
       const title = "## 5 · Stock Selection & Coverage";
       const auto = coverageMarkdown(coverage);
-      const base = result.data.includes(title)
+      const withCoverage = result.data.includes(title)
         ? result.data.replace(title, `${title}\n\n${auto}`)
         : result.data.replace(/(?=## [6-9] · |## 10 · )/, `${title}\n\n${auto}\n\n`);
+      // Computed from watchlists and fills, so it joins the export here (like the performance block).
+      const planLines = visual ? planFidelityLines(planFidelity(statistics?.entries ?? [], dailyWatchlists, weeklyLeadership)) : [];
+      const base = planLines.length ? withCoverage.replace("## 4 · Trade-Karten", `## 4 · Trade-Karten\n${planLines.join("\n")}`) : withCoverage;
       const markdown = visual ? base + "\n\n" + weeklyPerformanceMarkdown(weeklyPerformanceMetrics(review.week_start, statistics, dailyPerformance)) : base;
       if (downloadFile) {
         const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
@@ -893,6 +903,7 @@ export function WeeklyReviewForm({
   };
 
   const focusRead = readFocus(ideaCapture).focus;
+  const plan = visual ? planFidelity(statistics?.entries ?? [], dailyWatchlists, weeklyLeadership) : null;
   const performance = visual ? weeklyPerformanceMetrics(review.week_start, statistics, dailyPerformance) : null;
   const mentalVisuals = performance ? <WeeklyMentalVisuals week={review.week_start} daily={dailyMental} performance={performance}
     history={demonHistory.map((row) => row.week === review.week_start
@@ -911,7 +922,7 @@ export function WeeklyReviewForm({
           [item.label, demonState[item.key]?.text || "Beobachtet"] as const),
       ...dailyMental.map((row) => [row.day, [row.focus == null ? "" : `Fokus ${row.focus}/5`, row.state, row.being].filter(Boolean).join("\n")] as const)] },
     { title: "Trade-Karten", id: "weekly-block-4", fields: [],
-      content: trades.length ? <div className="review-read-trades">{charts?.length ? <WeeklyCharts charts={charts} /> : null}{trades.map((trade) =>
+      content: trades.length ? <div className="review-read-trades"><PlanVersusAction data={plan} />{charts?.length ? <WeeklyCharts charts={charts} /> : null}{trades.map((trade) =>
         <details key={trade.id}><summary>{trade.ticker} · {trade.seite}</summary>
           <div className="review-inline">{TRADE_GRADE_DIMENSIONS.map(({ field, label }) =>
             trade[field] && <span key={field}>{label} <GradeChip grade={trade[field]!} /></span>)}</div>
@@ -1153,14 +1164,16 @@ export function WeeklyReviewForm({
         <Block title={visual ? "Trade-Review" : "4 · Trade-Karten"} {...chapter("weekly-block-4")}>
           {historical("trades", "Trade-Auswertung aus dem Archiv")}
           {visual && entries.length > 0 ? (
-            <TradeGallery
+            <TradeReview
               entries={entries}
               charts={charts ?? []}
               trades={trades}
               stats={statEntries}
+              plan={plan}
               weekStart={review.week_start}
               onGrade={handleGrade}
-              renderDetail={(entry) => renderEntryDetail(entry)}
+              renderChart={renderEntryChart}
+              renderNotes={renderEntryNotes}
             />
           ) : (
             <div className="space-y-3">
@@ -1380,26 +1393,46 @@ export function WeeklyReviewForm({
 
   // Full replay + exits + trade card of one entry. A render helper, not a
   // component, so open charts keep their state while grading elsewhere.
-  function renderEntryDetail(entry: WeeklyEntry) {
+  function renderEntryChart(entry: WeeklyEntry, showExits = true) {
     const tickerCharts = (charts ?? []).filter((chart) => chart.ticker === entry.ticker);
     const chart = tickerCharts.find((item) => item.day === entry.day);
-    const trade = trades.find((item) => item.id === entry.id);
-    const exits = tickerCharts.flatMap((item) => item.events)
+    const exits = showExits ? tickerCharts.flatMap((item) => item.events)
       .filter((event) => event.closedEntries.includes(entry.fill.id))
-      .map((event) => ({ ...event, action: weeklyExitLabel(event) }));
+      .map((event) => ({ ...event, action: weeklyExitLabel(event) })) : [];
     const sameSession = exits.filter((event) => eastern(event.stamp).startsWith(entry.day));
+    // The entry day's package ends with that day. For judging the exit, the daily
+    // bars come from the newest package of the week that knows the ticker.
+    const newest = visual && showExits ? tickerCharts.findLast((item) => item.chart?.daily.length)?.chart?.daily : undefined;
+    const bars = chart?.chart && newest && newest.at(-1)!.t > (chart.chart.daily.at(-1)?.t ?? 0) ? { ...chart.chart, daily: newest } : chart?.chart;
+    return <>
+      {bars?.m5.length || (visual && bars?.daily.length) ? <Replay day={entry.day} symbol={entry.ticker} entryStamp={entry.fill.stamp}
+        chart={bars} events={[entry.fill, ...(visual ? exits : sameSession)]} cleanMarks={visual} compact={visual} through={exits.at(-1)?.stamp}
+        initialDaily={visual && Boolean(bars.daily.length)} fixedTimeframe={false} />
+        : <p className="text-sm">Kursdaten fehlen im Import.</p>}
+      <ul className="deck-fills">
+        <li>{eastern(entry.fill.stamp).slice(11, 16)} ET {entry.fill.action} zu {entry.fill.price.toFixed(2).replace(".", ",")} USD</li>
+        {exits.map((exit) => <li key={exit.id} data-stop={exit.action === "Stop-Out" ? "true" : undefined}>
+          {eastern(exit.stamp).startsWith(entry.day) ? "" : `${eastern(exit.stamp).slice(8, 10)}.${eastern(exit.stamp).slice(5, 7)}. `}{eastern(exit.stamp).slice(11, 16)} ET {exit.action} zu {exit.price.toFixed(2).replace(".", ",")} USD
+          {!eastern(exit.stamp).startsWith(entry.day) && <> <a className="review-link" href={`/daily-review?date=${eastern(exit.stamp).slice(0, 10)}`}>Tag öffnen</a></>}
+        </li>)}
+      </ul>
+    </>;
+  }
+
+  function renderEntryNotes(entry: WeeklyEntry) {
+    const trade = trades.find((item) => item.id === entry.id);
+    return trade ? <details className="review-fold">
+      <summary>Notizen zum Trade</summary>
+      <WeeklyTradeCard key={trade.id} trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} compact />
+    </details> : null;
+  }
+
+  // Weeks before the visual layout keep chart and full card in one block.
+  function renderEntryDetail(entry: WeeklyEntry) {
+    const trade = trades.find((item) => item.id === entry.id);
     return <div className="space-y-3">
       <h3 className="review-subhead">{eastern(entry.fill.stamp)} ET · {entry.fill.action} {visual && <small>{berlinTime(entry.fill.stamp)} DE</small>}</h3>
-      {chart?.chart?.m5.length || (visual && chart?.chart?.daily.length) ? <Replay day={entry.day} symbol={entry.ticker} entryStamp={entry.fill.stamp}
-        chart={chart.chart} events={[entry.fill, ...(visual ? exits : sameSession)]} cleanMarks={visual}
-        initialDaily={visual && Boolean(chart.chart.daily.length)} fixedTimeframe={false} />
-        : <p className="text-sm">Kursdaten fehlen im Import.</p>}
-      {exits.length > 0 && <ul className="space-y-1 text-sm">
-        {exits.map((exit) => <li key={exit.id} className={exit.action === "Stop-Out" ? "font-semibold text-negative" : ""}>
-          {eastern(exit.stamp)} ET · {exit.action} · {exit.price.toFixed(3)} USD {visual && <small>{berlinTime(exit.stamp)} DE</small>}
-          {!eastern(exit.stamp).startsWith(entry.day) && <> · <a className="review-link" href={`/daily-review?date=${eastern(exit.stamp).slice(0, 10)}`}>Exit-Session öffnen</a></>}
-        </li>)}
-      </ul>}
+      {renderEntryChart(entry)}
       {trade && <WeeklyTradeCard trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} withTiming />}
     </div>;
   }

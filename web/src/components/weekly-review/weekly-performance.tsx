@@ -1,3 +1,4 @@
+import { useWidth } from "@/components/review/use-width";
 import { DECEMBER_BROKER_SNAPSHOT, DECEMBER_PERFORMANCE_HEADERS, DECEMBER_PERFORMANCE_NOTE, DECEMBER_THIRD_WEEK, JUNE_FIRST_WEEK } from "@/lib/weekly-performance";
 import type { WeeklyStatistics } from "@/lib/weekly-statistics";
 import type { WeeklyReviewData } from "@/lib/data/weekly-review";
@@ -112,6 +113,7 @@ function NewWeeklyPerformance({ week, days, statistics }: {
 }) {
   const m = weeklyPerformanceMetrics(week, statistics, days);
   const deep = weeklyDeepStats(m, statistics);
+  const navHint = m.navHint.replace(/\d{4}-(\d\d)-(\d\d)/, "$2.$1.").replace(/^Bis/, "bis");
   const range = Math.max(1, ...m.breakdown.map((row) => Math.abs(row.fresh ?? 0) + Math.abs(row.carried ?? 0)));
   const usdChange = m.dollars && m.curve.length >= 2 ? m.curve.at(-1)!.value - m.curve[0].value : null;
   const decided = m.won + m.lost + m.flat;
@@ -147,7 +149,7 @@ function NewWeeklyPerformance({ week, days, statistics }: {
       <div className="weekly-kpi">
         <dt>Woche</dt>
         <dd className={`weekly-kpi-number ${tone(m.weekPct)}`}>{inPercent(m.weekPct)}</dd>
-        <dd className="weekly-kpi-hint">{usdChange == null ? m.navHint : `${signed.format(usdChange)} USD · ${m.navHint}`}</dd>
+        <dd className="weekly-kpi-hint">{usdChange == null ? navHint : `${signed.format(usdChange)} USD · ${navHint}`}</dd>
         {m.curve.length >= 2 && <Sparkline values={m.curve.map((point) => point.value)} />}
       </div>
       <div className="weekly-kpi">
@@ -187,7 +189,7 @@ function NewWeeklyPerformance({ week, days, statistics }: {
                 <span>{bucket.count || ""}</span>
                 <i style={{ height: `${bucket.count ? Math.max(4, (bucket.count / max) * 100) : 0}%` }} />
               </div>
-              <small>{bucket.label}</small>
+              <small>{bucket.label.replace("+0,25–1", "0,25–1").replace(/^\+(\d–)/, "$1")}</small>
             </div>;
           })}
         </div>
@@ -220,7 +222,7 @@ function NewWeeklyPerformance({ week, days, statistics }: {
       <h3>Traktion der Woche</h3>
       <RiskBars entries={statistics.entries.map((entry) => ({
         key: entry.id, label: entry.ticker, day: entry.time.slice(0, 10),
-        sublabel: `${entry.direction} · ${entry.time.slice(5, 10)}`, value: entry.r, open: entry.open,
+        sublabel: `${entry.direction} ${dayText(entry.time.slice(0, 10))}`, value: entry.r, open: entry.open,
       }))} />
     </div> : null}
     <div className="review-kpi">
@@ -268,7 +270,9 @@ function WeekCurve({ points, dollars }: { points: { day: string; value: number }
   const low = Math.min(...points.map(({ value }) => value));
   const high = Math.max(...points.map(({ value }) => value));
   const pad = (high - low) * 0.12 || 1;
-  const left = 66, right = 572, top = 16, bottom = 150;
+  const [measure, width] = useWidth(640);
+  const narrow = width < 460;
+  const left = narrow ? 48 : 58, right = width - (narrow ? 24 : 66), top = 16, bottom = 150;
   const x = (i: number) => left + (i * (right - left)) / (points.length - 1);
   const y = (value: number) => bottom - ((value - low + pad) * (bottom - top)) / (high - low + 2 * pad);
   const line = points.map(({ value }, i) => `${x(i)},${y(value)}`).join(" ");
@@ -276,11 +280,11 @@ function WeekCurve({ points, dollars }: { points: { day: string; value: number }
   return (
     <section className="review-kpi weekly-curve">
       <h3>Equity der Woche <small>{dollars ? "Schluss-NLV in USD" : "IBKR-TWR-Index"} · {dollars ? `${signed.format(change)} USD` : percent.format(points.at(-1)!.value / first - 1)}</small></h3>
-      <svg viewBox="0 0 640 200" fontSize="11" role="img" aria-label="Equity der Woche nach Datum">
+      <div ref={measure}><svg viewBox={`0 0 ${width} 200`} fontSize="12" role="img" aria-label="Equity der Woche nach Datum">
         {[high, (high + low) / 2, low].map((value) => <g key={value}>
           <line x1={left} x2={right} y1={y(value)} y2={y(value)} stroke="var(--review-chart-grid, var(--border))" />
           <text x={left - 8} y={y(value) + 4} textAnchor="end" fill="var(--muted-foreground)">{dollars ? amount.format(value).replace(/,\d\d$/, "") : amount.format(value)}</text>
-          <text x={right + 8} y={y(value) + 4} fill="var(--muted-foreground)">{inPercent((value / first - 1) * 100)}</text>
+          {!narrow && <text x={right + 12} y={y(value) + 4} fill="var(--muted-foreground)">{inPercent((value / first - 1) * 100)}</text>}
         </g>)}
         <polygon points={`${x(0)},${bottom} ${line} ${x(points.length - 1)},${bottom}`} fill="var(--accent)" fillOpacity=".08" />
         <polyline points={line} fill="none" stroke="var(--accent)" strokeWidth="2.4" strokeLinejoin="round" />
@@ -292,11 +296,11 @@ function WeekCurve({ points, dollars }: { points: { day: string; value: number }
             </circle>
             <text x={x(i)} y={172} textAnchor="middle" fill="var(--foreground)" fontWeight="600">{dayText(day)}</text>
             <text x={x(i)} y={188} textAnchor="middle" fill={daily == null ? "var(--muted-foreground)" : daily >= 0 ? "var(--positive)" : "var(--negative)"}>
-              {daily == null ? "Start" : inPercent(daily)}
+              {daily == null ? "Start" : narrow ? inPercent(daily).replace(/\s?%$/, "") : inPercent(daily)}
             </text>
           </g>;
         })}
-      </svg>
+      </svg></div>
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { NavLink as Link } from "@/components/review/nav-link";
 import "./home.css";
 import { getHomeStats, type DayStatus, type HomeDay } from "@/lib/data/review-stats";
 import { formatDuration } from "@/lib/data/review-time";
@@ -63,7 +63,7 @@ function Heatmap({ days, year }: { days: HomeDay[]; year?: string }) {
         <span />
         {["Mo", "Di", "Mi", "Do", "Fr"].map((label) => <span key={label}>{label}</span>)}
       </div>
-      <div className="home-heat-months">
+      <div className="home-heat-scroll"><div className="home-heat-months">
         {months.map((month, index) => (
           <div key={month.key} className="home-heat-block">
             <span className="home-heat-month" aria-hidden="true">
@@ -73,7 +73,7 @@ function Heatmap({ days, year }: { days: HomeDay[]; year?: string }) {
               {month.weeks.map((week, weekIndex) => (
                 <div key={weekIndex} className="home-heat-week">
                   {week.map((entry, slot) => entry ? (
-                    <Link key={entry.day} href={`/daily-review?date=${entry.day}`} prefetch={false} className="home-heat-cell" data-status={entry.status}
+                    <Link key={entry.day} href={`/daily-review?date=${entry.day}`} className="home-heat-cell" data-status={entry.status}
                       title={`${dayMonth.format(utc(entry.day))} · ${statusText[entry.status]}${entry.seconds ? ` · ${formatDuration(entry.seconds)} Review` : ""}`}>
                       <span className="sr-only">{entry.day} {statusText[entry.status]}</span>
                     </Link>
@@ -83,7 +83,7 @@ function Heatmap({ days, year }: { days: HomeDay[]; year?: string }) {
             </div>
           </div>
         ))}
-      </div>
+      </div></div>
     </div>
   );
 }
@@ -134,14 +134,14 @@ export default async function HomePage() {
           <div className="home-card-title"><span>Diese Woche</span></div>
           <div className="home-week-days">
             {stats.thisWeek.map((entry) => (
-              <Link key={entry.day} href={`/daily-review?date=${entry.day}`} prefetch={false} data-status={entry.status}
+              <Link key={entry.day} href={`/daily-review?date=${entry.day}`} data-status={entry.status}
                 aria-current={entry.day === stats.today ? "date" : undefined} title={`${dayMonth.format(utc(entry.day))} · ${statusText[entry.status]}`}>
                 <strong>{shortDay.format(utc(entry.day)).replace(".", "")}</strong>
                 <small>{tileText[entry.status]}</small>
               </Link>
             ))}
           </div>
-          <Link href={`/weekly-review?week=${stats.weekStart}`} prefetch={false} className="home-weekly" data-done={stats.weeklyDone ? "true" : undefined}>
+          <Link href={`/weekly-review?week=${stats.weekStart}`} className="home-weekly" data-done={stats.weeklyDone ? "true" : undefined}>
             <span>Weekly Review KW {stats.isoWeek}</span>
             <small>{stats.weeklyDone ? "Fertig" : "Offen"}</small>
           </Link>
@@ -149,15 +149,15 @@ export default async function HomePage() {
       </div>
 
       <div className="home-actions">
-        <Link href={`/daily-review?date=${stats.reviewDay}`} prefetch={false} className="home-cta home-cta-primary">
+        <Link href={`/daily-review?date=${stats.reviewDay}`} className="home-cta home-cta-primary">
           <span>Daily Review · {shortDay.format(utc(stats.reviewDay)).replace(".", "")} {dayMonth.format(utc(stats.reviewDay))}</span>
-          <small>{due?.status === "complete" ? "Fertig — im Lesemodus ansehen" : due?.missing.length ? `Offen: ${due.missing.join(", ")}` : due?.status === "missing" ? "Noch nicht begonnen" : "Weiter ausfüllen"}</small>
+          <small>{due?.status === "complete" ? "Fertig — im Lesemodus ansehen" : due?.missing.length ? `Offen: ${due.missing.join(", ")}` : due?.status === "missing" || due?.status === "upcoming" ? "Noch nicht begonnen" : "Weiter ausfüllen"}</small>
         </Link>
-        <Link href={`/weekly-review?week=${weeklyTarget}`} prefetch={false} className="home-cta">
+        <Link href={`/weekly-review?week=${weeklyTarget}`} className="home-cta">
           <span>Weekly Review</span>
           <small>{weeklyTarget === stats.weekStart ? `KW ${stats.isoWeek}${stats.weeklyDone ? " · fertig" : ""}` : "Vorwoche noch offen"}</small>
         </Link>
-        <Link href="/daily-review" prefetch={false} className="home-cta">
+        <Link href="/daily-review" className="home-cta">
           <span>Kalender & Archiv</span>
           <small>Alle Wochen und Monate</small>
         </Link>

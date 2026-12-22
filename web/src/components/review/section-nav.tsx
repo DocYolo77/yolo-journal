@@ -53,41 +53,46 @@ export function SectionNav({
     requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
+  const outline = chapters.length > 0 && <>
+    <div className="review-progress" role="img" aria-label={`${done} von ${total} Abschnitten ausgefüllt`}>
+      <i style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
+    </div>
+    <div className="review-chips">
+      {chapters.map((chapter) => (
+        <button key={chapter.id} type="button" className="review-chip" aria-current={current === chapter.id ? "true" : undefined}
+          data-done={chapter.done ? "true" : undefined} data-auto={chapter.auto || (chapter.optional && !chapter.done) ? "true" : undefined} onClick={() => jump(chapter.id)}>
+          <span className="review-dot" aria-hidden="true" />
+          {chapter.label}
+        </button>
+      ))}
+    </div>
+  </>;
+
+  // Without phase tabs one line is enough: the chapters sit next to the buttons.
+  if (!tabs) return (
+    <nav className="review-nav" aria-label={label}>
+      <div className="review-nav-row review-nav-chapters">
+        {outline}
+        <div className="review-nav-right">{right}</div>
+      </div>
+    </nav>
+  );
   return (
     <nav className="review-nav" aria-label={label}>
       <div className="review-nav-row">
-        {tabs ? (
-          <div className="review-tabs" role="tablist" aria-label="Phasen">
-            {tabs.map((tab, index) => (
-              <button key={tab.label} type="button" role="tab" aria-selected={activeTab === index} onClick={() => onTab?.(index)}>
-                <span>{tab.label}</span>
-                {tab.total > 0 && (
-                  <small data-complete={tab.done === tab.total ? "true" : undefined}>{tab.done}/{tab.total}</small>
-                )}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <strong className="review-nav-title">{label}</strong>
-        )}
+        <div className="review-tabs" role="tablist" aria-label="Phasen">
+          {tabs.map((tab, index) => (
+            <button key={tab.label} type="button" role="tab" aria-selected={activeTab === index} onClick={() => onTab?.(index)}>
+              <span>{tab.label}</span>
+              {tab.total > 0 && (
+                <small data-complete={tab.done === tab.total ? "true" : undefined}>{tab.done}/{tab.total}</small>
+              )}
+            </button>
+          ))}
+        </div>
         <div className="review-nav-right">{right}</div>
       </div>
-      {chapters.length > 0 && (
-        <div className="review-nav-row review-nav-chapters">
-          <div className="review-progress" role="img" aria-label={`${done} von ${total} Abschnitten ausgefüllt`}>
-            <i style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
-          </div>
-          <div className="review-chips">
-            {chapters.map((chapter) => (
-              <button key={chapter.id} type="button" className="review-chip" aria-current={current === chapter.id ? "true" : undefined}
-                data-done={chapter.done ? "true" : undefined} data-auto={chapter.auto || (chapter.optional && !chapter.done) ? "true" : undefined} onClick={() => jump(chapter.id)}>
-                <span className="review-dot" aria-hidden="true" />
-                {chapter.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {outline && <div className="review-nav-row review-nav-chapters">{outline}</div>}
     </nav>
   );
 }
