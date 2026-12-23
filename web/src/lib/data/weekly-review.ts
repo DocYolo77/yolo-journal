@@ -35,7 +35,7 @@ export type WeeklyReviewData = {
   /** Ticker plan per session (daily_reviews.ticker_plan), for the slot statistics. */
   dailyPlans: Record<string, number>;
   dailyMental: { day: string; state: string | null; focus: number | null; being: string | null }[];
-  dailyLearnings: { day: string; learned: string | null; change: string | null }[];
+  dailyLearnings: { day: string; learned: string | null; change: string | null; repeat: string | null }[];
   review: WeeklyReviewRow;
   trades: WeeklyReviewTradeRow[];
   missed: WeeklyReviewMissedRow[];
@@ -173,7 +173,7 @@ export async function getWeeklyReviewData(
       supabase.from("weekly_review_missed").select("*").eq("review_id", review.id).order("sort_order"),
       supabase.from("weekly_review_demons").select("*").eq("review_id", review.id),
       supabase.from("daily_reviews")
-        .select("trade_date,plays,personal_state,focus_level,being,nlv_close,self_grade,r_value_usd,what_went_well,what_to_improve,ticker_plan,daily_review_watchlist(ticker,coverage_status,coverage_reason,note,side)").gte("trade_date", weekStart)
+        .select("trade_date,plays,personal_state,focus_level,being,nlv_close,self_grade,r_value_usd,what_went_well,what_to_improve,what_to_repeat,ticker_plan,daily_review_watchlist(ticker,coverage_status,coverage_reason,note,side)").gte("trade_date", weekStart)
         .lte("trade_date", weekEnd).order("trade_date"),
       supabase.from("weekly_reviews").select("week_start,idea_capture").in("week_start", [previousMonday, earlierMonday]),
     ]);
@@ -213,8 +213,8 @@ export async function getWeeklyReviewData(
         dailyPlans: Object.fromEntries((daily.data ?? []).filter((row) => row.ticker_plan != null).map((row) => [row.trade_date, Number(row.ticker_plan)])),
         dailyMental: (daily.data ?? []).filter((row) => row.personal_state?.trim() || row.being?.trim() || row.focus_level != null)
           .map((row) => ({ day: row.trade_date, state: row.personal_state, focus: row.focus_level, being: row.being })),
-        dailyLearnings: (daily.data ?? []).filter((row) => row.what_went_well?.trim() || row.what_to_improve?.trim())
-          .map((row) => ({ day: row.trade_date, learned: row.what_went_well, change: row.what_to_improve })),
+        dailyLearnings: (daily.data ?? []).filter((row) => row.what_went_well?.trim() || row.what_to_improve?.trim() || row.what_to_repeat?.trim())
+          .map((row) => ({ day: row.trade_date, learned: row.what_went_well, change: row.what_to_improve, repeat: row.what_to_repeat })),
         trades: (trades ?? []) as WeeklyReviewTradeRow[],
         missed: (missed ?? []) as WeeklyReviewMissedRow[],
         demons: (demons ?? []) as WeeklyReviewDemonRow[],

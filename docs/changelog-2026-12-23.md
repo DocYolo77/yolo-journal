@@ -49,3 +49,55 @@ Two migrations: `20261223000000_journal_owner.sql`, `20261223010000_watchlist_si
 - Weekly Markdown: day cell and legend `B im Bestand`, `geplant: Di Short`, short models `m5 ORB short`,
   `SVWAP Loss`.
 - Exports of days before 2026-12-18 are unchanged.
+
+---
+
+# Second round, same day — what counts as a plan
+
+Trigger: Phil's question what could still be better in content, five proposals, his "Ja bitte" (10:41).
+One migration: `20261223020000_what_to_repeat.sql`.
+
+Finding behind it: since 14.12. the trades with name **and** direction in the plan closed 0 of 10 in profit,
+and in 8 of 10 the system's own signal failed too. At the same time planned signals that held were not
+traded. The journal could not tell the two apart. Seven sessions are enough for a display, not for a rule
+change.
+
+## Plans
+
+- **Only a ticker with L or S is planned.** On a day with at least one direction the others are "nur
+  beobachtet": no question in the evening, not counted as missed. Days without any direction are unchanged.
+- **Are the plans working?** (`lib/plan-outcome.ts`) signal held or failed, and was he in it. One sentence in
+  the Daily, the panel "Gingen deine Pläne auf?" in the Weekly. No click.
+- New miss reason **"Plan aufgegeben"**, first in the list.
+- Plan gegen Tat follows the same rule ("mit Plan" / "ohne Plan") and names why a planned ticker was missed.
+
+## Gone
+
+- Weekly tiles "Selection Quality" and "Entry-Treue"; the three count tiles next to them as well, because the
+  pills below already show the same numbers.
+- Focus scale 1–5 in the Daily and in the Weekly. It stays visible where it holds a value.
+- Guardrails from 2026-12-23: only what was broken is clicked. The general guardrail note only shows where it
+  holds text.
+- "geplant" in the slots pill (it meant the ticker limit, not a planned ticker).
+
+## Closing a day
+
+- The grade comes before the last question, because the question follows it: A and B ask "Was will ich davon
+  wiederholen?" (`what_to_repeat`), C and D "Was ich ab heute ändern muss". The answer opens the next morning.
+
+## Fixed on the way
+
+- The comment under a focus habit was only as wide as the habit's name on the phone.
+- A chart inside a text paragraph of the shadowlist caused a hydration error.
+
+## Exports (format changes)
+
+- Daily Markdown and PDF: `Geplant` and `Nur beobachtet` replace `Watchlist` on days with a direction.
+  `Wiederholen` next to `Ab heute ändern`. Guardrails from 2026-12-23: the breaches, then
+  `Alle anderen Guardrails eingehalten.` or `Kein Guardrail verletzt.`, only once the day has a grade.
+- Daily `## Shadowlist` opens with `Geplante Signale: N · hielten n (dabei n) · scheiterten n (dabei n) · ohne
+  Ergebnis n` and the names. New words `nur beobachtet` and `Gehandelt ohne Plan`.
+- Weekly from KW 52: the same lines with the weekday instead of `Selection Quality` and `Entry-Treue`, status
+  `Beobachtet`, day cells in brackets, `mit Plan` / `ohne Plan`, the reason behind a missed plan.
+- Days without a direction and before 2026-12-23 export exactly as before; weeks before KW 52 only gain the
+  longer legend and the reason behind a missed ticker.

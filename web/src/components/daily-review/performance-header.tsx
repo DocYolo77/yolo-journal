@@ -16,7 +16,7 @@ function SlotPill({ tickers, plan }: { tickers: string[]; plan: number | null })
   return <span className="review-pill" data-tone={state === "plan" ? "red" : state === "guideline" ? "amber" : undefined}
     title={[tickers.length ? `Neue Ticker heute: ${tickers.join(", ")}` : "Heute kein neuer Ticker",
       plan != null ? `Plan vor der Session: ${plan}` : "Kein Ticker-Plan gesetzt", `Richtzahl ${TICKER_GUIDELINE}`].join(" · ")}>
-    Slots {tickers.length}/{limit}{plan != null ? " geplant" : ""}{note}{tickers.length ? ` · ${tickers.join(", ")}` : ""}
+    Slots {tickers.length}/{limit}{note}{tickers.length ? ` · ${tickers.join(", ")}` : ""}
   </span>;
 }
 
@@ -48,8 +48,10 @@ function RiskEntryEditor({ day, entry, onSaved, stopOnly = false }: {
   </form>;
 }
 
-export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules, plan, tickerPlan, reading, showPositions, onSaved }: {
-  snapshot: Snapshot; nlv: number | null; override: number | null; grade: string; held: number; rules: number;
+export function PerformanceHeader({ snapshot, nlv, override, grade, guardrails, breached, plan, tickerPlan, reading, showPositions, onSaved }: {
+  snapshot: Snapshot; nlv: number | null; override: number | null; grade: string;
+  /** Finished text for the pill, empty = nothing to report. */
+  guardrails: string; breached: boolean;
   plan: number | null; tickerPlan: number | null; reading: boolean; showPositions: boolean; onSaved: () => void;
 }) {
   const [heatLimit, setHeatLimit] = useState(2);
@@ -79,7 +81,7 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
         <span className="review-pill" title={snapshot.openingNlvSource === "Journal" ? "Schlusswert des vorherigen Handelstags aus dem Journal" : "IBKR-Schlusswert als Tagesbasis"}>Tagesbasis {base == null ? "—" : `${decimal.format(base)} USD · 1 % = ${decimal.format(base / 100)} USD`}</span>
         {base != null && override != null && Math.abs(override - Number((base / 100).toFixed(2))) > 0.00001 &&
           <span className="review-pill" data-tone="amber">Override für Sizing: {decimal.format(override)} USD</span>}
-        {!reading && rules > 0 && <span className="review-pill">{held}/{rules} Guardrails eingehalten</span>}
+        {!reading && guardrails && <span className="review-pill" data-tone={breached ? "red" : undefined}>{guardrails}</span>}
         {!reading && grade && <GradeChip grade={grade} />}
       </div>
     </header>

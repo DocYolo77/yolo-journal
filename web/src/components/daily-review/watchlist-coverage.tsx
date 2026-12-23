@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GrowText } from "@/components/review/grow-text";
 import { updateWatchlistTickerAction, updateWatchlistTickersAction } from "@/app/daily-review/actions";
-import type { TickerCheck } from "@/lib/daily-entry-check";
+import { signalOutcome, type TickerCheck } from "@/lib/daily-entry-check";
 import type { Pack } from "@/lib/review-package";
 import { decisionChoices, needsDecision, normalizeDecision, reasonsFor, signalFor, signalText, skipReasons, type Signal } from "@/lib/stock-coverage";
 import type { DailyReviewWatchlistRow } from "@/lib/supabase/types";
@@ -12,20 +12,24 @@ import { SidePick } from "./side-pick";
 import { RVOL_HIGH, rvolOn, rvolText } from "@/lib/rvol";
 
 type Patch = Partial<Pick<DailyReviewWatchlistRow, "coverage_status" | "coverage_reason" | "note" | "side">>;
-const hint: Record<string, string> = { Verpasst: "unbewusst ausgelassen", Skip: "bewusst ausgelassen" };
+const hint: Record<string, string> = { Verpasst: "ungewollt ausgelassen oder den Plan aufgegeben", Skip: "bewusst ausgelassen" };
 
-// Shadowlist per day: for every watchlist ticker that the system saw trigger
-// (or could not check), one decision — Verpasst (unconscious) or Skip
-// (conscious); Gehandelt comes from the fills. A reason chip and a free note
-// are optional. Tickers without a signal need nothing and sit in one line, and
-// so do tickers that were already in the book at the open. What is left can be
-// skipped for one reason with one click.
+// Shadowlist per day: for every planned ticker that the system saw trigger
+// (or could not check), one decision — Verpasst (not wanted, or the plan was
+// given up) or Skip (conscious); Gehandelt comes from the fills. A reason chip
+// and a free note are optional. Tickers without a signal need nothing and sit in
+// one line, and so do tickers that were in the book at the open or, on a day with
+// directions, only watched. What is left can be skipped for one reason with one click.
 // The answers live on the watchlist row; the weekly coverage table reads them.
-export function WatchlistCoverage({ rows, checks, charts, day, held, partial = false, onRowChange }: {
+export function WatchlistCoverage({ rows, checks, charts, day, held, watched, planText = "", partial = false, onRowChange }: {
   rows: DailyReviewWatchlistRow[];
   checks: TickerCheck[];
   /** Tickers already in the book when the session opened. */
   held: Set<string>;
+  /** Tickers without L or S on a day that has planned directions. */
+  watched: Set<string>;
+  /** How the planned signals ended, one sentence. */
+  planText?: string;
   charts: Pack["charts"];
   day: string;
   /** Import taken before the close: the day's volume is still running. */
@@ -49,12 +53,15 @@ export function WatchlistCoverage({ rows, checks, charts, day, held, partial = f
   };
   const items = rows.map((row) => {
     const signal: Signal = signalFor(checks.find((check) => check.ticker === row.ticker.trim().toUpperCase())?.status ?? "?");
-    return { row, signal, decision: normalizeDecision(row.coverage_status), held: held.has(row.ticker.trim().toUpperCase()) };
+    const ticker = row.ticker.trim().toUpperCase();
+    return { row, signal, decision: normalizeDecision(row.coverage_status), held: held.has(ticker), watched: watched.has(ticker),
+      outcome: signalOutcome(checks.find((check) => check.ticker === ticker)) };
   });
   const untouched = items.filter(({ row, signal, decision }) => signal !== "traded" && !decision && !row.note && !expanded.includes(row.id));
   const inBook = untouched.filter((item) => item.held);
-  const quiet = untouched.filter((item) => !item.held && item.signal === "none");
-  const listed = items.filter((item) => !inBook.includes(item) && !quiet.includes(item));
+  const onlyWatched = untouched.filter((item) => !item.held && item.watched);
+  const quiet = untouched.filter((item) => !item.held && !item.watched && item.signal === "none");
+  const listed = items.filter((item) => !inBook.includes(item) && !quiet.includes(item) && !onlyWatched.includes(item));
   const open = listed.filter(({ signal, decision }) => needsDecision(signal) && !decision);
   // The same answer for everything still open; every row stays correctable on its own.
   const saveAll = async (ids: string[], patch: Patch, back: Patch) => {
@@ -80,8 +87,9 @@ export function WatchlistCoverage({ rows, checks, charts, day, held, partial = f
     <div className="review-why">
       <div>
         <p className="review-field-label">Shadowlist · warum (nicht) gehandelt?</p>
-        <p className="text-sm text-muted-foreground">Verpasst = unbewusst ausgelassen · Skip = bewusst ausgelassen. Grund und Notiz sind optional, das Weekly übernimmt alles.</p>
+        <p className="text-sm text-muted-foreground">Verpasst heißt ungewollt ausgelassen oder den Plan aufgegeben, Skip heißt bewusst ausgelassen. Grund und Notiz sind optional, das Weekly übernimmt alles.</p>
       </div>
+      {planText && <p className="plan-line">{planText}</p>}
       {open.length > 1 && (
         <div className="review-why-all">
           <p>Alle {open.length} offenen auf Skip, Grund:</p>
@@ -102,14 +110,14 @@ export function WatchlistCoverage({ rows, checks, charts, day, held, partial = f
           <button type="button" className="review-link" onClick={() => { void saveAll(skipped.ids, noAnswer, { coverage_status: "Skip", coverage_reason: skipped.reason }); setSkipped(null); }}>Rückgängig</button>
         </p>
       )}
-      {listed.map(({ row, signal, decision }) => (
+      {listed.map(({ row, signal, decision, outcome, watched: offPlan }) => (
         <div key={row.id} className="review-why-row" data-open={needsDecision(signal) && !decision}>
           <div className="review-why-head">
             <span className="review-why-name">{ticker(row)}<SidePick ticker={row.ticker} side={row.side ?? null} onPick={(side) => void save(row, { side })} /></span>
-            <small data-signal={signal}>{signal === "traded" || !row.side ? signalText[signal] : signalText[signal].replace("Signal", row.side === "short" ? "Short-Signal" : "Long-Signal")}</small>
+            <small data-signal={row.side ? outcome : signal}>{!row.side ? signalText[signal] : signalText[outcome].replace("Signal", row.side === "short" ? "Short-Signal" : "Long-Signal")}</small>
             <Rvol bars={charts[row.ticker.trim().toUpperCase()]?.daily} day={day} partial={partial} />
           </div>
-          {signal === "traded" ? <span className="review-why-traded">Genommen · Details im Trades-Kapitel</span> : (
+          {signal === "traded" ? <span className="review-why-traded">Gehandelt{offPlan && <span className="review-pill" data-tone="amber">ohne Plan</span>}</span> : (
             <div className="review-why-body">
               <div className="review-why-chips" role="radiogroup" aria-label={`${row.ticker} Entscheidung`}>
                 {decisionChoices.map((choice) => (
@@ -122,7 +130,8 @@ export function WatchlistCoverage({ rows, checks, charts, day, held, partial = f
                   </button>
                 ))}
               </div>
-              {decision && <Reasons row={row} decision={decision} onPick={(reason) => void save(row, { coverage_status: decision, coverage_reason: reason })} />}
+              {/* A note without a reason is an answer too; the chips come back while the row is being edited. */}
+              {decision && (row.coverage_reason || !row.note || noting.includes(row.id)) && <Reasons row={row} decision={decision} onPick={(reason) => void save(row, { coverage_status: decision, coverage_reason: reason })} />}
               {decision && (row.note || noting.includes(row.id)
                 ? <NoteField key={row.id} row={row} onSave={(note) => void save(row, { note })} />
                 : <button type="button" className="review-link" onClick={() => setNoting((list) => [...list, row.id])} aria-label={`${row.ticker} Notiz`}>Notiz</button>)}
@@ -130,7 +139,7 @@ export function WatchlistCoverage({ rows, checks, charts, day, held, partial = f
           )}
         </div>
       ))}
-      {([["Im Bestand, nichts zu tun:", inBook], ["Ohne Signal, nichts zu tun:", quiet]] as const).map(([label, group]) => group.length > 0 && (
+      {([["Im Bestand, nichts zu tun:", inBook], ["Ohne Signal, nichts zu tun:", quiet], ["Nur beobachtet, nichts zu tun:", onlyWatched]] as const).map(([label, group]) => group.length > 0 && (
         <div key={label} className="review-why-quiet">
           <span>{label}</span>
           {group.map(({ row }) => (

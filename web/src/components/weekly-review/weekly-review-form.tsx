@@ -9,7 +9,7 @@ import { WeekSheet } from "./week-sheet";
 import { RichText } from "@/components/review/rich-text";
 import { richPreview } from "@/lib/rich-text";
 import { visualWeeklyStart } from "@/lib/review-visuals";
-import { WeeklyMentalVisuals, type DemonWeek } from "./weekly-mental-viz";
+import { WeeklyMentalVisuals, comparedWeeks, hasFocusChart, type DemonWeek } from "./weekly-mental-viz";
 import "@/components/daily-review/sand.css";
 import { gradeMeaning, readWeeklyGrade, reportGrades, writeWeeklyGrade } from "@/lib/report-grades";
 import { initialFocus, readFocus, writeFocus, type WeeklyFocus } from "@/lib/weekly-focus";
@@ -905,10 +905,11 @@ export function WeeklyReviewForm({
   const focusRead = readFocus(ideaCapture).focus;
   const plan = visual ? planFidelity(statistics?.entries ?? [], dailyWatchlists, weeklyLeadership) : null;
   const performance = visual ? weeklyPerformanceMetrics(review.week_start, statistics, dailyPerformance) : null;
-  const mentalVisuals = performance ? <WeeklyMentalVisuals week={review.week_start} daily={dailyMental} performance={performance}
-    history={demonHistory.map((row) => row.week === review.week_start
-      ? { ...row, active: Object.entries(demonState).filter(([, state]) => state.aktiv).map(([key]) => key) }
-      : row)} /> : null;
+  const demonWeeks = demonHistory.map((row) => row.week === review.week_start
+    ? { ...row, active: Object.entries(demonState).filter(([, state]) => state.aktiv).map(([key]) => key) } : row);
+  // One documented week says nothing the demon chips do not say already.
+  const mentalVisuals = performance && (hasFocusChart(dailyMental) || comparedWeeks(demonWeeks).length > 1)
+    ? <WeeklyMentalVisuals week={review.week_start} daily={dailyMental} performance={performance} history={demonWeeks} /> : null;
   const coverageProps = { data: coverage, value: weeklyLeadership, onChange: onWeeklyLeadershipChange,
     finding: hauptbefund, research: researchFragen, discretion: diskretionVsRandom ?? "",
     filename: `${review.iso_year}-W${String(review.iso_week).padStart(2, "0")}`, visual };
@@ -1095,13 +1096,14 @@ export function WeeklyReviewForm({
             </div>
           </div>
           <div className="review-two-col">
-            <Field label="Fokus der Woche (1 = Unfokussiert · 5 = Maximale Stärke, halbe Schritte erlaubt)">
+            {/* The scale is gone with the daily one (2026-12-23) and only shows where it holds a value. */}
+            {(!visual || review.fokus != null) && <Field label="Fokus der Woche (1 = Unfokussiert · 5 = Maximale Stärke, halbe Schritte erlaubt)">
               <div className="review-inline">
                 <input value={fokus} onChange={(e) => onFokusChange(e.target.value)} placeholder={focusAverage == null ? "1–5" : decimalFocus(focusAverage)} inputMode="decimal" className="w-24" />
                 {focusAverage != null && <span className="text-sm text-muted-foreground">Ø aus den Dailies {decimalFocus(focusAverage)}</span>}
                 {focusAverage != null && !fokus && <button type="button" onClick={() => onFokusChange(decimalFocus(focusAverage))}>Übernehmen</button>}
               </div>
-            </Field>
+            </Field>}
             <div>
               <span className="review-field-label">Worst Trade</span>
               <div className="review-inline">
@@ -1307,6 +1309,7 @@ export function WeeklyReviewForm({
                     <header><a className="review-link" href={`/daily-review?date=${row.day}`}>{weekdayLabel(row.day)}</a></header>
                     {row.learned && <p><strong>Gelernt · </strong>{row.learned}</p>}
                     {row.change && <p><strong>Ändern · </strong>{row.change}</p>}
+                    {row.repeat && <p><strong>Wiederholen · </strong>{row.repeat}</p>}
                   </article>
                 ))}
               </div>

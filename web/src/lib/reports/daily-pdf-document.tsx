@@ -1,13 +1,14 @@
 import { dailyFocusMarkdown, readDailyFocus } from "@/lib/daily-report-card";
 import {extras} from "@/lib/review-engine";
 import { closingLabels } from "@/lib/review-visuals";
+import { watchlistLines } from "@/lib/watchlist-side";
 /* eslint-disable jsx-a11y/alt-text -- @react-pdf/renderer's Image is a
    PDF-native primitive, not an HTML <img>; it has no `alt` prop and
    eslint-plugin-jsx-a11y can't tell the two apart. */
 import { Document, Page, View, Text, Image, StyleSheet } from "@react-pdf/renderer";
 import type { DailyReviewData } from "@/lib/data/daily-review";
 import type { ShadowlistEntry } from "@/lib/data/shadowlist";
-import { DAILY_REVIEW_GUARDRAILS, GUARDRAIL_STATUS_LABELS, TRADES_FREITEXT_CUTOVER_DATE } from "@/lib/validation/daily-review";
+import { GUARDRAIL_STATUS_LABELS, TRADES_FREITEXT_CUTOVER_DATE, guardrailRest, guardrailTitle } from "@/lib/validation/daily-review";
 
 // §5.1 — "Archivformat, unverändert im Charakter zu bisher." Same
 // @react-pdf/renderer approach as the Weekly Report PDF
@@ -82,6 +83,7 @@ export function DailyReviewPdfDocument({
   const overview = readDailyFocus(review.post_session_review).note;
   const focus = dailyFocusMarkdown(review.post_session_review);
   const closing = closingLabels(review.trade_date);
+  const rest = guardrailRest(review.trade_date, guardrails.map((g) => g.status), Boolean(review.self_grade));
 
   return (
     <Document>
@@ -94,7 +96,7 @@ export function DailyReviewPdfDocument({
           {review.r_value_usd != null ? <DetailRow label="1% in USD" value={fmt(review.r_value_usd)} /> : null}
           {review.nlv_close != null ? <DetailRow label="NLV Close" value={fmt(review.nlv_close)} /> : null}
           {review.traction_recent_trades ? <Text style={styles.paragraph}>Traktion (3/6/12 Trades): {review.traction_recent_trades}</Text> : null}
-          {watchlist.length > 0 ? <DetailRow label="Watchlist" value={watchlist.map((w) => w.ticker).join(", ")} /> : null}
+          {watchlistLines(watchlist).map(([label, text]) => <DetailRow key={label} label={label} value={text} />)}
         </Section>
 
         {review.session_plan || review.opportunity_spike ? (
@@ -185,20 +187,21 @@ export function DailyReviewPdfDocument({
         <Section title="IBKR">{activity.map((line,i)=><Text key={i} style={styles.paragraph}>{line}</Text>)}</Section>
         {extras(review).map(([label,value],i)=><Section key={i} title={label}><Text style={styles.paragraph}>{value}</Text></Section>)}
         {focus ? <Section title="Fokus"><Text style={styles.paragraph}>{focus}</Text></Section> : null}
-        {overview || review.what_went_well || review.what_went_wrong || review.what_to_improve || review.self_grade ? (
+        {overview || review.what_went_well || review.what_went_wrong || review.what_to_improve || review.what_to_repeat || review.self_grade ? (
           <Section title="Fazit">
             {overview ? <Text style={styles.paragraph}>{overview}</Text> : null}
             {review.what_went_well ? <Text style={styles.paragraph}>{closing.learned}: {review.what_went_well}</Text> : null}
             {review.what_went_wrong ? <Text style={styles.paragraph}>Nicht gut: {review.what_went_wrong}</Text> : null}
             {review.what_to_improve ? <Text style={styles.paragraph}>{closing.change}: {review.what_to_improve}</Text> : null}
+            {review.what_to_repeat ? <Text style={styles.paragraph}>{closing.repeat}: {review.what_to_repeat}</Text> : null}
             {review.self_grade ? <DetailRow label="Self Grade" value={review.self_grade} /> : null}
           </Section>
         ) : null}
 
-        {guardrails.length > 0 || review.guardrails_note ? (
+        {guardrails.length > 0 || review.guardrails_note || rest ? (
           <Section title="Guardrails">
             {guardrails.map((g) => {
-              const label = DAILY_REVIEW_GUARDRAILS.find((d) => d.key === g.guardrail_key)?.label ?? g.guardrail_key;
+              const label = guardrailTitle(g.guardrail_key, review.trade_date);
               return (
                 <DetailRow
                   key={g.id}
@@ -207,6 +210,7 @@ export function DailyReviewPdfDocument({
                 />
               );
             })}
+            {rest ? <Text style={styles.paragraph}>{rest}</Text> : null}
             {review.guardrails_note ? <Text style={styles.paragraph}>{review.guardrails_note}</Text> : null}
           </Section>
         ) : null}

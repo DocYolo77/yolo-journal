@@ -1,8 +1,9 @@
 import { inUsd } from "@/lib/review-visuals";
-import type { PlanFidelity, PlanGroup } from "@/lib/plan-fidelity";
+import { missedText, type PlanFidelity, type PlanGroup } from "@/lib/plan-fidelity";
 
 // Two rows of dots, one per entry: green closed as a win, red as a loss,
-// outlined still open. Planned = the ticker was on that day's watchlist.
+// outlined still open. Planned = the ticker had L or S that day; on days without
+// any direction the whole watchlist counts.
 function Row({ label, data }: { label: string; data: PlanGroup }) {
   return (
     <div className="plan-row">
@@ -25,9 +26,9 @@ export function PlanVersusAction({ data }: { data: PlanFidelity | null }) {
   return (
     <div className="plan-panel">
       <h3>Plan gegen Tat</h3>
-      <Row label="Auf der Tagesliste" data={data.planned} />
-      <Row label="Nicht auf der Liste" data={data.unplanned} />
-      {data.missed.length > 0 && <div className="plan-row"><strong>Geplant und verpasst</strong><span className="plan-missed">{data.missed.join(", ")}</span></div>}
+      <Row label={data.byDirection ? "Mit Plan" : "Auf der Tagesliste"} data={data.planned} />
+      <Row label={data.byDirection ? "Ohne Plan" : "Nicht auf der Liste"} data={data.unplanned} />
+      {data.missed.length > 0 && <div className="plan-row"><strong>Geplant und verpasst</strong><span className="plan-missed">{missedText(data)}</span></div>}
       <p>{openCount > 0 ? "Umrandete Punkte sind noch offen und nicht im Betrag enthalten. " : ""}Eine Woche ist eine kleine Stichprobe.</p>
     </div>
   );

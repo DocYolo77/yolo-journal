@@ -32,6 +32,20 @@ export const GUARDRAIL_STATUS_LABELS: Record<DailyReviewGuardrailStatus, string>
 };
 
 export const GUARDRAIL_STATUS_ORDER: DailyReviewGuardrailStatus[] = ["held", "broken", "override", "na"];
+/** From this day on only breaches are clicked: three of four rules stood on
+ *  "Eingehalten" every single day and said nothing. No row = kept. */
+export const GUARDRAIL_BREACH_START = "2026-12-23";
+export const GUARDRAIL_BREACHES: DailyReviewGuardrailStatus[] = ["broken", "override"];
+/** "Risk-Limit eingehalten: Verletzt" contradicts itself, so breach days drop the word. */
+export function guardrailTitle(key: string, day: string): string {
+  const label = DAILY_REVIEW_GUARDRAILS.find((rule) => rule.key === key)?.label ?? key;
+  return day >= GUARDRAIL_BREACH_START ? label.replace(/ eingehalten$/, "") : label;
+}
+/** The unclicked rest in one line, so the exports never leave it open. Only for finished days. */
+export function guardrailRest(day: string, statuses: DailyReviewGuardrailStatus[], graded: boolean): string | null {
+  if (day < GUARDRAIL_BREACH_START || !graded) return null;
+  return statuses.some((status) => GUARDRAIL_BREACHES.includes(status)) ? "Alle anderen Guardrails eingehalten." : "Kein Guardrail verletzt.";
+}
 
 /**
  * Trade cards on this trade_date or earlier keep the "legacy" three-
@@ -77,6 +91,7 @@ export const SHADOW_TEXTS = {
   whatWentWell: "Nicht nur Ergebnisse — auch Dinge, die du gelassen hast. Welche Regel hat gehalten, obwohl sie unbequem war?",
   whatWentWrong: "Wo bist du vom Plan abgewichen, und war die Abweichung bewusst? Welcher Fehler ist eine Wiederholung?",
   whatToImprove: "Eine Sache. Konkret genug, dass sie morgen prüfbar ist.",
+  whatToRepeat: "Eine Sache, die heute getragen hat. Konkret genug, dass du sie morgen wieder tun kannst.",
   postSessionReview: "Allgemeine Gedankengänge zur Session — frei, unstrukturiert, bevor es in die drei festen Fazit-Felder geht.",
   guardrailsNote:
     "Limit, Risiko, Quelle, Stops — was hat gehalten, was nicht? Bewusster Override zählt als eingehalten, wenn er als solcher deklariert ist.",

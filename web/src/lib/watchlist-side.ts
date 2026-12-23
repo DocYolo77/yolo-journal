@@ -3,6 +3,24 @@ export type Side = "long" | "short";
 export const sideLabel: Record<Side, string> = { long: "Long", short: "Short" };
 export const asSide = (value: string | null | undefined): Side | null => value === "long" || value === "short" ? value : null;
 
+/** Tickers that were only watched: on a day with at least one planned direction,
+ *  every ticker without L or S. A day without any direction (all days before
+ *  2026-12-23, or a morning without a click) keeps its whole list as the plan. */
+export function watchedOnly(rows: { ticker: string; side?: Side | null }[]): Set<string> {
+  return rows.some((row) => row.side)
+    ? new Set(rows.filter((row) => !row.side).map((row) => row.ticker.trim().toUpperCase())) : new Set();
+}
+
+/** The day's list for the exports: the plan and, apart from it, what was only watched. */
+export function watchlistLines<Row extends { ticker: string; side?: Side | null }>(rows: Row[],
+  name = (row: Row) => row.side ? `${row.ticker} (${sideLabel[row.side]})` : row.ticker): [label: string, text: string][] {
+  const watched = watchedOnly(rows);
+  const isWatched = (row: Row) => watched.has(row.ticker.trim().toUpperCase());
+  const list = (part: Row[]) => part.map(name).join(", ");
+  return ([[watched.size ? "Geplant" : "Watchlist", list(rows.filter((row) => !isWatched(row)))], ["Nur beobachtet", list(rows.filter(isWatched))]] as [string, string][])
+    .filter(([, text]) => text);
+}
+
 /**
  * Directions the trader already wrote into his plan, so they need no click per
  * ticker. A line counts when it names watchlist tickers and exactly one of

@@ -3,7 +3,7 @@ import {extras} from "@/lib/review-engine";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { isSessionDay, shiftTradeDate } from "@/lib/trade-date";
 import { closingLabels } from "@/lib/review-visuals";
-import { sideLabel } from "@/lib/watchlist-side";
+import { watchlistLines } from "@/lib/watchlist-side";
 import type {
   DailyReviewRow,
   DailyReviewWatchlistRow,
@@ -11,7 +11,8 @@ import type {
   DailyReviewGuardrailRow,
   DailyReviewGuardrailStatus,
 } from "@/lib/supabase/types";
-import { DAILY_REVIEW_GUARDRAILS, GUARDRAIL_STATUS_LABELS, TRADES_FREITEXT_CUTOVER_DATE } from "@/lib/validation/daily-review";
+import { GUARDRAIL_STATUS_LABELS, TRADES_FREITEXT_CUTOVER_DATE, guardrailRest, guardrailTitle } from "@/lib/validation/daily-review";
+import { isGoodDay } from "@/lib/report-grades";
 
 // v2 Daily Review data layer — a pure capture tool. Every function here
 // stores or retrieves inputs; none of them judge, enforce, or compute.
@@ -142,14 +143,22 @@ export async function getDailyReviewData(
 const nothingToChange = (text: string) => /^(nichts|nix|nein|keine|passt|[-–—]+)[\s.!]*$/i.test(text)
   || /^(es gibt\s+|heute\s+)?(keine|kein|nichts|nix)\s+(\p{L}+\s+){0,2}(ge|ver)?(änder|anpass|verbesser)/iu.test(text);
 
-/** "Was ich ab heute ändern muss" of the last reviewed session, shown the next morning. */
-export async function getCarriedChange(tradeDate: string): Promise<{ day: string; text: string } | null> {
-  const { data } = await getSupabaseAdmin().from("daily_reviews").select("trade_date,what_to_improve")
-    .lt("trade_date", tradeDate).gte("trade_date", shiftTradeDate(tradeDate, -10)).not("what_to_improve", "is", null)
+export type CarriedSentence = { day: string; text: string; kind: "change" | "repeat" };
+
+/** The closing answer of the last reviewed session, shown the next morning: what to
+ *  repeat after an A or B day, what to change after the others. */
+export async function getCarriedSentence(tradeDate: string): Promise<CarriedSentence | null> {
+  const { data } = await getSupabaseAdmin().from("daily_reviews").select("trade_date,self_grade,what_to_improve,what_to_repeat")
+    .lt("trade_date", tradeDate).gte("trade_date", shiftTradeDate(tradeDate, -10))
+    .or("what_to_improve.not.is.null,what_to_repeat.not.is.null")
     .order("trade_date", { ascending: false }).limit(5);
-  const row = (data ?? []).find((item) => item.what_to_improve?.trim());
-  const text = row?.what_to_improve.trim() ?? "";
-  return row && !nothingToChange(text) ? { day: row.trade_date, text } : null;
+  const row = (data ?? []).find((item) => item.what_to_improve?.trim() || item.what_to_repeat?.trim());
+  if (!row) return null;
+  const answers = ([["change", row.what_to_improve], ["repeat", row.what_to_repeat]] as const)
+    .map(([kind, text]) => ({ day: row.trade_date as string, kind, text: (text ?? "").trim() }))
+    .filter(({ text }) => text && !nothingToChange(text));
+  if (isGoodDay(row.self_grade)) answers.reverse();
+  return answers[0] ?? null;
 }
 
 export type DailyReviewFieldPatch = Partial<
@@ -174,6 +183,7 @@ export type DailyReviewFieldPatch = Partial<
     | "what_went_well"
     | "what_went_wrong"
     | "what_to_improve"
+    | "what_to_repeat"
     | "post_session_review"
     | "guardrails_note"
     | "session_plan"
@@ -429,7 +439,7 @@ export function buildMarkdownExport(data: DailyReviewData): string {
   if (review.nlv_close !== null) riskLines.push(`- NLV Close: ${plainNumber(review.nlv_close)} USD`);
   if (review.traction_recent_trades) riskLines.push(`- Traktion (3/6/12 Trades): ${review.traction_recent_trades}`);
   if (review.ticker_plan != null) riskLines.push(`- Ticker-Plan heute: max. ${review.ticker_plan} (Richtzahl 3)`);
-  if (watchlist.length > 0) riskLines.push(`- Watchlist: ${watchlist.map((w) => w.side ? `${w.ticker} (${sideLabel[w.side]})` : w.ticker).join(", ")}`);
+  riskLines.push(...watchlistLines(watchlist).map(([label, text]) => `- ${label}: ${text}`));
   const takenTickers = watchlist.filter((w) => w.taken);
   if (takenTickers.length > 0) riskLines.push(`- Genommen: ${takenTickers.map((w) => w.ticker).join(", ")}`);
   if (riskLines.length > 0) lines.push("## Risk Assessment", ...riskLines);
@@ -476,17 +486,19 @@ export function buildMarkdownExport(data: DailyReviewData): string {
   if (review.what_went_well) fazitLines.push(`**${closing.learned}:** ${review.what_went_well}`);
   if (review.what_went_wrong) fazitLines.push(`**Nicht gut:** ${review.what_went_wrong}`);
   if (review.what_to_improve) fazitLines.push(`**${closing.change}:** ${review.what_to_improve}`);
+  if (review.what_to_repeat) fazitLines.push(`**${closing.repeat}:** ${review.what_to_repeat}`);
   if (review.self_grade) fazitLines.push(`**Self Grade:** ${review.self_grade}`);
   if (fazitLines.length > 0) lines.push("## Fazit", ...fazitLines);
 
   const guardrailLines = guardrails.map((g) => {
-    const label = DAILY_REVIEW_GUARDRAILS.find((d) => d.key === g.guardrail_key)?.label ?? g.guardrail_key;
+    const label = guardrailTitle(g.guardrail_key, review.trade_date);
     const statusLabel = GUARDRAIL_STATUS_LABELS[g.status];
     const noteSuffix = g.note ? ` — ${g.note}` : "";
     return `- ${label}: ${statusLabel}${noteSuffix}`;
   });
-  if (guardrailLines.length > 0 || review.guardrails_note) {
-    lines.push("## Guardrails", ...guardrailLines);
+  const rest = guardrailRest(review.trade_date, guardrails.map((g) => g.status), Boolean(review.self_grade));
+  if (guardrailLines.length > 0 || review.guardrails_note || rest) {
+    lines.push("## Guardrails", ...guardrailLines, ...(rest ? [rest] : []));
     if (review.guardrails_note) lines.push(review.guardrails_note);
   }
 

@@ -4,7 +4,7 @@ import { DailyReviewForm } from "@/components/daily-review/daily-review-form";
 import { DailyReviewOverview } from "@/components/daily-review/daily-review-overview";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { initialFocus, readFocus } from "@/lib/weekly-focus";
-import { getCarriedChange, getDailyReviewData, getFieldSuggestions } from "@/lib/data/daily-review";
+import { getCarriedSentence, getDailyReviewData, getFieldSuggestions } from "@/lib/data/daily-review";
 import { getReviewSeconds } from "@/lib/data/review-time";
 import { hasReviewPackage } from "@/lib/data/review-package-status";
 import { broker } from "./feeds";
@@ -54,7 +54,7 @@ export default async function DailyReviewPage({ searchParams }: {
     getSupabaseAdmin().from("weekly_reviews").select("week_start,idea_capture")
       .in("week_start", [weekStart, pastWeek, olderWeek]),
     getReviewSeconds(tradeDate, "daily"),
-    getCarriedChange(tradeDate),
+    getCarriedSentence(tradeDate),
     hasReviewPackage(tradeDate).catch(() => true),
   ]);
 

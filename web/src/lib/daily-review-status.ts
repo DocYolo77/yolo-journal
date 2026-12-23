@@ -25,7 +25,7 @@ export function getDailyReviewStatus(review: ReviewContent, date: string) {
     review.market_context, review.reminders, review.primary_goal, intradayMarkdown(review.intraday_note),
     review.doing, review.being, review.coach, review.traction_recent_trades,
     review.personal_state, review.session_plan, review.opportunity_spike,
-    review.what_went_well, review.what_went_wrong, review.what_to_improve,
+    review.what_went_well, review.what_went_wrong, review.what_to_improve, review.what_to_repeat,
     readDailyFocus(review.post_session_review).note, dailyFocusMarkdown(review.post_session_review), review.guardrails_note, review.portfolio_management,
     review.trades_notes, review.self_grade,
   ].some(hasText) ||
@@ -36,7 +36,7 @@ export function getDailyReviewStatus(review: ReviewContent, date: string) {
 
   const missing = [];
   if (!hasText(review.self_grade)) missing.push("Tagesnote");
-  if (!hasText(readDailyFocus(review.post_session_review).note) && !(hasText(review.what_went_well) && hasText(review.what_to_improve))) {
+  if (!hasText(readDailyFocus(review.post_session_review).note) && !(hasText(review.what_went_well) && (hasText(review.what_to_improve) || hasText(review.what_to_repeat)))) {
     missing.push("Tagesfazit");
   }
   if (date >= "2026-12-16" && !hasCommentedPlay) {
