@@ -20,7 +20,7 @@ The journal is feature-complete for the live phase that starts on 2027-01-01. Fr
   reject it. Proposals that only add are the wrong default.
 - Allowed without a new decision: bug fixes, robustness of the data feeding, speed, and removing
   redundancy.
-- **Daily** (visual layout): Risiko & Watchlist (incl. ticker plan) · Traktion & Equity (auto) ·
+- **Daily** (visual layout): Traktion & Equity (auto) · Portfolio (auto, until the import) · Risiko & Watchlist (incl. ticker plan) ·
   Premarket Plan · Morning Temperature · Intraday Report Card (optional) · Trades & Portfolio ·
   Easiest Money · Fokus & Guardrails · Abschluss & Note (Gesamtfazit as a free stream of thought, Note,
   Gelernt, one question that follows the grade, Being) ·
@@ -114,7 +114,7 @@ breaking changes and record them in the changelog.
   change.
 - `lib/portfolio.ts` (`portfolioOf`) + `components/daily-review/portfolio-list.tsx`: **the open positions, one
   list everywhere**: day sheet after the trades, performance panel in every edit phase, and before the day's
-  import as the first Premarket chapter with the state of the previous session (`snapshot.before`). "gesichert" =
+  import as a Premarket chapter below "Traktion & Equity" with the state of the previous session (`snapshot.before`). "gesichert" =
   stop at the entry or better; "unter/über Initialstop" = stop further away than at the entry.
 - `lib/rvol.ts`: RVOL = session volume ÷ average volume of the previous 50 sessions (daily).
   ≥ 1.5 is elevated: green/red volume bars on the daily replay, pill in the Daily shadowlist,
