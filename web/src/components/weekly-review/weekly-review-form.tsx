@@ -5,7 +5,9 @@ import { weeklyPerformanceMarkdown, weeklyPerformanceMetrics, type WeeklyStatist
 import { coverageMarkdown, type CoverageData } from "@/lib/stock-coverage";
 import { StockCoverage } from "./stock-coverage";
 import { GradeLegend } from "@/components/daily-review/grade-legend";
-import { GradeChip, ReviewReading, type ReadingGroup } from "@/components/daily-review/review-reading";
+import { WeekSheet } from "./week-sheet";
+import { RichText } from "@/components/review/rich-text";
+import { richPreview } from "@/lib/rich-text";
 import { visualWeeklyStart } from "@/lib/review-visuals";
 import { WeeklyMentalVisuals, type DemonWeek } from "./weekly-mental-viz";
 import "@/components/daily-review/sand.css";
@@ -19,12 +21,10 @@ import { Replay } from "@/components/daily-review/replay";
 import { joinWeeklyTradeNotes, splitWeeklyTradeNotes } from "@/lib/weekly-trade-notes";
 import { berlinTime, eastern } from "@/lib/review-engine";
 import type { WeeklyChart, WeeklyEntry } from "./weekly-charts";
-import { WeeklyCharts } from "./weekly-charts";
 import { StudyChart } from "./study-chart";
 import { GrowText } from "@/components/review/grow-text";
 import { TRADE_GRADE_DIMENSIONS, requiredGradeFields, type TradeGradeField } from "@/lib/trade-grades";
 import { TradeReview } from "./trade-review";
-import { PlanVersusAction } from "./plan-versus-action";
 import { planFidelity, planFidelityLines } from "@/lib/plan-fidelity";
 import { Chapter } from "@/components/review/chapter";
 import { SectionNav } from "@/components/review/section-nav";
@@ -912,39 +912,30 @@ export function WeeklyReviewForm({
   const coverageProps = { data: coverage, value: weeklyLeadership, onChange: onWeeklyLeadershipChange,
     finding: hauptbefund, research: researchFragen, discretion: diskretionVsRandom ?? "",
     filename: `${review.iso_year}-W${String(review.iso_week).padStart(2, "0")}`, visual };
-  const readingGroups: ReadingGroup[] = [
-    { title: "Marktumgebung", id: "weekly-block-2", content: regime ? <span className="review-pill">{regime}</span> : undefined,
-      fields: [["Kommentar zum Wochenverlauf", satzDerWoche], ["Leadership", leadership], ["Bias-Wechsel", biasFlipText]] },
-    { title: "Mentaler Zustand & Demon Finder", id: "weekly-block-3",
-      content: <>{fokus && <span className="review-pill">Fokus {fokus}/5</span>}{mentalVisuals}</>,
-      fields: [["Mentales", mentalText], ["Muster", mentalTags.join(" · ")], ...WEEKLY_DEMON_ITEMS
-        .filter((item) => demonState[item.key]?.aktiv || demonState[item.key]?.text).map((item) =>
-          [item.label, demonState[item.key]?.text || "Beobachtet"] as const),
-      ...dailyMental.map((row) => [row.day, [row.focus == null ? "" : `Fokus ${row.focus}/5`, row.state, row.being].filter(Boolean).join("\n")] as const)] },
-    { title: "Trade-Karten", id: "weekly-block-4", fields: [],
-      content: trades.length ? <div className="review-read-trades"><PlanVersusAction data={plan} />{charts?.length ? <WeeklyCharts charts={charts} /> : null}{trades.map((trade) =>
-        <details key={trade.id}><summary>{trade.ticker} · {trade.seite}</summary>
-          <div className="review-inline">{TRADE_GRADE_DIMENSIONS.map(({ field, label }) =>
-            trade[field] && <span key={field}>{label} <GradeChip grade={trade[field]!} /></span>)}</div>
-          <p>{[trade.setup, trade.trigger_tactic, trade.verlauf, trade.prozess_vs_ergebnis].filter(Boolean).join("\n\n")}</p>
-        </details>)}</div> : undefined },
-    { title: "Stock Selection & Coverage", id: "weekly-block-5", content: <StockCoverage {...coverageProps} reading />, fields: [
-      ["Hauptbefund", hauptbefund], ["Research", researchFragen], ["Wochen-Watchlist", coverage.watchlist.join(", ")],
-      ["Gehandelt", coverage.traded.join(", ")], ["Shadowlist", coverage.shadowlist.join(", ")],
-    ] },
-    { title: "Studien der Woche", id: "weekly-block-6", fields: [
-      ...studies.map((study) => [study.ticker, study.note] as const),
-      ...missed.map((item) => [item.ticker, item.text] as const),
-      [goodTradeTicker ? `Bester eigener Trade · ${goodTradeTicker}` : "Bester eigener Trade", goodTradeText],
-      ["Was will ich visuell internalisieren?", gemeinsameEigenschaften],
-    ] },
-    { title: "Fokus", id: "weekly-block-Fokus", fields: [["Gelernt", focusRead?.learned], ["Was ich ändere", focusRead?.changes]],
-      content: focusRead?.habits.some((row) => row.behavior) ? <ul className="review-focus-read">{focusRead.habits.filter((row) => row.behavior).map((row, i) =>
-        <li key={i}><strong>{row.behavior}</strong> {row.grade && <GradeChip grade={row.grade} />} {row.reflection} {row.decision}</li>)}</ul> : undefined },
-    { title: "Rollen & Self Grade", id: "weekly-block-8", fields: [
-      ["Stockpicker", rolleStockpickerText], ["Allocator", rolleAllocatorText], ["Operator", rolleOperatorText], ["Begründung", weeklyGrade.note],
-    ], content: weeklyGrade.grade ? <GradeChip grade={weeklyGrade.grade} /> : undefined },
-    { title: "AI-Coaching-Fazit", id: "weekly-coach", fields: [["Fazit", coach]] },
+  // Finished weeks read as one sheet; trades and coverage are the same views as in edit mode, without inputs.
+  const sheet = () => <WeekSheet
+    grade={weeklyGrade.grade} reason={weeklyGrade.note} focus={focusRead}
+    regime={regime} biasFlip={biasFlip} biasFlipText={biasFlipText} course={satzDerWoche} leadership={leadership}
+    problems={editableFields[0].editable} mental={editableFields[1].editable} focusLevel={fokus} tags={mentalTags}
+    demons={WEEKLY_DEMON_ITEMS.filter((item) => demonState[item.key]?.aktiv || demonState[item.key]?.text)
+      .map((item) => ({ label: item.label, text: demonState[item.key]?.text ?? "" }))}
+    worst={{ ticker: worstTradeTicker, text: editableFields[3].editable }} repeated={wiederholung} repeatedText={wiederholungText}
+    best={{ ticker: goodTradeTicker, text: editableFields[4].editable }} studies={studies} ownStudies={missed} internalize={editableFields[2].editable}
+    finding={hauptbefund} research={researchFragen}
+    roles={[{ label: "Stockpicker", text: rolleStockpickerText }, { label: "Allocator", text: rolleAllocatorText }, { label: "Operator", text: rolleOperatorText }]}
+    daily={dailyMental} coach={coach}
+    trades={entries.length ? <><h2>Trades</h2><TradeReview reading entries={entries} charts={charts ?? []} trades={trades}
+      stats={statistics?.entries ?? []} plan={plan} weekStart={review.week_start} onGrade={handleGrade} renderChart={renderEntryChart} renderNotes={renderEntryText} /></> : null}
+    coverage={coverage.watchlist.length ? <StockCoverage {...coverageProps} reading /> : null}
+    mentalChart={mentalVisuals}
+  />;
+  const sheetParts = [
+    { id: "week-fazit", label: "Fazit" },
+    ...(regime || satzDerWoche.trim() ? [{ id: "week-market", label: "Markt" }] : []),
+    ...(goodTradeText.trim() || studies.length || missed.some((item) => item.text?.trim()) ? [{ id: "week-studies", label: "Studien" }] : []),
+    ...(coach.trim() ? [{ id: "week-coach", label: "Coaching" }] : []),
+    ...(entries.length ? [{ id: "week-trades", label: "Trades" }] : []),
+    ...(coverage.watchlist.length ? [{ id: "week-selection", label: "Stock Selection" }] : []),
   ];
   function handleGrade(id: string, field: TradeGradeField, value: string) {
     const patch = { [field]: value || null } as Partial<WeeklyReviewTradeRow>;
@@ -987,7 +978,7 @@ export function WeeklyReviewForm({
     { id: "weekly-block-8", label: visual ? "Self-Grade" : "Rollen & Note", done: Boolean(weeklyGrade.grade),
       summary: weeklyGrade.grade ? `Note ${weeklyGrade.grade}${weeklyGrade.note ? " · " + clip(weeklyGrade.note, 80) : ""}` : undefined },
     ...(visual ? [{ id: "weekly-coach", label: "AI-Coaching-Fazit", optional: true, done: Boolean(coach.trim()),
-      summary: clip(coach) || "Optional · separates Coaching einfügen" }] : []),
+      summary: coach.trim() ? clip(richPreview(coach)) : "Optional · separates Coaching einfügen" }] : []),
   ];
   const chapter = (id: string) => {
     const index = chapterList.findIndex((item) => item.id === id);
@@ -1002,7 +993,8 @@ export function WeeklyReviewForm({
       <div className={visual ? "sand-review review-v2 weekly-visual" : "sand-review"}>
         <SectionNav
           label="Abschnitte im Weekly Review"
-          chapters={reading ? [] : chapterList.map(({ id, label, done, auto, optional }) => ({ id, label, done, auto, optional }))}
+          plain={reading}
+          chapters={reading ? sheetParts : chapterList.map(({ id, label, done, auto, optional }) => ({ id, label, done, auto, optional }))}
           right={<>
             <SaveStatusIndicator status={saveStatusState.status} error={saveStatusState.error} />
             {visual && <ReviewTimer day={review.week_start} area="weekly" initialSeconds={reviewSeconds} />}
@@ -1016,7 +1008,7 @@ export function WeeklyReviewForm({
           {historical("source", "Originalquelle und weitere Archivnotizen")}
         </Block>
 
-        {reading && <ReviewReading groups={readingGroups} />}
+        {reading && sheet()}
         <div hidden={reading}>
         <Block title={visual ? "Marktumgebung" : "2 · Marktumgebung"} {...chapter("weekly-block-2")}>
           {historical("market", "Marktumfeld aus dem Archiv")}
@@ -1429,6 +1421,15 @@ export function WeeklyReviewForm({
       <summary>Notizen zum Trade</summary>
       <WeeklyTradeCard key={trade.id} trade={trade} tickerSuggestions={tickerSuggestions} onUpdate={handleUpdateTradeCard} compact />
     </details> : null;
+  }
+
+  // The same notes in the reading view: text instead of fields, nothing if empty.
+  function renderEntryText(entry: WeeklyEntry) {
+    const trade = trades.find((item) => item.id === entry.id);
+    const { recap, assessment } = splitWeeklyTradeNotes(trade?.verlauf ?? null);
+    const notes = [["Beurteilung mit Abstand", assessment], ["Setup", trade?.setup], ["Trigger", trade?.trigger_tactic], ["Prozess und Ergebnis", trade?.prozess_vs_ergebnis], ["Verlauf", recap]]
+      .filter((note): note is [string, string] => Boolean(note[1]?.trim()));
+    return notes.length ? <div className="deck-notes sheet-pair">{notes.map(([label, text]) => <div key={label} className="sheet-note"><h3>{label}</h3><RichText text={text} /></div>)}</div> : null;
   }
 
   // Weeks before the visual layout keep chart and full card in one block.

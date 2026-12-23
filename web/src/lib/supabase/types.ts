@@ -237,6 +237,8 @@ export type DailyReviewWatchlistRow = {
    *  normalizeDecision) and its optional reason; the free text goes to `note`. */
   coverage_status: string | null;
   coverage_reason: string | null;
+  /** 20261223010000: planned direction, one click premarket; null = none set. */
+  side: "long" | "short" | null;
 
   created_at: string;
   updated_at: string;

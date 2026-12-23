@@ -1,5 +1,6 @@
 import { dailyFocusMarkdown, readDailyFocus } from "@/lib/daily-report-card";
 import {extras} from "@/lib/review-engine";
+import { closingLabels } from "@/lib/review-visuals";
 /* eslint-disable jsx-a11y/alt-text -- @react-pdf/renderer's Image is a
    PDF-native primitive, not an HTML <img>; it has no `alt` prop and
    eslint-plugin-jsx-a11y can't tell the two apart. */
@@ -80,6 +81,7 @@ export function DailyReviewPdfDocument({
   const { review, watchlist, trades, guardrails } = data;
   const overview = readDailyFocus(review.post_session_review).note;
   const focus = dailyFocusMarkdown(review.post_session_review);
+  const closing = closingLabels(review.trade_date);
 
   return (
     <Document>
@@ -186,9 +188,9 @@ export function DailyReviewPdfDocument({
         {overview || review.what_went_well || review.what_went_wrong || review.what_to_improve || review.self_grade ? (
           <Section title="Fazit">
             {overview ? <Text style={styles.paragraph}>{overview}</Text> : null}
-            {review.what_went_well ? <Text style={styles.paragraph}>Gut: {review.what_went_well}</Text> : null}
+            {review.what_went_well ? <Text style={styles.paragraph}>{closing.learned}: {review.what_went_well}</Text> : null}
             {review.what_went_wrong ? <Text style={styles.paragraph}>Nicht gut: {review.what_went_wrong}</Text> : null}
-            {review.what_to_improve ? <Text style={styles.paragraph}>Besser: {review.what_to_improve}</Text> : null}
+            {review.what_to_improve ? <Text style={styles.paragraph}>{closing.change}: {review.what_to_improve}</Text> : null}
             {review.self_grade ? <DetailRow label="Self Grade" value={review.self_grade} /> : null}
           </Section>
         ) : null}

@@ -64,7 +64,9 @@ function GradeOverview({ trades }: { trades: WeeklyReviewTradeRow[] }) {
 // The weekly trade review has two views: "Bewerten" shows one trade at a time
 // (trade-deck.tsx), "Übersicht" the whole week. An ungraded trade shows no R
 // anywhere in this chapter.
-export function TradeReview({ entries, charts, trades, stats, plan, weekStart, onGrade, renderChart, renderNotes }: {
+export function TradeReview({ entries, charts, trades, stats, plan, weekStart, onGrade, renderChart, renderNotes, reading = false }: {
+  /** Finished week: the overview first, a trade opens as a card without inputs. */
+  reading?: boolean;
   entries: WeeklyEntry[];
   weekStart: string;
   charts: WeeklyChart[];
@@ -83,22 +85,29 @@ export function TradeReview({ entries, charts, trades, stats, plan, weekStart, o
   const isRated = (row: TradeRow) => row.rated >= required.length;
   const ratedCount = rows.filter(isRated).length;
   const [index, setIndex] = useState(() => Math.max(0, rows.findIndex((row) => !isRated(row))));
-  const [view, setView] = useState<"deck" | "week">(() => rows.some((row) => !isRated(row)) ? "deck" : "week");
+  const [view, setView] = useState<"deck" | "week">(() => !reading && rows.some((row) => !isRated(row)) ? "deck" : "week");
   const [byR, setByR] = useState(true);
+  const [all, setAll] = useState(!reading);
   // Sorted by R, ungraded trades go last: their order must not give away the result.
   const listed = byR ? [...rows].sort((a, b) => Number(isRated(b)) - Number(isRated(a)) || (isRated(a) ? (b.stat?.r ?? -Infinity) - (a.stat?.r ?? -Infinity) : 0)) : rows;
+
+  // Reading a finished week: the four best and the four worst tell the story.
+  const withR = listed.filter((row) => isRated(row) && row.stat?.r != null);
+  const extremes = !all && byR && withR.length > 8 ? [...withR.slice(0, 4), ...withR.slice(-4)] : null;
+  const shown = extremes ?? listed;
 
   return (
     <div className="review-gallery-wrap">
       <div className="review-gallery-bar">
-        <div className="review-segmented" role="group" aria-label="Ansicht">
-          <button type="button" aria-pressed={view === "deck"} onClick={() => setView("deck")}>Bewerten</button>
-          <button type="button" aria-pressed={view === "week"} onClick={() => setView("week")}>Übersicht</button>
-        </div>
+        {reading ? view === "deck" && <button type="button" onClick={() => setView("week")}>Zurück zur Übersicht</button>
+          : <div className="review-segmented" role="group" aria-label="Ansicht">
+            <button type="button" aria-pressed={view === "deck"} onClick={() => setView("deck")}>Bewerten</button>
+            <button type="button" aria-pressed={view === "week"} onClick={() => setView("week")}>Übersicht</button>
+          </div>}
         <span className="review-gallery-count">{ratedCount} von {rows.length} Trades bewertet</span>
       </div>
       {view === "deck" ? (
-        <TradeDeck rows={rows} index={Math.min(index, rows.length - 1)} onIndex={setIndex} required={required} onGrade={onGrade}
+        <TradeDeck reading={reading} rows={rows} index={Math.min(index, rows.length - 1)} onIndex={setIndex} required={required} onGrade={onGrade}
           onFinish={() => setView("week")} renderChart={(row, exits) => renderChart(row.entry, exits)} renderNotes={(row) => renderNotes(row.entry)} />
       ) : (
         <>
@@ -107,14 +116,15 @@ export function TradeReview({ entries, charts, trades, stats, plan, weekStart, o
             <GradeOverview trades={trades} />
           </div>
           <div className="review-gallery-bar">
-            <h3 className="review-subhead">Alle Trades</h3>
+            <h3 className="review-subhead">{extremes ? "Die vier besten und die vier schlechtesten" : "Alle Trades"}</h3>
             <div className="review-segmented" role="group" aria-label="Sortierung">
               <button type="button" aria-pressed={byR} onClick={() => setByR(true)}>Nach R</button>
               <button type="button" aria-pressed={!byR} onClick={() => setByR(false)}>Nach Zeit</button>
             </div>
+            {extremes && <button type="button" className="review-link" onClick={() => setAll(true)}>Alle {rows.length} zeigen</button>}
           </div>
           <div className="review-gallery">
-            {listed.map((row) => {
+            {shown.map((row) => {
               const { entry, stat, trade } = row;
               const r = isRated(row) ? stat?.r ?? null : null;
               const chart = charts.find((item) => item.day === entry.day && item.ticker === entry.ticker)?.chart;

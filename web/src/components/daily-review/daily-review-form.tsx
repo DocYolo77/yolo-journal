@@ -5,12 +5,17 @@ import { GrowText } from "@/components/review/grow-text";
 import { ShadowlistStoryButton } from "./shadowlist-story-button";
 import { broker } from "@/app/daily-review/feeds";
 import { exportDaily } from "@/app/daily-review/actions";
-import { berlinTime, compute, extras, fields, eastern, floatingPerformance, type Snapshot } from "@/lib/review-engine";
-import { intradayMarkdown, readDailyFocus, writeDailyFocus } from "@/lib/daily-report-card";
+import { berlinTime, compute, fields, eastern, floatingPerformance, heldAtOpen, type Snapshot } from "@/lib/review-engine";
+import { intradayMarkdown, readDailyFocus, readIntraday, writeDailyFocus } from "@/lib/daily-report-card";
+import { entryChecksFor } from "@/lib/daily-entry-check";
+import { NO_PLAY, NO_PLAY_NOTE, isNoPlay, noPlayReason, readPlays } from "@/lib/plays";
+import { richPreview } from "@/lib/rich-text";
+import { sideLabel, sidesFromPlan, type Side } from "@/lib/watchlist-side";
 import { getDailyReviewStatus } from "@/lib/daily-review-status";
 import { decimal, visualDailyStart } from "@/lib/review-visuals";
 import { useRouter } from "next/navigation";
-import { GradeChip, ReviewReading, type ReadingGroup } from "./review-reading";
+import { DaySheet } from "./day-sheet";
+import { SidePick } from "./side-pick";
 import { PerformanceHeader } from "./performance-header";
 import { RiskBars } from "./risk-bars";
 import { SignedRBar } from "./risk-bars";
@@ -66,6 +71,8 @@ import {
   setGuardrailStatusAction,
   updateReviewFieldsAction,
   updateTradeCardAction,
+  updateWatchlistTickerAction,
+  updateWatchlistTickersAction,
 } from "@/app/daily-review/actions";
 
 // v2 Daily Review — one page, six blocks, autosave every 800ms per
@@ -215,15 +222,6 @@ const clip = (value: string | null | undefined, length = 110) => {
   return text.length > length ? text.slice(0, length - 1) + "…" : text;
 };
 
-function readPlays(value: string): string[][] {
-  try {
-    const parsed = value ? JSON.parse(value) : null;
-    return Array.isArray(parsed) ? parsed.filter(Array.isArray) : [];
-  } catch {
-    return [];
-  }
-}
-
 /** Marks the start of a new session-phase group (e.g. "Trading Session", "Postmarket") — presentational only, not a numbered block. */
 function SectionDivider({ label }: { label: string }) {
   return (
@@ -258,8 +256,19 @@ function WatchlistChips({
   items: DailyReviewWatchlistRow[];
   onListChange: React.Dispatch<React.SetStateAction<DailyReviewWatchlistRow[]>>;
 }) {
+  const { reportSaving, reportDone } = useReportSave();
   const [draft, setDraft] = useState("");
   const [, startTransition] = useTransition();
+
+  function pickSide(item: DailyReviewWatchlistRow, side: Side | null) {
+    const set = (value: Side | null) => onListChange((prev) => prev.map((row) => row.id === item.id ? { ...row, side: value } : row));
+    set(side);
+    reportSaving();
+    void updateWatchlistTickerAction(item.id, { side }).then((result) => {
+      if (result.error) set(item.side ?? null);
+      reportDone(result.error);
+    });
+  }
 
   function importTickers(raw: string) {
     const existing = new Set(items.map((i) => i.ticker));
@@ -299,8 +308,10 @@ function WatchlistChips({
         <span
           key={item.id}
           className="review-ticker-chip"
+          data-side={item.side ?? undefined}
         >
           {item.ticker}
+          <SidePick ticker={item.ticker} side={item.side ?? null} onPick={(side) => pickSide(item, side)} />
           <button
             type="button"
             onClick={() => handleRemove(item.id)}
@@ -641,7 +652,20 @@ function Extra({
         />
       </Field>
     );
-  const plays: string[][] = value ? JSON.parse(value) : [["", ""]];
+  const saved = readPlays(value);
+  const plays: string[][] = saved.length ? saved : [["", ""]];
+  if (isNoPlay(plays[0])) return (
+    <div className="review-play">
+      <div className="review-inline">
+        <strong>Heute kein Easiest Money.</strong>
+        <button type="button" onClick={() => set(JSON.stringify([["", noPlayReason(plays[0])]]))}>Doch eintragen</button>
+      </div>
+      <Field label="Warum nicht? (optional)">
+        <ShadowTextarea value={noPlayReason(plays[0])} rows={2} placeholder="Zum Beispiel: Longs alle maximal extended."
+          onChange={(note) => set(JSON.stringify([[NO_PLAY, note || NO_PLAY_NOTE]]))} />
+      </Field>
+    </div>
+  );
   return (
     <>
       {plays.map(([ticker, note], i) => {
@@ -691,10 +715,13 @@ function Extra({
       {(!plays[0][0].trim() || !plays[0][1].trim()) && (
         <p className="review-missing">Für den Abschluss fehlen noch ein Move oder ein Kommentar.</p>
       )}
-      <div>
+      <div className="review-inline">
         <button type="button" onClick={() => set(JSON.stringify([...plays, ["", ""]]))}>
           + Weiteres Play
         </button>
+        {plays.length === 1 && !plays[0][0].trim() && (
+          <button type="button" onClick={() => set(JSON.stringify([[NO_PLAY, plays[0][1].trim() || NO_PLAY_NOTE]]))}>Heute keins</button>
+        )}
       </div>
     </>
   );
@@ -802,7 +829,9 @@ export function DailyReviewForm({
   const saveStatusState = useSaveStatusState();
   const visual = tradeDate >= visualDailyStart;
   const router = useRouter();
-  const [reading, setReading] = useState(() => visual && getDailyReviewStatus(review, tradeDate).status === "complete");
+  // Read once on opening: a finished day opens as a sheet, and in edit mode with folded chapters.
+  const [finished] = useState(() => visual && getDailyReviewStatus(review, tradeDate).status === "complete");
+  const [reading, setReading] = useState(finished);
   const [watchlist, setWatchlist] = useState(initialWatchlist);
   const [tab, select] = useState(0),
     [ticker, pick] = useState("");
@@ -1072,20 +1101,29 @@ export function DailyReviewForm({
   const commentedPlays = playRows.filter(([ticker, note]) => ticker?.trim() && note?.trim());
   const graded = dailyHabits.filter((row) => row.grade).length;
   const guardrailsSet = guardrailRules.filter((rule) => guardrailLive.has(rule.key)).length;
-  const entryChecks = snapshot.local?.entryChecks?.items ?? [];
+  // Stored checks of the package, turned around for tickers planned as a short.
+  const entryDay = useMemo(() => entryChecksFor(snapshot.local, watchlist), [snapshot.local, watchlist]);
+  const entryChecks = entryDay?.items ?? [];
+  const inBook = useMemo(() => heldAtOpen(snapshot, tradeDate), [snapshot, tradeDate]);
+  // Directions already written in the plan and not set on the list yet.
+  const planSides = useMemo(() => {
+    const found = sidesFromPlan(sessionPlan, watchlist.map((row) => row.ticker));
+    return watchlist.flatMap((row) => found[row.ticker] && !row.side ? [{ row, side: found[row.ticker] }] : []);
+  }, [sessionPlan, watchlist]);
   // Shadowlist decisions still missing: tickers with a signal (or no check) that
   // were neither traded nor marked Verpasst / Skip.
   const signalOf = (ticker: string) => signalFor(entryChecks.find((item) => item.ticker === ticker.trim().toUpperCase())?.status ?? "?");
-  const reasonsOpen = watchlist.filter((row) => needsDecision(signalOf(row.ticker)) && !normalizeDecision(row.coverage_status)).map((row) => row.ticker);
+  const reasonsOpen = watchlist.filter((row) => needsDecision(signalOf(row.ticker)) && !normalizeDecision(row.coverage_status)
+    && !inBook.has(row.ticker.trim().toUpperCase())).map((row) => row.ticker);
   const intradayText = intradayMarkdown(intradayNote);
   type ChapterMeta = NavChapter & { summary?: string };
   const chapterMeta: ChapterMeta[][] = [
     [
       { id: "d-risk", label: "Risiko & Watchlist", done: Boolean((riskPct || rValueUsd) && watchlist.length),
-        summary: [riskPct && `${riskPct} % je Trade`, tickerPlan != null && `max. ${tickerPlan} Ticker`, watchlist.length ? `${watchlist.length} Ticker · ${watchlist.map((row) => row.ticker).join(", ")}` : "Watchlist leer"].filter(Boolean).join(" · ") },
+        summary: [riskPct && `${riskPct.replace(".", ",")} % je Trade`, tickerPlan != null && `max. ${tickerPlan} Ticker`, watchlist.length ? `${watchlist.length} Ticker · ${watchlist.map((row) => row.ticker).join(", ")}` : "Watchlist leer"].filter(Boolean).join(" · ") },
       { id: "d-traction", label: "Traktion & Equity", auto: true, done: Boolean(snapshot.pulse.length || snapshot.equity),
         summary: "Letzte 12 Einstiege und Equity-Kurve" },
-      { id: "d-plan", label: "Premarket Plan", done: Boolean(sessionPlan.trim()), summary: clip(sessionPlan) },
+      { id: "d-plan", label: "Premarket Plan", done: Boolean(sessionPlan.trim()), summary: clip(richPreview(sessionPlan)) },
       { id: "d-temp", label: "Morning Temperature", done: Boolean(personalState.trim() && focusLevel),
         summary: [focusLevel && `Fokus ${focusLevel}/5`, clip(personalState, 90)].filter(Boolean).join(" · ") },
     ],
@@ -1096,7 +1134,7 @@ export function DailyReviewForm({
         summary: `${snapshot.events.length} Ausführungen${tradesNotes.trim() ? " · " + clip(tradesNotes, 80) : ""}` },
     ],
     [
-      { id: "d-ems", label: "Easiest Money", done: commentedPlays.length > 0, summary: commentedPlays.map(([ticker]) => ticker).join(", ") },
+      { id: "d-ems", label: "Easiest Money", done: commentedPlays.length > 0, summary: commentedPlays.map((row) => isNoPlay(row) ? "Heute keins" : row[0]).join(", ") },
       { id: "d-card", label: "Fokus & Guardrails",
         done: graded === dailyHabits.length && guardrailsSet === guardrailRules.length,
         summary: `${graded}/${dailyHabits.length} Fokus benotet · ${held}/${guardrailRules.length} Guardrails eingehalten` },
@@ -1109,7 +1147,7 @@ export function DailyReviewForm({
           : watchlist.filter((row) => normalizeDecision(row.coverage_status) || signalOf(row.ticker) === "traded")
             .map((row) => `${row.ticker} ${signalOf(row.ticker) === "traded" ? "gehandelt" : normalizeDecision(row.coverage_status)}${row.coverage_reason ? ` (${row.coverage_reason})` : ""}`)
             .join(" · ") || "Kein Signal auf der Watchlist" },
-      { id: "d-coach", label: "AI-Coaching-Fazit", optional: true, done: Boolean(coach.trim()), summary: clip(coach) || "Optional · separates Coaching einfügen" },
+      { id: "d-coach", label: "AI-Coaching-Fazit", optional: true, done: Boolean(coach.trim()), summary: coach.trim() ? clip(richPreview(coach)) : "Optional · separates Coaching einfügen" },
     ],
     [],
   ];
@@ -1125,54 +1163,49 @@ export function DailyReviewForm({
         return { id, step: visual ? index + 1 : undefined, done: visual ? item.done : undefined, auto: visual ? item.auto : undefined,
           optional: visual ? item.optional : undefined, summary: item.summary || undefined,
           // Optional chapters stay folded until opened; they are never "open work".
-          defaultOpen: !visual || reading || (item.optional ? false : item.auto || !item.done) };
+          // The broker data arrives a moment later, so a finished day cannot wait for "done".
+          defaultOpen: !visual || (item.optional ? false : item.auto || (!item.done && !(finished && id === "d-entry"))) };
       }
     }
     return { id };
   };
-  const reviewReading: ReadingGroup[][] = [
-    [
-      { title: "Risk Assessment", fields: [
-        ["Max. Risiko je Trade", riskPct && riskPct + " %"], ["1% in USD", rValueUsd], ["Max. Ticker heute", tickerPlan != null ? `${tickerPlan} (Richtzahl 3)` : ""],
-        ["Watchlist", watchlist.map(({ ticker }) => ticker).join(", ")], ["Traktion", tractionRecentTrades],
-      ] },
-      { title: "Premarket Plan", fields: [["Gameplan", sessionPlan], ["Marktkontext", review.market_context], ["Opportunity Spike", opportunitySpike]] },
-      { title: "Morning Temperature", content: focusLevel ? <span className="review-pill">Fokus {focusLevel}/5</span> : undefined,
-        fields: [["Persönliche Lage", personalState], ["Reminders", reminders], ["Fokus für heute", focusHabits.join(" · ")]] },
-    ],
-    [
-      { title: "Intraday Report Card", fields: [["Verlauf", intradayMarkdown(intradayNote)]] },
-      { title: "Trades & Portfolio", content: snapshot.events.length ? <ExecutionTimeline snapshot={snapshot} pick={jump} /> : undefined,
-        fields: [["Trade-Kommentare", tradesNotes], ["Portfolio Management", portfolioManagement],
-        ...snapshot.events.map((event) => [event.symbol, `${eastern(event.stamp).slice(11)} ET · ${berlinTime(event.stamp)} DE · ${event.action} · ${event.price.toFixed(3)} USD`] as const)] },
-    ],
-    [
-      { title: "Easiest Money", fields: extras({ plays }).map(([label, value]) => [label, value]) },
-      { title: "Fokus", fields: [], content: dailyHabits.some((row) => row.grade || row.comment) ?
-        <ul className="review-focus-read">{dailyHabits.map((row) => <li key={row.behavior}><strong>{row.behavior}</strong>
-          {row.grade && <GradeChip grade={row.grade} />} {row.comment}</li>)}</ul> : undefined },
-      { title: "Guardrails", content: <div className="review-inline">
-        <strong>{held}/{guardrailRules.length} eingehalten</strong>
-        {guardrailRules.map((rule) => {
-          const row = guardrailStatus.get(rule.key);
-          const status = guardrailLive.get(rule.key);
-          return <span key={rule.key} className="review-pill" data-status={status} title={row?.note ?? undefined}>
-            {guardrailLabel(rule.key, rule.label)} · {status ? GUARDRAIL_STATUS_LABELS[status] : "offen"}
-          </span>;
-        })}
-      </div>, fields: [["Notizen", guardrailsNote], ...initialGuardrails.filter((row) => row.note).map((row) =>
-        [guardrailRules.find((rule) => rule.key === row.guardrail_key)?.label ?? row.guardrail_key, row.note] as const)] },
-      { title: "Gesamtfazit", fields: [["", overviewNote], ["Was nicht gut lief", whatWentWrong]] },
-      { title: "Was ich heute gelernt habe", fields: [["", whatWentWell]] },
-      { title: "Was ich ab heute ändern muss", fields: [["", whatToImprove]] },
-      { title: "Being", fields: [["", being]] },
-      { title: "Doing", fields: [["", doing]] },
-      { title: "Self Grade", fields: [], content: grade ? <GradeChip grade={grade} /> : undefined },
-      { title: "AI-Coaching-Fazit", fields: [["", coach]] },
-      { title: "Long-Entry-Check", fields: [], content: snapshot.local?.entryChecks?.items.length
-        ? <EntryCheckGrid checks={snapshot.local.entryChecks} /> : undefined },
-    ],
+  const intraday = readIntraday(intradayNote);
+  // Finished days: one sheet instead of the four phases. The charts keep their tab.
+  const sheet = () => <DaySheet
+    day={tradeDate} snapshot={snapshot} pick={jump} grade={grade}
+    overview={overviewNote} learned={whatWentWell} change={whatToImprove} being={being} doing={doing} wentWrong={whatWentWrong}
+    tradesNotes={tradesNotes} portfolio={portfolioManagement} plays={playRows}
+    plan={sessionPlan} marketContext={review.market_context} opportunity={opportunitySpike}
+    personal={personalState} focusLevel={focusLevel} reminders={reminders} risk={riskPct} tickerPlan={tickerPlan}
+    intradayNote={intraday.note} intradayRows={intraday.rows ?? []} habits={dailyHabits}
+    guardrails={guardrailRules.map((rule) => {
+      const status = guardrailLive.get(rule.key);
+      return { label: guardrailLabel(rule.key, rule.label), status, statusLabel: status && GUARDRAIL_STATUS_LABELS[status], note: guardrailStatus.get(rule.key)?.note };
+    })}
+    guardrailsNote={guardrailsNote} watchlist={watchlist} checks={entryChecks} held={inBook} coach={coach}
+    equity={snapshot.pulse.length || snapshot.equity ? <div id="sheet-equity" className="sheet-part"><h2>Traktion &amp; Equity</h2>{tractionContent()}</div> : null}
+  />;
+  const sheetParts = [
+    { id: "sheet-fazit", label: "Fazit" },
+    ...(snapshot.events.length || tradesNotes.trim() ? [{ id: "sheet-trades", label: "Trades" }] : []),
+    ...(sessionPlan.trim() ? [{ id: "sheet-plan", label: "Plan" }] : []),
+    ...(coach.trim() ? [{ id: "sheet-coach", label: "Coaching" }] : []),
+    ...(snapshot.pulse.length || snapshot.equity ? [{ id: "sheet-equity", label: "Equity" }] : []),
   ];
+
+  function takePlanSides() {
+    const before = planSides;
+    const set = (value: (id: string) => Side | null) => setWatchlist((rows) => rows.map((row) =>
+      before.some((item) => item.row.id === row.id) ? { ...row, side: value(row.id) } : row));
+    set((id) => before.find((item) => item.row.id === id)!.side);
+    saveStatusState.reportSaving();
+    void Promise.all((["long", "short"] as const).map((side) =>
+      updateWatchlistTickersAction(before.filter((item) => item.side === side).map((item) => item.row.id), { side }))).then((results) => {
+      const error = results.find((result) => result.error)?.error ?? null;
+      if (error) set(() => null);
+      saveStatusState.reportDone(error);
+    });
+  }
 
   function handleAddTradeCard() {
     startTransition(async () => {
@@ -1235,15 +1268,18 @@ export function DailyReviewForm({
           onSaved={() => retry((revision) => revision + 1)} />}
         <SectionNav
           label="Abschnitte im Daily Review"
-          tabs={tabMeta}
-          activeTab={tab}
-          onTab={(index) => select(index)}
-          chapters={reading ? [] : chapterMeta[tab].map(({ id, label, done, auto }) => ({ id, label, done, auto }))}
+          tabs={reading ? [{ label: "Tagesblatt", done: 0, total: 0 }, { label: "Charts", done: 0, total: 0 }] : tabMeta}
+          activeTab={reading ? tab === 3 ? 1 : 0 : tab}
+          onTab={(index) => select(reading ? index ? 3 : 0 : index)}
+          plain={reading}
+          chapters={reading ? tab === 3 ? [] : sheetParts : chapterMeta[tab].map(({ id, label, done, auto }) => ({ id, label, done, auto }))}
           right={<>
             <SaveStatusIndicator status={saveStatusState.status} error={saveStatusState.error} />
             {visual && <ReviewTimer day={tradeDate} area="daily" initialSeconds={reviewSeconds} />}
             {visual && <button type="button" aria-pressed={reading} onClick={() => {
               if (!reading) router.refresh();
+              // What is added to a finished day belongs to the evening.
+              else if (tab === 0) select(2);
               setReading(!reading);
             }}>{reading ? "Bearbeiten" : "Lesen"}</button>}
           </>}
@@ -1255,13 +1291,13 @@ export function DailyReviewForm({
           </blockquote>}
           {dailyHabits.length > 0 && <ul aria-label="Fokus der Woche">{dailyHabits.map(({ behavior }) => <li key={behavior}>{behavior}</li>)}</ul>}
         </aside>}
-        {snapshot.notice && <p className="review-notice">{visual ? snapshot.notice.replace(/\d{4}-(\d\d)-(\d\d) (\d\d:\d\d):\d\d/, "$2.$1., $3") : snapshot.notice}</p>}
+        {snapshot.notice && !(reading && snapshot.local) && <p className="review-notice">{visual ? snapshot.notice.replace(/\d{4}-(\d\d)-(\d\d) (\d\d:\d\d):\d\d/, "$2.$1., $3") : snapshot.notice}</p>}
         <div hidden={reading}><PackageImport
           day={tradeDate}
           snapshot={snapshot}
           done={() => retry((r) => r + 1)}
         /></div>
-        {reading && tab < 3 && <ReviewReading groups={reviewReading[tab]} />}
+        {reading && tab < 3 && sheet()}
 
         <div hidden={tab !== 0 || reading}>
           <Block title={t("Risiko & Watchlist", "1 · Risk Assessment")} {...chapter("d-risk")}>
@@ -1284,7 +1320,7 @@ export function DailyReviewForm({
                   className="w-full"
                 />
               </Field>
-              <Field label="NLV Close (optional)">
+              {!visual && <Field label="NLV Close (optional)">
                 <input
                   value={nlvClose}
                   onChange={(e) => onNlvCloseChange(e.target.value)}
@@ -1292,7 +1328,7 @@ export function DailyReviewForm({
                   inputMode="decimal"
                   className="w-full"
                 />
-              </Field>
+              </Field>}
             </div>
             <div className="review-ticker-plan">
               <span className="review-field-label">Max. Ticker heute</span>
@@ -1330,6 +1366,10 @@ export function DailyReviewForm({
                 rows={7}
               />
             </Field>
+            {visual && planSides.length > 0 && <div className="plan-sides">
+              <p>Im Plan steht schon die Richtung: {planSides.map(({ row, side }) => `${row.ticker} ${sideLabel[side]}`).join(", ")}</p>
+              <button type="button" onClick={takePlanSides}>Übernehmen</button>
+            </div>}
             {review.market_context && <Extra name="market_context" review={review} />}
             {review.opportunity_spike && (
               <Field label="Opportunity Spike">
@@ -1679,14 +1719,14 @@ export function DailyReviewForm({
           )}
 
           <Block title={t("Entry-Check & Shadowlist", "15 · Long-Entry-Check · Watchlist")} {...chapter("d-entry")}>
-            {visual && <WatchlistCoverage rows={watchlist} checks={entryChecks} charts={snapshot.local?.charts ?? {}} day={tradeDate}
+            {visual && <WatchlistCoverage rows={watchlist} checks={entryChecks} held={inBook} charts={snapshot.local?.charts ?? {}} day={tradeDate}
               partial={Boolean(snapshot.local?.asOf && eastern(snapshot.local.asOf) < `${tradeDate} 16:00:00`)}
               onRowChange={(id, patch) => setWatchlist((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row))} />}
             {visual && watchlist.length > 0 && <ShadowlistStoryButton tradeDate={tradeDate} />}
-            {visual && snapshot.local?.entryChecks?.items.length ? (
+            {visual && entryDay?.items.length ? (
               <details className="review-fold">
-                <summary>Entry-Modelle im Detail · {snapshot.local.entryChecks.items.length} Ticker</summary>
-                <EntryCheckGrid checks={snapshot.local.entryChecks} />
+                <summary>Entry-Modelle im Detail · {entryDay.items.length} Ticker</summary>
+                <EntryCheckGrid checks={entryDay} />
               </details>
             ) : snapshot.local?.entryChecks ? (
               <div className="space-y-2">
@@ -1782,7 +1822,7 @@ export function DailyReviewForm({
   function tractionContent() {
     return <>
       {(!visual || snapshot.pulse.length > 0) && <h3 className="review-subhead">Deine letzten {visual ? snapshot.pulse.length : 12} Einstiege</h3>}
-      {visual ? <RiskBars entries={snapshot.pulse.map((lot) => ({
+      {visual ? <RiskBars fromEnd entries={snapshot.pulse.map((lot) => ({
         key: lot.id, label: lot.symbol, sublabel: `${lot.qty > 0 ? "Long" : "Short"} ${eastern(lot.stamp).slice(8, 10)}.${eastern(lot.stamp).slice(5, 7)}.`,
         value: tractionR(lot, snapshot), open: lot.left > 1e-8,
       }))} onPick={(id) => {

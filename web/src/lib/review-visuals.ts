@@ -1,4 +1,8 @@
 export const visualDailyStart = "2026-12-18";
+/** How the exports name the two closing answers: by what the page asked that day.
+ * Under "Gut" a coach read a lesson as praise (22.12.2026). */
+export const closingLabels = (day: string) => day >= visualDailyStart
+  ? { learned: "Gelernt", change: "Ab heute ändern" } : { learned: "Gut", change: "Besser" };
 export const visualWeeklyStart = "2026-12-14";
 export const decimal = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const signed = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" });

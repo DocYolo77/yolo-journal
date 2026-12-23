@@ -4,7 +4,9 @@ import { rvolOn, rvolText } from "@/lib/rvol";
 
 import { readDailyFocus, readIntraday } from "@/lib/daily-report-card";
 import {broker} from "./feeds"
-import { eastern, summaries } from "@/lib/review-engine"
+import { eastern, heldAtOpen, summaries } from "@/lib/review-engine"
+import { entryChecksFor } from "@/lib/daily-entry-check";
+import { sideLabel, type Side } from "@/lib/watchlist-side";
 import { performanceLines, reviewMetrics } from "@/lib/performance-metrics";
 import { visualDailyStart } from "@/lib/review-visuals";
 import { revalidatePath } from "next/cache";
@@ -21,8 +23,10 @@ import {
   updateDailyReviewFields,
   updateTradeCard,
   updateWatchlistTicker,
+  updateWatchlistTickers,
   type DailyReviewFieldPatch,
   type TradeAutocompleteField,
+  type WatchlistPatch,
 } from "@/lib/data/daily-review";
 import type { DailyReviewGuardrailStatus } from "@/lib/supabase/types";
 
@@ -43,10 +47,15 @@ export async function addWatchlistTickerAction(reviewId: string, ticker: string)
   return result;
 }
 
-export async function updateWatchlistTickerAction(id: string, patch: {
-  taken?: boolean; note?: string | null; ticker?: string; coverage_status?: string | null; coverage_reason?: string | null;
-}) {
+export async function updateWatchlistTickerAction(id: string, patch: WatchlistPatch) {
   const result = await updateWatchlistTicker(id, patch);
+  if (!result.error) revalidatePath("/daily-review");
+  return result;
+}
+
+/** One click, several tickers: "Skip für alle" and the directions read from the plan. */
+export async function updateWatchlistTickersAction(ids: string[], patch: WatchlistPatch) {
+  const result = await updateWatchlistTickers(ids, patch);
   if (!result.error) revalidatePath("/daily-review");
   return result;
 }
@@ -133,17 +142,18 @@ export async function getMarkdownExportAction(tradeDate: string): Promise<{ data
 
 // One line per watchlist ticker: decision (or Gehandelt), optional reason and
 // note, the system signal and the day's RVOL. Rows with nothing to say are left out.
-function shadowlistLines(watchlist: { ticker: string; coverage_status: string | null; coverage_reason: string | null; note: string | null }[],
+function shadowlistLines(watchlist: { ticker: string; coverage_status: string | null; coverage_reason: string | null; note: string | null; side: Side | null }[],
   snapshot: Awaited<ReturnType<typeof broker>>, day: string) {
-  const checks = snapshot.local?.entryChecks?.items ?? [];
+  const checks = entryChecksFor(snapshot.local, watchlist)?.items ?? [];
+  const held = heldAtOpen(snapshot, day);
   const partial = Boolean(snapshot.local?.asOf && eastern(snapshot.local.asOf) < `${day} 16:00:00`);
   return watchlist.flatMap((row) => {
     const ticker = row.ticker.trim().toUpperCase();
     const signal = signalFor(checks.find((check) => check.ticker === ticker)?.status ?? "?");
-    const decision = signal === "traded" ? "Gehandelt" : normalizeDecision(row.coverage_status);
+    const decision = signal === "traded" ? "Gehandelt" : normalizeDecision(row.coverage_status) ?? (held.has(ticker) ? "Im Bestand" : null);
     const rvol = rvolOn(snapshot.local?.charts[ticker]?.daily, day);
     const details = [row.coverage_reason, row.note?.trim()].filter(Boolean).join("; ");
     if (!decision && !rvol && signal === "none") return [];
-    return [`- ${ticker}: ${decision ?? "keine Entscheidung"}${details ? ` (${details})` : ""}${signal === "traded" ? "" : ` · ${signalText[signal]}`}${rvol ? ` · RVOL ${rvolText(rvol.value)}${partial ? " (laufend)" : ""}` : ""}`];
+    return [`- ${ticker}${row.side ? ` (${sideLabel[row.side]})` : ""}: ${decision ?? "keine Entscheidung"}${details ? ` (${details})` : ""}${signal === "traded" ? "" : ` · ${signalText[signal]}`}${rvol ? ` · RVOL ${rvolText(rvol.value)}${partial ? " (laufend)" : ""}` : ""}`];
   });
 }

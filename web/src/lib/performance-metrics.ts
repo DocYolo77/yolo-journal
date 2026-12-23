@@ -54,6 +54,11 @@ export function reviewMetrics(snapshot: Snapshot, recordedClose: number | null, 
   const exits = snapshot.events.filter((event) => event.closedEntries.length > 0);
   const closed = snapshot.closedEntries.filter((lot) => lot.closedAt && eastern(lot.closedAt).startsWith(snapshot.local?.day ?? "!"));
   const realizedR = snapshot.performance.measuredR ? snapshot.performance.gainsR + snapshot.performance.lossesR : null;
+  // The R sum only knows exits of trades with an initial stop. The rest is named,
+  // so a day with a gap does not look better than it was.
+  const reducedToday = [...snapshot.closedEntries, ...snapshot.openEntries].filter((lot) => lot.reducedToday);
+  const withoutStop = reducedToday.filter((lot) => initialRiskUsd(lot) === null);
+  const realizedRCover = { covered: reducedToday.length - withoutStop.length, total: reducedToday.length, withoutStop };
   const entries = snapshot.events.filter((event) => /^(Entry|Add) /.test(event.action)).map((event) => {
     const initial = initialRiskUsd(event);
     return { stamp: event.stamp, order: event.order_key, ticker: event.symbol, entry: event.price,
@@ -64,7 +69,7 @@ export function reviewMetrics(snapshot: Snapshot, recordedClose: number | null, 
     base, close, net, realized, positionChange, netPct: percent(net), realizedPct: percent(realized),
     positionChangePct: percent(positionChange), rows, floating: total("floating"), floatingR: total("floatingR"),
     heat: total("heat"), entryRisk: total("entryRisk"), hasPositions: positions != null,
-    realizedR, activity: snapshot.performance, closed, exits, entries,
+    realizedR, realizedRCover, activity: snapshot.performance, closed, exits, entries,
   };
 }
 
@@ -85,7 +90,8 @@ export function performanceLines(metrics: ReturnType<typeof reviewMetrics>) {
   return [
     `Tagesbasis: ${inUsd(m.base)} · 1 %: ${inUsd(m.base == null ? null : m.base / 100)}`,
     `Netto: ${inUsd(m.net)} · ${inPercent(m.netPct)}`,
-    `Realisiert: ${inUsd(m.realized)} · ${inPercent(m.realizedPct)} · ${r(m.realizedR)}`,
+    `Realisiert: ${inUsd(m.realized)} · ${inPercent(m.realizedPct)} · ${r(m.realizedR)}${m.realizedRCover.withoutStop.length
+      ? ` (${m.realizedRCover.covered} von ${m.realizedRCover.total} Trades, ohne ${m.realizedRCover.withoutStop.map((lot) => lot.symbol).join(", ")}: Initialstop fehlt)` : ""}`,
     `Offene Positionen (Δ heute): ${inUsd(m.positionChange)} · ${inPercent(m.positionChangePct)}`,
     `Floating seit Entry: ${inUsd(m.floating.value)} · ${r(m.floatingR.value)} (${m.floatingR.covered}/${m.rows.length})`,
     `Heat ab Kurs: ${inUsd(m.heat.value)} · ${inPercent(m.heat.value == null || !m.base ? null : m.heat.value / m.base * 100)}${!m.hasPositions || m.heat.covered < m.rows.length ? " (unvollständig)" : ""} · Offenes Risiko ab Entry: ${inUsd(m.entryRisk.value)}`,

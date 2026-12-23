@@ -7,7 +7,7 @@ import { entryModels } from "@/lib/daily-entry-check";
 
 // Day cell = optional decision letter (V/S) + signal symbol, or G / · .
 const decisionWord: Record<string, string> = { V: "Verpasst", S: "Skip" };
-const signalWord: Record<string, string> = { "+": "Signal hielt", "×": "Signal gescheitert", "–": "kein Signal", "?": "kein Check" };
+const signalWord: Record<string, string> = { B: "Im Bestand", "+": "Signal hielt", "×": "Signal gescheitert", "–": "kein Signal", "?": "kein Check" };
 const cellTitle = (code: string | null) => code === null ? "nicht auf der Tages-Watchlist" : code === "G" ? "Gehandelt"
   : [decisionWord[code.length > 1 ? code[0] : ""], signalWord[code.at(-1)!]].filter(Boolean).join(" · ");
 const hasCell = (row: { daily: (string | null)[] }, code: string) => row.daily.includes(code);
@@ -98,7 +98,7 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
             ["Gehandelt", String(data.traded.length), data.traded.join(", ") || "—"],
             ["Shadowlist", String(data.shadowlist.length), "nicht gehandelt"],
             ["Selection Quality", data.selection_quality.evaluated_days ? `${data.selection_quality.hits}/${data.selection_quality.evaluated_days}` : "—", "Top-3-Treffer je auswertbarem Tag"],
-            ["Entry-Treue", data.entry_fidelity.evaluated ? `${data.entry_fidelity.system}/${data.entry_fidelity.evaluated}` : "—", "Long-Ersteinstiege am Trigger"],
+            ["Entry-Treue", data.entry_fidelity.evaluated ? `${data.entry_fidelity.system}/${data.entry_fidelity.evaluated}` : "—", "Ersteinstiege am Trigger"],
           ].map(([label, value, hint]) => <div key={label} className="review-stat">
             <span>{label}</span><strong>{value}</strong><small>{hint}</small>
           </div>)}
@@ -109,7 +109,7 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
           ))}
         </div>
         <div className="review-chipset">
-          {coverageStatuses.map((status) => <span key={status} className="review-pill" data-coverage-status={status}>{status} {statusCounts[status]}</span>)}
+          {coverageStatuses.filter((status) => status !== "Bestand" || statusCounts[status] > 0).map((status) => <span key={status} className="review-pill" data-coverage-status={status}>{status} {statusCounts[status]}</span>)}
         </div>
         {data.imported_days < 5 && <p className="text-sm text-muted-foreground">IBKR-Import vorhanden für {data.imported_days} Tage. Die Traded-/Shadowlist-Zuordnung bleibt bei fehlenden Sessions vorläufig.</p>}
       </div>
@@ -121,7 +121,7 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
         ["Shadowlist", data.shadowlist.join(", ")],
         ["Selection Quality", data.selection_quality.evaluated_days ? `${data.selection_quality.hits} von ${data.selection_quality.evaluated_days} auswertbaren Handelstagen · ${data.selection_quality.trading_days} Handelstage mit Einstieg` : "Keine vollständigen Tagesrankings"],
         ["Diskretion vs. Random", discretion || "Keine Vergleichsdaten"],
-        ["Entry-Treue", data.entry_fidelity.evaluated ? `${data.entry_fidelity.system} von ${data.entry_fidelity.evaluated} geprüften Long-Ersteinstiegen am Trigger · ${data.entry_fidelity.total - data.entry_fidelity.evaluated} offen` : "Keine auswertbaren Long-Ersteinstiege"],
+        ["Entry-Treue", data.entry_fidelity.evaluated ? `${data.entry_fidelity.system} von ${data.entry_fidelity.evaluated} geprüften Ersteinstiegen am Trigger · ${data.entry_fidelity.total - data.entry_fidelity.evaluated} offen` : "Keine auswertbaren Ersteinstiege"],
         ["Wochenstatus", coverageStatuses.map((status) => `${status} ${statusCounts[status]}`).join(" · ")],
       ].map(([label, text]) => <div key={label} className="grid gap-1 sm:grid-cols-[12rem_1fr]"><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap">{text || "—"}</dd></div>)}
       {data.imported_days < 5 && <p className="text-muted-foreground">IBKR-Import vorhanden für {data.imported_days} Tage. Die Traded-/Shadowlist-Zuordnung bleibt bei fehlenden Sessions vorläufig.</p>}
@@ -151,8 +151,8 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
                   onChange={(e) => change(row.ticker, { [key]: e.target.value === "" ? undefined : e.target.valueAsNumber })} />}
             </td>)}
             <td className="whitespace-nowrap p-2">{visual ? <div className="review-coverage-dots">{row.daily.map((code, i) =>
-              <span key={i} className="review-pill review-cell" data-decision={code === "G" ? "G" : code && code.length > 1 ? code[0] : undefined}
-                data-signal={code && code !== "G" ? code.at(-1) : undefined}
+              <span key={i} className="review-pill review-cell" data-decision={code === "G" || code === "B" ? code : code && code.length > 1 ? code[0] : undefined}
+                data-signal={code && code !== "G" && code !== "B" ? code.at(-1) : undefined}
                 data-rvol={(row.rvol[i] ?? 0) >= 1.5 ? "high" : undefined}
                 title={`${days[i]} · ${cellTitle(code)}${row.rvol[i] != null ? ` · RVOL ${row.rvol[i]!.toFixed(1).replace(".", ",")}` : ""}`}>{code ?? "·"}</span>)}</div>
               : row.daily.map((day) => day ?? "·").join("  ")}</td>
@@ -222,12 +222,14 @@ type ListRow = Omit<CoverageData["leadership"][number], "status"> & Pick<Coverag
 // behind one button together with the entry-model matrix.
 function CoverageList({ rows, reading, change }: { rows: ListRow[]; reading: boolean; change: (ticker: string, patch: CoverageEdit) => void }) {
   const [all, setAll] = useState(false);
-  const order: Record<string, number> = { Verpasst: 0, Offen: 1, Skip: 2, Gehandelt: 3, "Kein Signal": 4 };
+  const order: Record<string, number> = { Verpasst: 0, Offen: 1, Skip: 2, Gehandelt: 3, Bestand: 4, "Kein Signal": 5 };
   // Decided once on opening, so a row does not vanish under the cursor when it gets its answer.
   const [initial] = useState(() => new Set(rows.filter((row) => row.status === "Verpasst" || row.status === "Offen"
     || (row.status === "Skip" && !row.reason && !row.note && !row.dailyNote)).map((row) => row.ticker)));
   const open = rows.filter((row) => initial.has(row.ticker) || row.status === "Verpasst" || row.status === "Offen");
-  const listed = [...(all ? rows : open)].sort((a, b) => order[a.status] - order[b.status] || (a.rank ?? 999) - (b.rank ?? 999));
+  // Nothing left to answer in the reading view: undecided names share one line.
+  const unanswered = reading && !all ? open.filter((row) => row.status === "Offen" && !row.note) : [];
+  const listed = (all ? [...rows] : open.filter((row) => !unanswered.includes(row))).sort((a, b) => order[a.status] - order[b.status] || (a.rank ?? 999) - (b.rank ?? 999));
   const days = ["Mo", "Di", "Mi", "Do", "Fr"];
   return <div className="coverage-list">
     <div className="review-gallery-bar">
@@ -235,7 +237,7 @@ function CoverageList({ rows, reading, change }: { rows: ListRow[]; reading: boo
       <button type="button" className="review-link" aria-expanded={all} onClick={() => setAll(!all)}>
         {all ? "Nur verpasste und offene zeigen" : `Alle ${rows.length} mit Entry-Modellen zeigen`}</button>
     </div>
-    {!listed.length && <p className="review-missing">{rows.length ? "Keine verpassten oder offenen Ticker." : "Keine datierten Daily-Watchlists verfügbar."}</p>}
+    {!listed.length && !unanswered.length && <p className="review-missing">{rows.length ? "Keine verpassten oder offenen Ticker." : "Keine datierten Daily-Watchlists verfügbar."}</p>}
     <ul>{listed.map((row) => {
       const decidable = row.status !== "Gehandelt";
       const reasons = reasonsFor(row.status);
@@ -247,8 +249,8 @@ function CoverageList({ rows, reading, change }: { rows: ListRow[]; reading: boo
             title={row.rs_vs_qqq == null ? undefined : `Gegen QQQ ${percent.format(row.rs_vs_qqq)} %`}>{row.week_pct == null ? "" : `${percent.format(row.week_pct)} %`}</small>
         </div>
         <div className="review-coverage-dots">{row.daily.map((code, i) =>
-          <span key={i} className="review-pill review-cell" data-decision={code === "G" ? "G" : code && code.length > 1 ? code[0] : undefined}
-            data-signal={code && code !== "G" ? code.at(-1) : undefined} data-rvol={(row.rvol[i] ?? 0) >= 1.5 ? "high" : undefined}
+          <span key={i} className="review-pill review-cell" data-decision={code === "G" || code === "B" ? code : code && code.length > 1 ? code[0] : undefined}
+            data-signal={code && code !== "G" && code !== "B" ? code.at(-1) : undefined} data-rvol={(row.rvol[i] ?? 0) >= 1.5 ? "high" : undefined}
             title={`${days[i]}: ${cellTitle(code)}${row.rvol[i] != null ? `, RVOL ${row.rvol[i]!.toFixed(1).replace(".", ",")}` : ""}`}>{code ?? "·"}</span>)}</div>
         <div className="coverage-answer">
           {reading || !decidable ? <span className="review-pill" data-coverage-status={row.status}>{row.status}</span>
@@ -266,8 +268,8 @@ function CoverageList({ rows, reading, change }: { rows: ListRow[]; reading: boo
         {reading ? row.note && <p className="coverage-note">{row.note}</p>
           : decidable && <GrowText aria-label={`${row.ticker} Notiz`} className="coverage-note" placeholder="Notiz" value={row.note ?? ""} onChange={(e) => change(row.ticker, { note: e.target.value })} />}
         {all && modelDays.length > 0 && <table className="review-signal-matrix">
-          <thead><tr><th scope="col">Entry-Modell</th>{modelDays.map((day) => <th key={day} scope="col">{day}</th>)}</tr></thead>
-          <tbody>{entryModels.map((model) => <tr key={model}><th scope="row">{model}</th>{modelDays.map((day) => {
+          <thead><tr><th scope="col">Entry-Modell</th>{modelDays.map((day) => <th key={day} scope="col">{day}{row.entries.find((entry) => entry.day === day)?.side === "short" ? " Short" : ""}</th>)}</tr></thead>
+          <tbody>{entryModels.map((model) => <tr key={model}><th scope="row">{model === "SVWAP Reclaim" && row.entries.length > 0 && row.entries.every((entry) => entry.side === "short") ? "SVWAP Loss" : model}</th>{modelDays.map((day) => {
             const entry = row.entries.find((item) => item.day === day && item.model === model);
             const state = entry ? entry.stopped === null ? "Stop offen" : entry.stopped ? "gestoppt" : "ausgelöst" : "kein Signal";
             return <td key={day} title={entry ? `${entry.time} ET, ${state}` : state}
@@ -276,6 +278,7 @@ function CoverageList({ rows, reading, change }: { rows: ListRow[]; reading: boo
         </table>}
       </li>;
     })}</ul>
+    {unanswered.length > 0 && <p className="review-missing">Ohne Antwort geblieben: {unanswered.map((row) => row.ticker).join(", ")}</p>}
     <p className="coverage-legend">{coverageLegend}{all && <><br />Entry-Modelle: ● ausgelöst · × gestoppt · ? Stop offen</>}</p>
   </div>;
 }

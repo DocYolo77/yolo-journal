@@ -1,7 +1,8 @@
-import { compute, dailySessionDate, eastern } from "@/lib/review-engine";
-import { entryModels, type EntryCheck, type TickerCheck } from "@/lib/daily-entry-check";
+import { compute, dailySessionDate, eastern, heldAtOpen } from "@/lib/review-engine";
+import { entryChecksFor, entryModels, modelLabel, type EntryCheck, type TickerCheck } from "@/lib/daily-entry-check";
 import type { Pack } from "@/lib/review-package";
 import { rvolOn, rvolText } from "@/lib/rvol";
+import { sideLabel, type Side } from "@/lib/watchlist-side";
 
 // Two separate questions per watchlist ticker and day (2026-12-19):
 // the decision is the trader's (Gehandelt from the fills, otherwise Verpasst =
@@ -9,7 +10,8 @@ import { rvolOn, rvolText } from "@/lib/rvol";
 // check. The old five-way status mixed both; stored old words are read through
 // normalizeDecision (Guter Skip → Skip; Fehlschlag/Fehlsignal/Schwach were
 // outcomes, not decisions, and fall back to "no decision").
-export const coverageStatuses = ["Gehandelt", "Verpasst", "Skip", "Kein Signal", "Offen"] as const;
+// "Bestand" (2026-12-23): already in the book at the open, nothing to decide.
+export const coverageStatuses = ["Gehandelt", "Bestand", "Verpasst", "Skip", "Kein Signal", "Offen"] as const;
 type Status = typeof coverageStatuses[number];
 export const decisionChoices = ["Verpasst", "Skip"] as const;
 export type Decision = typeof decisionChoices[number];
@@ -32,8 +34,8 @@ export const signalText: Record<Signal, string> = {
 };
 export const signalSymbol: Record<Signal, string> = { traded: "G", held: "+", failed: "×", none: "–", unknown: "?" };
 export const needsDecision = (signal: Signal) => signal === "held" || signal === "failed" || signal === "unknown";
-export const coverageLegend = "G gehandelt · V verpasst · S Skip · + Signal hielt · × Signal gescheitert · – kein Signal · ? kein Check · · nicht auf der Tages-Watchlist";
-export type DailyCoverage = Record<string, { status: string | null; reason: string | null; note?: string | null }>;
+export const coverageLegend = "G gehandelt · B im Bestand · V verpasst · S Skip · + Signal hielt · × Signal gescheitert · – kein Signal · ? kein Check · · nicht auf der Tages-Watchlist";
+export type DailyCoverage = Record<string, { status: string | null; reason: string | null; note?: string | null; side?: Side | null }>;
 const weekdays = ["Mo", "Di", "Mi", "Do", "Fr"];
 
 export type CoverageData = ReturnType<typeof collectCoverage>;
@@ -49,7 +51,7 @@ export function readCoverage(value: string) {
       for (const row of Object.values(settings.rows ?? {})) {
         const stored = row.status as string | undefined;
         if (stored === "Guter Skip") row.status = "Skip";
-        else if (stored && !["Verpasst", "Skip", "Kein Signal", "Offen"].includes(stored)) delete row.status;
+        else if (stored && !["Bestand", "Verpasst", "Skip", "Kein Signal", "Offen"].includes(stored)) delete row.status;
       }
       return { notes: value.slice(0, offset), settings };
     } catch {}
@@ -62,9 +64,12 @@ export function writeCoverage(notes: string, settings: CoverageSettings) {
 
 export function collectCoverage(days: { day: string; tickers: string[]; pack?: Pack; coverage?: DailyCoverage }[], start: string, end: string) {
   const watchlist = Array.from(new Set(days.flatMap((day) => day.tickers))).sort();
-  const snapshots = days.map(({ day, pack }) => {
-    const events = pack ? compute(pack.fills, day).events.filter((event) => !event.ignored && /^(Entry |Add |Exit → )/.test(event.action)) : [];
-    return { day, events, checks: new Map(pack?.entryChecks?.items.map((item) => [item.ticker, item])) };
+  const snapshots = days.map(({ day, tickers, pack, coverage }) => {
+    const book = pack ? compute(pack.fills, day) : null;
+    const events = book?.events.filter((event) => !event.ignored && /^(Entry |Add |Exit → )/.test(event.action)) ?? [];
+    // The stored checks, turned around for tickers planned as a short.
+    const checks = entryChecksFor(pack, tickers.map((ticker) => ({ ticker, side: coverage?.[ticker]?.side })))?.items ?? [];
+    return { day, events, held: book ? heldAtOpen(book, day) : new Set<string>(), checks: new Map(checks.map((item) => [item.ticker, item])) };
   });
   const traded = Array.from(new Set(snapshots.flatMap((item) => item.events.map((event) => event.symbol)))).sort();
   const shadowlist = watchlist.filter((ticker) => !traded.includes(ticker));
@@ -78,7 +83,9 @@ export function collectCoverage(days: { day: string; tickers: string[]; pack?: P
   };
   const benchmark = pct("QQQ");
   let hits = 0, evaluatedDays = 0, tradingDays = 0, system = 0, evaluated = 0, total = 0;
-  const byModel = Object.fromEntries(entryModels.map((model) => [model, { triggered: 0, stopped: 0, missed: 0, ambiguous: 0 }]));
+  // Long models always, short models only in weeks with a planned short.
+  const noCount = () => ({ triggered: 0, stopped: 0, missed: 0, ambiguous: 0 });
+  const byModel: Record<string, ReturnType<typeof noCount>> = Object.fromEntries(entryModels.map((model) => [model, noCount()]));
   for (const { events, checks } of snapshots) {
     if (events.length) {
       tradingDays++;
@@ -87,7 +94,9 @@ export function collectCoverage(days: { day: string; tickers: string[]; pack?: P
         if (events.some((event) => (checks.get(event.symbol)?.rank ?? Infinity) <= 3)) hits++;
       }
     }
-    const symbols = new Set(events.map((event) => event.symbol).filter((symbol) => events.find((event) => event.symbol === symbol)!.qty > 0));
+    // First entries in the direction the check looked for (long unless planned as a short).
+    const symbols = new Set(events.map((event) => event.symbol).filter((symbol) =>
+      Math.sign(events.find((event) => event.symbol === symbol)!.qty) === (checks.get(symbol)?.side === "short" ? -1 : 1)));
     for (const ticker of symbols) {
       total++;
       const fidelity = checks.get(ticker)?.fidelity;
@@ -95,7 +104,7 @@ export function collectCoverage(days: { day: string; tickers: string[]; pack?: P
       if (fidelity === "system") system++;
     }
     for (const check of checks.values()) for (const entry of check.entries) {
-      const row = byModel[entry.model];
+      const row = byModel[modelLabel(entry.model, check.side)] ??= noCount();
       row.triggered++;
       if (entry.stopped === true) row.stopped++;
       if (entry.stopped === null) row.ambiguous++;
@@ -104,31 +113,38 @@ export function collectCoverage(days: { day: string; tickers: string[]; pack?: P
   }
   const leadership = watchlist.map((ticker) => {
     const week_pct = pct(ticker);
-    const entries: (EntryCheck & { day: string })[] = [];
+    const entries: (EntryCheck & { day: string; side?: Side })[] = [];
     // Decisions clicked in the Daily Review; the signal comes from the entry check.
     const answers: { day: string; status: Decision; reason: string | null; note: string | null; signal: Signal }[] = [];
     const signals: Signal[] = [];
+    let inBook = false;
     const daily = days.map(({ tickers, coverage }, i) => {
       if (!tickers.includes(ticker)) return null;
       const snapshot = snapshots[i];
       const check: TickerCheck | undefined = snapshot.checks.get(ticker);
-      for (const entry of check?.entries ?? []) entries.push({ ...entry, day: weekdays[i] });
+      for (const entry of check?.entries ?? []) entries.push({ ...entry, day: weekdays[i], side: check?.side });
       if (snapshot.events.some((event) => event.symbol === ticker)) return "G";
-      const signal = signalFor(check?.status ?? "?");
-      signals.push(signal);
       const answer = coverage?.[ticker];
       const decision = normalizeDecision(answer?.status);
+      if (!decision && snapshot.held.has(ticker)) {
+        inBook = true;
+        return "B";
+      }
+      const signal = signalFor(check?.status ?? "?");
+      signals.push(signal);
       if (decision) answers.push({ day: weekdays[i], status: decision, reason: answer?.reason?.trim() || null, note: answer?.note?.trim() || null, signal });
       return (decision ? decision[0] : "") + signalSymbol[signal];
     });
     const rvol = days.map(({ day, tickers, pack }) => tickers.includes(ticker) ? rvolOn(pack?.charts[ticker]?.daily, day)?.value ?? null : null);
     const decided = answers.map((answer) => answer.status);
     const status: Status = traded.includes(ticker) ? "Gehandelt" : decided.includes("Verpasst") ? "Verpasst" : decided.includes("Skip") ? "Skip"
-      : signals.some(needsDecision) ? "Offen" : "Kein Signal";
+      : signals.some(needsDecision) ? "Offen" : inBook ? "Bestand" : "Kein Signal";
+    // Planned direction per day, null where none was set.
+    const sides = days.map(({ tickers, coverage }) => tickers.includes(ticker) ? coverage?.[ticker]?.side ?? null : null);
     const latest = answers.filter((answer) => answer.status === status && (answer.reason || answer.note)).at(-1);
     const dailyReason = latest?.reason ?? null;
     const dailyNote = latest?.note ?? null;
-    return { ticker, week_pct, rs_vs_qqq: benchmark !== null && week_pct !== null ? week_pct - benchmark : null, daily, rvol, status, entries, answers, dailyReason, dailyNote };
+    return { ticker, week_pct, rs_vs_qqq: benchmark !== null && week_pct !== null ? week_pct - benchmark : null, daily, sides, rvol, status, entries, answers, dailyReason, dailyNote };
   });
   return { watchlist, traded, shadowlist, leadership, selection_quality: { hits, trading_days: tradingDays, evaluated_days: evaluatedDays },
     entry_fidelity: { system, total, evaluated }, by_model: byModel, imported_days: days.filter((day) => day.pack).length };
@@ -146,8 +162,9 @@ export function coverageMarkdown(data: CoverageData) {
     `- Entry-Treue: ${data.entry_fidelity.system}/${data.entry_fidelity.evaluated} geprüft · ${data.entry_fidelity.total - data.entry_fidelity.evaluated} offen`,
     ...Object.entries(data.by_model).map(([model, entry]) => `- ${model}: ${entry.triggered} ausgelöst · ${entry.stopped} ausgestoppt · ${entry.missed} verpasst · ${entry.ambiguous} offen`),
     `- Legende Tageszellen: ${coverageLegend}`,
-    ...data.leadership.map((row) => `- ${row.ticker}: ${row.status} · ${row.daily.map((day) => day ?? "·").join(" ")}${row.answers.length
+    ...data.leadership.map((row) => `- ${row.ticker}: ${row.status} · ${row.daily.map((day) => day ?? "·").join(" ")}${row.sides.some(Boolean)
+      ? " · geplant: " + row.sides.map((side, i) => side && `${weekdays[i]} ${sideLabel[side]}`).filter(Boolean).join(", ") : ""}${row.answers.length
       ? " · Daily: " + row.answers.map((answer) => `${answer.day} ${answer.status}${[answer.reason, answer.note].filter(Boolean).length ? ` (${[answer.reason, answer.note].filter(Boolean).join("; ")})` : ""}`).join(", ") : ""}${row.rvol.some((value) => value != null)
-      ? " · RVOL " + row.rvol.map((value, i) => value == null ? null : `${weekdays[i]} ${rvolText(value)}`).filter(Boolean).join(", ") : ""}${row.entries.length ? " · " + row.entries.map((entry) => `${entry.model} (${entry.day} ${entry.time} ET bei ${entry.level.toFixed(2)} USD${entry.stopped === true ? ", gestoppt" : entry.stopped === null ? ", Stop offen" : ""})`).join(", ") : ""}`),
+      ? " · RVOL " + row.rvol.map((value, i) => value == null ? null : `${weekdays[i]} ${rvolText(value)}`).filter(Boolean).join(", ") : ""}${row.entries.length ? " · " + row.entries.map((entry) => `${modelLabel(entry.model, entry.side)} (${entry.day} ${entry.time} ET bei ${entry.level.toFixed(2)} USD${entry.stopped === true ? ", gestoppt" : entry.stopped === null ? ", Stop offen" : ""})`).join(", ") : ""}`),
   ].join("\n");
 }

@@ -1,8 +1,8 @@
 # CLAUDE.md — yolo-journal
 
-Current state as of 2026-12-22. This file describes what the app **is now**. Change history:
-`docs/changelog-2026-12-22.md` (smoother round) and `docs/changelog-2026-12-19.md` (full list of the
-2026-12-18/19 rework). How review packages are
+Current state as of 2026-12-23. This file describes what the app **is now**. Change history:
+`docs/changelog-2026-12-23.md` (day sheet, Long/Short, access), `docs/changelog-2026-12-22.md`
+(smoother round) and `docs/changelog-2026-12-19.md` (full list of the 2026-12-18/19 rework). How review packages are
 built and how exports are read: `docs/DATEN-BEFUELLUNG.md`.
 
 > Earlier versions of this file described a "v2 capture tool that computes nothing". That
@@ -36,6 +36,9 @@ The journal is feature-complete for the live phase that starts on 2027-01-01. Fr
   weekly role check Stockpicker/Allocator/Operator (covered by the four trade grades), the weekly
   market "Leadership" field (lives in Stock Selection), and the standalone `/shadowlist` page
   (redirects to the Daily chapter).
+- Gone since 2026-12-23: the archive page (`/archive` redirects to the review overview, which lists the
+  same days; days in the old format link to `/analyse`) and the typed "NLV Close" on visual days (the
+  import brings the broker value and overwrites a typed one).
 
 ## What the app is
 
@@ -48,7 +51,7 @@ Three review levels, all always editable, autosaved, no lock and no DRAFT/FINAL 
   coverage/shadowlist matrix, studies, focus habits, roles and self-grade.
 - **Monthly Review — Beta** (`/monthly-review?month=YYYY-MM`) — see below.
 
-Supporting pages: `/` start page (streak, review time, week, heatmap), archive, rules timeline
+Supporting pages: `/` start page (streak, review time, week, heatmap), rules timeline
 placeholder. `/shadowlist` only redirects to the Daily chapter "Entry-Check & Shadowlist".
 
 The most important output of every review is the Markdown export ("Für Claude kopieren"). It
@@ -110,6 +113,13 @@ Metrics are display and export only. Nothing blocks, enforces or validates tradi
   layout: collapsible chapters (`components/review/chapter.tsx`), sticky outline bar with phase
   tabs and progress (`components/review/section-nav.tsx`), A–D grade chips
   (`components/review/grade-picker.tsx`), reading mode. Older dates keep the numbered layout.
+- **Reading a finished review is a sheet, not a locked form** (`components/review/sheet.tsx`, filled by
+  `day-sheet.tsx` and `week-sheet.tsx`): one text column (Fazit first), one column of facts, hairlines,
+  nothing that is empty, no inputs. Long texts (coaching, a plan over 900 characters) are folded behind
+  their first sentences. The weekly shows the four best and four worst trades, the rest on request.
+  Stored text is rendered by the app's own small Markdown/tab-table renderer (`lib/rich-text.ts`,
+  `components/review/rich-text.tsx`); it never drops a word. "Bearbeiten" on a finished day opens
+  Postmarket with the finished chapters folded.
 - Finished chapters start collapsed with a one-line summary; auto-filled chapters stay open;
   `optional` chapters (Intraday Report Card, AI-Coaching-Fazit in Daily/Weekly/Monthly) never
   count as open work and start folded.
@@ -134,8 +144,7 @@ Metrics are display and export only. Nothing blocks, enforces or validates tradi
   auto-height textarea) or a textarea for anything a sentence could go into (reasons, notes,
   "Warum?", "Begründung", habit fields). Single-line `<input>` only for tickers, numbers, dates,
   times, URLs and the legacy autocomplete fields on pre-2026-09-22 trade cards.
-- The trader describes himself as having an ADHD mind: avoid uniform walls of boxes, prefer
-  clicks over typing, keep numbers automatic.
+- Avoid uniform walls of boxes, prefer clicks over typing, keep numbers automatic.
 - What the journal is for: closing the **execution gap** — the distance between knowing what to do
   and doing it while money moves (FOMO, nudging the stop, cutting a winner early to escape
   discomfort). Numbers are the consequence of decisions; features should make decisions and the
@@ -148,7 +157,16 @@ Metrics are display and export only. Nothing blocks, enforces or validates tradi
   (`components/daily-review/watchlist-coverage.tsx`), optionally a reason chip (`missReasons` /
   `skipReasons`) and a free note. "Gehandelt" comes from the fills.
 - The signal outcome (hielt / gescheitert / kein Signal / kein Check) comes from the system entry
-  check and is never clicked. Tickers without a signal need no answer.
+  check and is never clicked. Tickers without a signal need no answer, and neither do tickers that were
+  in the book at the open (`heldAtOpen`, shown as "Im Bestand", weekly cell `B`).
+- **Planned direction** (`daily_review_watchlist.side`, L/S on the chip and in the shadowlist,
+  `lib/watchlist-side.ts`): one optional click before the session. The page offers directions it can
+  read in the plan text; nothing is set without a click. `null` = no direction, checked as a long.
+- **Short check** (`lib/daily-entry-check.ts`): the candles are mirrored at zero and the long rules run
+  unchanged, so both directions share one rule set (ORB low, SVWAP Loss, stops above). The check stored
+  in the package stays the long check; `entryChecksFor` applies the directions when the page is built.
+- What is still open can be put on "Skip" for one reason with one click (with "Rückgängig"); an answered
+  row is one line, the note field opens on demand.
 - Stored on `daily_review_watchlist` (`coverage_status`, `coverage_reason`, `note`). Old words are
   only read through `normalizeDecision` (Guter Skip → Skip; Fehlschlag/Fehlsignal/Schwach were
   outcomes → no decision), never written.
@@ -222,8 +240,11 @@ Authoritative shapes: the migrations in `supabase/migrations/`. Hand-written TS 
   Orphaned columns nothing reads or writes:
   `gameplan`, `market_context` (folded into `session_plan`). `trades_notes` = freeform Trades
   block for `trade_date >= TRADES_FREITEXT_CUTOVER_DATE` (2026-10-08).
-- `daily_review_watchlist` — ticker chips per day plus `taken`, `note`, `coverage_status`,
-  `coverage_reason` (the shadowlist's data source; there is no separate shadowlist table).
+- `daily_review_watchlist` — ticker chips per day plus `side` (`long`/`short`/null), `taken`, `note`,
+  `coverage_status`, `coverage_reason` (the shadowlist's data source; there is no separate shadowlist
+  table).
+- `daily_reviews.plays` — "Easiest Money" rows `[ticker, text]`; "Heute keins" is stored as the ticker
+  `–` (`lib/plays.ts`), counts as answered and is not a study in the weekly.
 - `daily_review_trades` — legacy trade cards, only for `trade_date < 2026-10-08`. Cards from
   2026-09-22 to 2026-10-07 use the merged `setup_taktik_stop`; older cards keep
   `setup`/`trigger_tactic`/`stop_logic` (with autocomplete). `management`/`stop_now`/`my_thinking`
@@ -267,7 +288,8 @@ Authoritative shapes: the migrations in `supabase/migrations/`. Hand-written TS 
 
 - The Premarket opens with the trader's own sentence: `getCarriedChange` reads the last
   `what_to_improve` ("Was ich ab heute ändern muss") within 10 days and shows it above the first
-  chapter, next to the focus habits of the week. It replaces "Fokus für heute" and the Reminders field
+  chapter, next to the focus habits of the week. An answer like "Keine Änderungen notwendig"
+  (`nothingToChange`) is not carried; then only the habits show. It replaces "Fokus für heute" and the Reminders field
   (Reminders only shows where it already holds text).
 - Without an import the performance block is hidden, so the day starts with the plan. The equity curve
   stays in "Traktion & Equity" (explicit decision by Phil).
@@ -280,14 +302,27 @@ Authoritative shapes: the migrations in `supabase/migrations/`. Hand-written TS 
   old `/shadowlist` page is gone ("Gehandelt" comes from the fills). Candidate for removal from the
   export after a product decision.
 
+## Access (2026-12-23)
+
+- One reader: `web/src/proxy.ts` lets an account in only if `app_metadata.journal_owner` is true
+  (`lib/supabase/owner.ts`, set once by migration `20261223000000_journal_owner.sql`; users cannot write
+  `app_metadata`). A valid login alone is not enough, because the server reads the journal tables with
+  the admin client. A new account of the owner needs the flag set in the database first.
+- Everything except `/login` and Next.js' own static files goes through that gate, images included.
+
 ## Technical base
 
 - Next.js 16 under `web/` (Turbopack, `proxy.ts`), React 19, Tailwind 4.
+- `web/vercel.json` runs the functions in Frankfurt (`fra1`), next to the database.
+- Load only the newest package of a day (`app/daily-review/feeds.ts` → `latest`); a package is up to
+  1.6 MB of JSON.
 - Supabase, server-side access only. The admin (secret-key) client writes journal tables; never
   import it into Client Components. `review_packages` goes through the auth client.
 - This project does **not** grant new tables to `service_role` by default: every table the server
   writes needs an explicit `grant select, insert, update … to service_role` in its migration.
-- Vercel: production from `main`, previews per branch. `.env.local` stays local and uncommitted;
+- Vercel: production from `main`, previews per branch. With a private repository Vercel's Hobby plan only
+  builds commits whose author is the account's owner: commit as the repository owner, without
+  co-author trailers. `.env.local` stays local and uncommitted;
   cloud environments have no local secrets, which is expected.
 
 ## Database rule

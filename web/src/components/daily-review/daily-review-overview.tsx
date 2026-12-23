@@ -140,7 +140,7 @@ export async function DailyReviewOverview({ today, year, month, week }: {
               const badge = statusStyles[status];
               return (
                 <li key={date}>
-                  <Link href={archived ? "/archive" : `/daily-review?date=${date}`}
+                  <Link href={archived ? `/analyse?from=${date}&to=${date}` : `/daily-review?date=${date}`}
                     className="flex items-center justify-between gap-3 px-4 py-4 hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
                     <span className="min-w-0">
                       <span className="font-medium">
@@ -153,7 +153,7 @@ export async function DailyReviewOverview({ today, year, month, week }: {
                     </span>
                     <span className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge.color}`}>{badge.label}</span>
-                      <span aria-hidden="true">{archived ? "Archiv →" : "→"}</span>
+                      <span aria-hidden="true">{archived ? "alte Fassung →" : "→"}</span>
                     </span>
                   </Link>
                 </li>

@@ -94,7 +94,7 @@ export function EquityCurve({
   const max = Math.max(...visible.flat());
   const pad = (max - min) * 0.08 || 1;
   const narrow = width < 560;
-  const left = narrow ? 54 : 66;
+  const left = 66;
   const right = width - 14;
   const mainTop = 14;
   const mainBottom = narrow ? 190 : 246;

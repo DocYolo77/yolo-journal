@@ -2,6 +2,8 @@ import { dailyFocusMarkdown, readDailyFocus } from "@/lib/daily-report-card";
 import {extras} from "@/lib/review-engine";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { isSessionDay, shiftTradeDate } from "@/lib/trade-date";
+import { closingLabels } from "@/lib/review-visuals";
+import { sideLabel } from "@/lib/watchlist-side";
 import type {
   DailyReviewRow,
   DailyReviewWatchlistRow,
@@ -135,13 +137,19 @@ export async function getDailyReviewData(
   }
 }
 
+// "Keine Änderungen notwendig" or "Nichts zu ändern" answers the question, but
+// it is no resolution for the next morning.
+const nothingToChange = (text: string) => /^(nichts|nix|nein|keine|passt|[-–—]+)[\s.!]*$/i.test(text)
+  || /^(es gibt\s+|heute\s+)?(keine|kein|nichts|nix)\s+(\p{L}+\s+){0,2}(ge|ver)?(änder|anpass|verbesser)/iu.test(text);
+
 /** "Was ich ab heute ändern muss" of the last reviewed session, shown the next morning. */
 export async function getCarriedChange(tradeDate: string): Promise<{ day: string; text: string } | null> {
   const { data } = await getSupabaseAdmin().from("daily_reviews").select("trade_date,what_to_improve")
     .lt("trade_date", tradeDate).gte("trade_date", shiftTradeDate(tradeDate, -10)).not("what_to_improve", "is", null)
     .order("trade_date", { ascending: false }).limit(5);
   const row = (data ?? []).find((item) => item.what_to_improve?.trim());
-  return row ? { day: row.trade_date, text: row.what_to_improve.trim() } : null;
+  const text = row?.what_to_improve.trim() ?? "";
+  return row && !nothingToChange(text) ? { day: row.trade_date, text } : null;
 }
 
 export type DailyReviewFieldPatch = Partial<
@@ -222,13 +230,21 @@ export async function addWatchlistTicker(
   }
 }
 
+export type WatchlistPatch = Partial<Pick<DailyReviewWatchlistRow, "taken" | "note" | "ticker" | "coverage_status" | "coverage_reason" | "side">>;
+
 export async function updateWatchlistTicker(
   id: string,
-  patch: Partial<Pick<DailyReviewWatchlistRow, "taken" | "note" | "ticker" | "coverage_status" | "coverage_reason">>
+  patch: WatchlistPatch
 ): Promise<{ error: string | null }> {
+  return updateWatchlistTickers([id], patch);
+}
+
+/** The same answer for several tickers at once ("Skip für alle", directions from the plan). */
+export async function updateWatchlistTickers(ids: string[], patch: WatchlistPatch): Promise<{ error: string | null }> {
+  if (!ids.length) return { error: null };
   try {
     const supabase = getSupabaseAdmin();
-    const { error } = await supabase.from("daily_review_watchlist").update(patch).eq("id", id);
+    const { error } = await supabase.from("daily_review_watchlist").update(patch).in("id", ids);
     if (error) {
       console.error("updateWatchlistTicker failed", error);
       return { error: "Änderung konnte nicht gespeichert werden." };
@@ -413,7 +429,7 @@ export function buildMarkdownExport(data: DailyReviewData): string {
   if (review.nlv_close !== null) riskLines.push(`- NLV Close: ${plainNumber(review.nlv_close)} USD`);
   if (review.traction_recent_trades) riskLines.push(`- Traktion (3/6/12 Trades): ${review.traction_recent_trades}`);
   if (review.ticker_plan != null) riskLines.push(`- Ticker-Plan heute: max. ${review.ticker_plan} (Richtzahl 3)`);
-  if (watchlist.length > 0) riskLines.push(`- Watchlist: ${watchlist.map((w) => w.ticker).join(", ")}`);
+  if (watchlist.length > 0) riskLines.push(`- Watchlist: ${watchlist.map((w) => w.side ? `${w.ticker} (${sideLabel[w.side]})` : w.ticker).join(", ")}`);
   const takenTickers = watchlist.filter((w) => w.taken);
   if (takenTickers.length > 0) riskLines.push(`- Genommen: ${takenTickers.map((w) => w.ticker).join(", ")}`);
   if (riskLines.length > 0) lines.push("## Risk Assessment", ...riskLines);
@@ -456,9 +472,10 @@ export function buildMarkdownExport(data: DailyReviewData): string {
   if (focus) fazitLines.push("### Fokus", focus);
   const overview = readDailyFocus(review.post_session_review).note;
   if (overview) fazitLines.push(overview);
-  if (review.what_went_well) fazitLines.push(`**Gut:** ${review.what_went_well}`);
+  const closing = closingLabels(review.trade_date);
+  if (review.what_went_well) fazitLines.push(`**${closing.learned}:** ${review.what_went_well}`);
   if (review.what_went_wrong) fazitLines.push(`**Nicht gut:** ${review.what_went_wrong}`);
-  if (review.what_to_improve) fazitLines.push(`**Besser:** ${review.what_to_improve}`);
+  if (review.what_to_improve) fazitLines.push(`**${closing.change}:** ${review.what_to_improve}`);
   if (review.self_grade) fazitLines.push(`**Self Grade:** ${review.self_grade}`);
   if (fazitLines.length > 0) lines.push("## Fazit", ...fazitLines);
 

@@ -11,7 +11,7 @@ Technische Quelle der Wahrheit für das Format ist `web/src/lib/review-package.t
 1. **Nichts erfinden.** Jeder Wert stammt aus IBKR oder einer Kursdatenquelle. Fehlt ein Wert, lass das Feld weg. Schreibe nie `0`, `null` oder eine Schätzung als Ersatz (Ausnahme: `positions: null`, siehe unten).
 2. **Ein Paket ist ein vollständiger Tagesstand.** Jedes neue Paket enthält wieder alle Fills, Positionen und Charts, nicht nur das, was seit dem letzten Paket neu ist. Die App zeigt immer nur das zuletzt importierte Paket.
 3. **Der Handelstag ist New York.** `day` ist das Datum der US-Session (America/New_York), nicht das deutsche Datum.
-4. **Zeitstempel von Fills in UTC**, ISO-Format mit `Z` oder Offset, zum Beispiel `2026-12-18T15:26:49.000Z`. Kerzen haben ihren Startzeitpunkt in Unix-Millisekunden.
+4. **Zeitstempel von Fills in UTC**, ISO-Format mit `Z` oder Offset, zum Beispiel `2026-12-18T15:30:12.000Z`. Kerzen haben ihren Startzeitpunkt in Unix-Millisekunden.
 5. **Konto in USD, BASE-Zeile.** Der IBKR-Wert in der BASE-Zeile ist das echte USD-Konto. Die separat gezeigte, höhere "USD"-Zeile ist eine doppelte Umrechnung und wird nie verwendet.
 6. **Keine Journaltexte schreiben.** Das Paket enthält nur Broker- und Kursdaten. Watchlist, Pläne, Notizen, Noten, Shadowlist-Entscheidungen und Fokus trägt Phil selbst ein. Diese Felder rührst du nicht an und erfindest sie nicht.
 7. **Maximal 800 KB pro Datei.** Wird die Datei größer, kürze zuerst die Tageskerzen auf 100 Sessions und lass Vor- und Nachbörsen-Kerzen bei m5 weg.
@@ -41,12 +41,12 @@ Eine JSON-Datei, ein Objekt. Pflichtfelder sind fett.
 |---|---|---|
 | **`version`** | Zahl | Immer `1`. |
 | **`day`** | Text | Handelstag `YYYY-MM-DD` (New York). Muss dem geöffneten Daily Review entsprechen. |
-| **`asOf`** | Text | Zeitpunkt des Datenstands als ISO-Zeitstempel, zum Beispiel `2026-12-18T21:44:22+00:00`. Umgerechnet nach New York muss das Datum gleich `day` sein. |
+| **`asOf`** | Text | Zeitpunkt des Datenstands als ISO-Zeitstempel, zum Beispiel `2026-12-18T21:45:00+00:00`. Umgerechnet nach New York muss das Datum gleich `day` sein. |
 | **`fills`** | Liste | Alle Ausführungen, siehe 3.1. |
 | **`charts`** | Objekt | Kerzen je Ticker, siehe 3.3. Darf leer sein (`{}`), ist dann aber fast nutzlos. |
 | `positions` | Liste oder `null` | Offene Positionen beim Abruf, siehe 3.2. `null`, wenn du den Bestand nicht abrufen konntest. Eine leere Liste `[]` heißt: keine offenen Positionen. |
 | `openingNlvUsd` | Zahl | NLV zum Schluss der vorherigen Session (USD, BASE-Zeile). Fehlt es, nimmt die App den Schlusswert des Vortagspakets. |
-| `closingNlvUsd` | Zahl | NLV zum Schluss dieser Session (USD, BASE-Zeile). Nur erlaubt, wenn `asOf` um oder nach 16:00 Uhr New York liegt. |
+| `closingNlvUsd` | Zahl | NLV zum Schluss dieser Session (USD, BASE-Zeile). Nur erlaubt, wenn `asOf` um oder nach 16:00 Uhr New York liegt. Der Wert ersetzt beim Import einen im Journal getippten Schlusswert. |
 | `equity` | Objekt | Equity-Index des Jahres, siehe 3.4. Optional. |
 | `entryChecks` | — | **Nie liefern.** Die App berechnet ihn selbst. |
 
@@ -76,7 +76,7 @@ Liefere alle Ausführungen ab dem ersten Einstieg der ältesten noch offenen Pos
 |---|---|---|
 | **`symbol`** | Text | Ticker. |
 | **`qty`** | Zahl | Stückzahl mit Vorzeichen (Short negativ). |
-| `markPrice` | Zahl | Aktueller Kurs laut IBKR. |
+| `markPrice` | Zahl | Aktueller Kurs laut IBKR. Für jede offene Position mitliefern, sonst fehlen offener Gewinn und Heat. |
 | `unrealizedUsd` | Zahl | Unrealisierter Gewinn oder Verlust in USD. |
 | `stopPrice` | Zahl | Preis der aktiven Stop-Order (Status Submitted oder PreSubmitted). |
 | `stopReference` | Zahl | Stop-Preis aus einer angehängten IBKR-Stop-Order mit Status **REPLACED**. Diese Orders sind bei IBKR die angehängten Stops und zählen als aktiver Stop. |
@@ -128,30 +128,30 @@ Nach Handelsschluss lädt die App fehlende Watchlist-, Positions- und zuletzt ge
 
 ---
 
-## 4. Beispiel (gekürzt)
+## 4. Beispiel (gekürzt, alle Werte erfunden)
 
 ```json
 {
   "version": 1,
   "day": "2026-12-18",
-  "asOf": "2026-12-18T21:44:22+00:00",
-  "openingNlvUsd": 3331.41,
-  "closingNlvUsd": 3371.13,
+  "asOf": "2026-12-18T21:45:00+00:00",
+  "openingNlvUsd": 10000,
+  "closingNlvUsd": 10042.5,
   "fills": [
-    { "id": "0002e92a.6b25590e.01.01", "order_key": "517703762", "symbol": "MU",
-      "stamp": "2026-12-18T15:26:49.000Z", "qty": 1, "price": 776.375, "fee": 0.35,
-      "realized": 0, "closing": false, "order_type": "MIDPRICE", "initial_stop": 767.6 },
-    { "id": "00030e5e.703eb048.01.01", "order_key": "517703778", "symbol": "MU",
-      "stamp": "2026-12-18T15:32:28.000Z", "qty": -1, "price": 767.58, "fee": 0.37,
-      "realized": -9.51, "closing": true, "order_type": "STOP" }
+    { "id": "beispiel.01", "order_key": "100000001", "symbol": "AAAA",
+      "stamp": "2026-12-18T15:30:12.000Z", "qty": 10, "price": 50.2, "fee": 0.35,
+      "realized": 0, "closing": false, "order_type": "MIDPRICE", "initial_stop": 49.2 },
+    { "id": "beispiel.02", "order_key": "100000002", "symbol": "AAAA",
+      "stamp": "2026-12-18T16:05:40.000Z", "qty": -10, "price": 49.18, "fee": 0.37,
+      "realized": -10.92, "closing": true, "order_type": "STOP" }
   ],
   "positions": [
-    { "symbol": "ZS", "qty": 1, "markPrice": 284.32, "unrealizedUsd": 13.64, "stopReference": 262 }
+    { "symbol": "BBBB", "qty": 4, "markPrice": 101.5, "unrealizedUsd": 6, "stopReference": 97 }
   ],
   "charts": {
-    "MU": {
-      "daily": [ { "t": 1797559200000, "o": 797.88, "h": 812.74, "l": 764.38, "c": 806.37, "v": 69774415 } ],
-      "m5": [ { "t": 1797604200000, "o": 776.1, "h": 777.0, "l": 775.2, "c": 776.4, "v": 51234 } ]
+    "AAAA": {
+      "daily": [ { "t": 1797559200000, "o": 49.9, "h": 51.1, "l": 48.8, "c": 49.4, "v": 1200000 } ],
+      "m5": [ { "t": 1797604200000, "o": 49.9, "h": 50.3, "l": 49.8, "c": 50.2, "v": 51234 } ]
     }
   }
 }
@@ -174,7 +174,7 @@ Nach Handelsschluss lädt die App fehlende Watchlist-, Positions- und zuletzt ge
 
 Die App prüft jedes Paket vollständig, bevor etwas gespeichert wird. Gespeichert wird erst mit "Import bestätigen".
 
-- **Fehler (rot, Paket abgelehnt):** Die App listet alle Fehler auf einmal, jeweils mit der Stelle im JSON, zum Beispiel `fills[0] (MU): qty fehlt oder ist 0` oder `charts.S.m5[3]: nicht auf dem 5-Minuten-Raster (insgesamt 2 fehlerhafte Kerzen)`. Korrigiere genau diese Stellen und baue das Paket neu. Rate keine Werte.
+- **Fehler (rot, Paket abgelehnt):** Die App listet alle Fehler auf einmal, jeweils mit der Stelle im JSON, zum Beispiel `fills[0] (AAAA): qty fehlt oder ist 0` oder `charts.S.m5[3]: nicht auf dem 5-Minuten-Raster (insgesamt 2 fehlerhafte Kerzen)`. Korrigiere genau diese Stellen und baue das Paket neu. Rate keine Werte.
 - **Hinweise (gelb, Paket gültig):** Lücken, die das Review stillschweigend schwächen. Das Paket kann trotzdem importiert werden. Schließe die Lücke, wenn die Daten vorhanden sind.
 
 | Hinweis | Bedeutung |
@@ -187,6 +187,7 @@ Die App prüft jedes Paket vollständig, bevor etwas gespeichert wird. Gespeiche
 | `closingNlvUsd` / `openingNlvUsd` fehlt | Tages-% und Monatsrendite bleiben unvollständig. |
 | `equity` fehlt | Equity-Chart und Monatsrendite ohne Verlauf. |
 | `positions` ist null / offene Position ohne Stop | Heat nicht oder nur teilweise berechenbar. |
+| Offene Position ohne `markPrice` | Offener Gewinn und Heat fehlen. Kurs aus der IBKR-Position mitliefern. |
 
 ### Weitere Meldungen der App
 
@@ -206,9 +207,9 @@ Im Daily und im Weekly gibt es "Für Claude kopieren" (Markdown) und im Daily zu
 
 ### Daily-Markdown, Reihenfolge der Abschnitte
 
-1. Risk Assessment, Plan, Persönliche Lage, Trades, Portfolio Management, Fazit, Guardrails und weitere Textfelder: Phils eigene Einträge.
-2. `## Performance`: von der App berechnete Kennzahlen.
-3. `## Shadowlist`: eine Zeile je Watchlist-Ticker, Aufbau `- TICKER: Entscheidung (Grund; Notiz) · Signal · RVOL x,y`.
+1. Risk Assessment, Plan, Persönliche Lage, Trades, Portfolio Management, Fazit, Guardrails und weitere Textfelder: Phils eigene Einträge. Im Fazit heißen die beiden Antworten ab dem 18.12.2026 `Gelernt` und `Ab heute ändern` (davor `Gut` und `Besser`). `Gelernt` ist eine Lehre, kein Lob.
+2. `## Performance`: von der App berechnete Kennzahlen. Steht hinter dem realisierten R ein Zusatz wie `(2 von 3 Trades, ohne LSCC: Initialstop fehlt)`, ist die Summe unvollständig. Rechne den fehlenden Trade nicht dazu.
+3. `## Shadowlist`: eine Zeile je Watchlist-Ticker, Aufbau `- TICKER (Long oder Short): Entscheidung (Grund; Notiz) · Signal · RVOL x,y`. Die Klammer hinter dem Ticker ist die vor der Session geplante Richtung; ohne Klammer war keine festgelegt.
 4. `## IBKR`: Zusammenfassung der Ausführungen und Bestände.
 
 ### Begriffe, die du exakt so verwenden sollst
@@ -217,12 +218,13 @@ Im Daily und im Weekly gibt es "Für Claude kopieren" (Markdown) und im Daily zu
 - **% vom Konto** = Ergebnis ÷ Tagesbasis. Die Tagesbasis ist der NLV-Schluss der vorherigen Session.
 - **Heat** = Abstand vom aktuellen Kurs zum aktiven Stop. IBKR-Stops mit Status REPLACED zählen als aktive Stops.
 - **RVOL** = Volumen der Session ÷ durchschnittliches Volumen der 50 vorherigen Sessions (Swing-Data-Methode, Tageschart). Ab 1,5 gilt es als erhöht und ist im Chart grün (Tag schloss höher) oder rot (Tag schloss tiefer) markiert. "laufend" heißt: Paket vor Handelsschluss, Volumen noch unvollständig.
-- **Shadowlist-Entscheidung** (klickt nur Phil): `Gehandelt` (aus den Fills), `Verpasst` (unbewusst ausgelassen), `Skip` (bewusst ausgelassen).
-- **Signal** (berechnet die App): `Signal hielt` (ein Entry-Modell triggerte und der Stop hielt), `Signal gescheitert` (alle Trigger wurden ausgestoppt), `Kein Signal`, `Kein Check` (Daten unvollständig).
+- **Shadowlist-Entscheidung** (klickt nur Phil): `Gehandelt` (aus den Fills), `Verpasst` (unbewusst ausgelassen), `Skip` (bewusst ausgelassen). `Im Bestand` setzt die App selbst: der Ticker lag schon zur Eröffnung im Depot, es gab nichts zu entscheiden.
+- **Signal** (berechnet die App): `Signal hielt` (ein Entry-Modell triggerte und der Stop hielt), `Signal gescheitert` (alle Trigger wurden ausgestoppt), `Kein Signal`, `Kein Check` (Daten unvollständig). Geprüft wird die geplante Richtung; bei `Short` laufen dieselben Regeln gespiegelt (Bruch des Opening-Range-Tiefs, `SVWAP Loss`, Stops darüber). Ohne geplante Richtung prüft die App den Long.
 - **Ticker-Slots** = Anzahl neuer Ticker am Tag (Re-Entries und Adds zählen nicht). Richtzahl 3. Phil legt vor der Session optional einen eigenen Plan fest (`Ticker-Plan heute: max. N` im Daily-Export). Über dem eigenen Plan = Bruch einer in Ruhe getroffenen Entscheidung, über 3 ohne Planbruch = Hinweis.
 - **Trade-Noten** (vergibt nur Phil, A–D): Selektion (der richtige Name), Timing (der richtige Tag im Daily-Chart, einschließlich Form der EMAs: geclustert oder auseinanderlaufend), Entry (der richtige Moment am Tag, m5), Management (alles nach dem Fill).
-- **Plan gegen Tat** (berechnet die App, steht im Weekly-Export oben in `## 4 · Trade-Karten`) = der Execution Gap der Woche am Verhalten gemessen: Einstiege in Ticker der Tages-Watchlist gegen Einstiege in Ticker, die am selben Tag nicht darauf standen, jeweils mit Trefferquote der geschlossenen Einstiege und realisiertem USD-Ergebnis. Tage ohne Watchlist zählen nicht. Eine Woche ist eine kleine Stichprobe, daraus keine Regeländerung ableiten.
-- **Weekly-Tageszellen**: Buchstabe der Entscheidung plus Signalsymbol, zum Beispiel `S×` = Skip und das Signal scheiterte (Skip bestätigt), `V+` = verpasst und das Signal hielt (echte verpasste Chance). Legende: G gehandelt, V verpasst, S Skip, + Signal hielt, × gescheitert, – kein Signal, ? kein Check, · nicht auf der Tages-Watchlist.
+- **Plan gegen Tat** (berechnet die App, steht im Weekly-Export oben in `## 4 · Trade-Karten`) = der Execution Gap der Woche am Verhalten gemessen: Einstiege in Ticker der Tages-Watchlist gegen Einstiege in Ticker, die am selben Tag nicht darauf standen, jeweils mit Trefferquote der geschlossenen Einstiege und realisiertem USD-Ergebnis. Ist für den Ticker eine Richtung geplant, zählt nur ein Einstieg in diese Richtung als "auf der Tagesliste". Tage ohne Watchlist zählen nicht. Eine Woche ist eine kleine Stichprobe, daraus keine Regeländerung ableiten.
+- **Weekly-Tageszellen**: Buchstabe der Entscheidung plus Signalsymbol, zum Beispiel `S×` = Skip und das Signal scheiterte (Skip bestätigt), `V+` = verpasst und das Signal hielt (echte verpasste Chance). Legende: G gehandelt, B im Bestand, V verpasst, S Skip, + Signal hielt, × gescheitert, – kein Signal, ? kein Check, · nicht auf der Tages-Watchlist. `geplant: Di Short` nennt die Richtung je Tag.
+- **Easiest Money "Heute keins"**: Phil hat bewusst keinen Move des Tages eingetragen. Das ist eine Antwort, keine Lücke.
 
 Rechne R und Prozentwerte nicht selbst neu, wenn sie im Export stehen. Übernimm die Werte der App. Fehlt ein Wert, sag, dass er fehlt.
 
