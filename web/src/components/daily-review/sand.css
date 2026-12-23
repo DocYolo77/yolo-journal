@@ -335,9 +335,23 @@
 .review-grade-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 14px; }
 .review-grade-row + .review-grade-row { padding-top: 12px; border-top: 1px solid var(--border); }
 .review-grade-row > input { grid-column: 1 / -1; }
+.review-tabs [data-short] { display: none; }
 @media (max-width: 640px) {
   .sand-review .review-nav { top: 4px; padding: 8px; }
   .review-progress { display: none; }
+  /* The bar rides along, so it stays two lines: phases, then chips and buttons. A finished phase is a dot. */
+  .review-nav:has(.review-tabs) { grid-template-columns: minmax(0, 1fr) auto; }
+  .review-nav:has(.review-tabs) .review-nav-row { display: contents; }
+  .review-tabs { grid-column: 1 / -1; grid-row: 1; flex-wrap: nowrap; }
+  .sand-review .review-tabs button { flex: 1 1 auto; justify-content: center; gap: 5px; padding: 6px 4px; font-size: var(--t2); }
+  .review-tabs [data-long] { display: none; }
+  .review-tabs [data-short] { display: inline; }
+  .review-tabs small { display: none; }
+  .review-tabs small[data-complete="true"] { display: block; width: 7px; height: 7px; padding: 0; overflow: hidden; border-radius: 50%; background: var(--positive); color: transparent; }
+  .review-nav:has(.review-tabs) .review-chips { grid-column: 1; grid-row: 2; align-self: center; }
+  .review-nav:has(.review-tabs) .review-nav-right { grid-column: 2; grid-row: 2; flex-wrap: nowrap; }
+  .review-nav-right .review-timer { display: none; }
+  .sand-review .review-chapter { scroll-margin-top: 112px; }
   .review-chapter-head { padding: 12px 14px; }
   .review-chapter-body { padding: 14px; }
 }
@@ -1086,7 +1100,6 @@
   .weekly-perf .weekly-kpi .weekly-spark { display: none; }
   .weekly-perf .weekly-r-hist { gap: 2px; align-items: start; }
   .weekly-perf .weekly-r-hist small { white-space: normal; }
-  .review-nav-chapters .review-nav-right .review-timer { display: none; }
   .review-v2 .review-why-row { grid-template-columns: minmax(0, 1fr); }
   .coverage-list li { padding: 9px 2px; }
   .coverage-list li > .coverage-answer { grid-column: 1; }
@@ -1118,6 +1131,7 @@
 .sheet-side { padding-left: 34px; border-left: 1px solid var(--border); }
 .sheet-wide { grid-column: 1 / -1; margin-top: 26px; border-top: 1px solid var(--border); }
 .sheet-part { padding: 26px 0 0; scroll-margin-top: 130px; }
+@media (max-width: 640px) { .sheet-part { scroll-margin-top: 92px; } }
 .sheet-part + .sheet-part { margin-top: 26px; border-top: 1px solid var(--border); }
 :is(.sheet-main, .sheet-side) > .sheet-part:first-child { padding-top: 0; }
 .sheet h2 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin: 0 0 12px; font-size: var(--t4); font-weight: 650; }
