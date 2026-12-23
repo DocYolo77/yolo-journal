@@ -593,6 +593,7 @@
 .review-covered .review-pill { font-size: var(--t1); font-weight: 550; }
 .review-grade-list { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--review-inner, var(--surface)); }
 .review-export { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 22px 0 8px; }
+.sand-review .review-export :is(a, button) { padding: 7px 12px; font-size: var(--t2); }
 .sand-review .review-charts { padding: 16px; }
 .review-import {
   display: grid;

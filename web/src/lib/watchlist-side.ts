@@ -21,24 +21,31 @@ export function watchlistLines<Row extends { ticker: string; side?: Side | null 
     .filter(([, text]) => text);
 }
 
+/** Setups that are played short; without the word "Short" next to them the direction stays open. */
+const shortSetup = /\b(loss|break ?down|reject|fade|parabolic)\b/i;
+
 /**
  * Directions the trader already wrote into his plan, so they need no click per
  * ticker. A line counts when it names watchlist tickers and exactly one of
  * Long/Short ("ANT  SHORT  SVWAP Loss", "Short Watch · NTSK, PANW",
- * "allenfalls Shorts bei ANT oder LSCC"). A ticker named with both directions
- * stays open.
+ * "allenfalls Shorts bei ANT oder LSCC"). A row of the plan table without a
+ * direction ("ZS  Tight Consolidation  Ausbruch über das PDH") is a long, because
+ * shorts are always marked as one. A ticker named with both directions stays open.
  */
 export function sidesFromPlan(plan: string, tickers: string[]): Record<string, Side> {
   const known = new Set(tickers.map((ticker) => ticker.trim().toUpperCase()).filter(Boolean));
   const found = new Map<string, Side | "both">();
   for (const line of plan.split(/\r?\n/)) {
     const long = /\blongs?\b/i.test(line), short = /\bshorts?\b/i.test(line);
-    if (long === short) continue;
+    // Ticker, setup, gameplan. Two cells are a note on an open position, not a plan.
+    const cells = line.split(/[\t|]/).map((cell) => cell.trim()).filter(Boolean);
+    const row = !long && !short && cells.length >= 3 && !shortSetup.test(cells[1]);
+    if (long === short && !row) continue;
     const side: Side = short ? "short" : "long";
     // One-letter tickers (S, U) are ordinary words or initials in a sentence;
     // they only count in a list or table line.
     const listed = /[,\t|·]/.test(line);
-    for (const word of line.match(/\b[A-Z][A-Z0-9.]*\b/g) ?? []) {
+    for (const word of (row ? cells[0] : line).match(/\b[A-Z][A-Z0-9.]*\b/g) ?? []) {
       const ticker = word.replace(/\.+$/, "");
       if (!known.has(ticker) || (ticker.length === 1 && !listed)) continue;
       const before = found.get(ticker);
