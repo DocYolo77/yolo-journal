@@ -1150,12 +1150,12 @@ export function DailyReviewForm({
   type ChapterMeta = NavChapter & { summary?: string };
   const chapterMeta: ChapterMeta[][] = [
     [
+      { id: "d-traction", label: "Traktion & Equity", auto: true, done: Boolean(snapshot.pulse.length || snapshot.equity),
+        summary: "Letzte 12 Einstiege und Equity-Kurve" },
       ...(morning ? [{ id: "d-portfolio", label: "Portfolio", auto: true, done: Boolean(positions),
         summary: positions ? portfolioSummary(positions) : "" }] : []),
       { id: "d-risk", label: "Risiko & Watchlist", done: Boolean((riskPct || rValueUsd) && watchlist.length),
         summary: [riskPct && `${riskPct.replace(".", ",")} % je Trade`, tickerPlan != null && `max. ${tickerPlan} Ticker`, listSummary].filter(Boolean).join(" · ") },
-      { id: "d-traction", label: "Traktion & Equity", auto: true, done: Boolean(snapshot.pulse.length || snapshot.equity),
-        summary: "Letzte 12 Einstiege und Equity-Kurve" },
       { id: "d-plan", label: "Premarket Plan", done: Boolean(sessionPlan.trim()), summary: clip(richPreview(sessionPlan)) },
       { id: "d-temp", label: "Morning Temperature", done: Boolean(personalState.trim() && (focusLevel || visual)),
         summary: [focusLevel && `Fokus ${focusLevel}/5`, clip(personalState, 90)].filter(Boolean).join(" · ") },
@@ -1334,6 +1334,9 @@ export function DailyReviewForm({
         {reading && tab < 3 && sheet()}
 
         <div hidden={tab !== 0 || reading}>
+          {visual && <Block title="Traktion & Equity" {...chapter("d-traction")}>
+            {tractionContent()}
+          </Block>}
           {morning && <Block title="Portfolio" {...chapter("d-portfolio")}>
             {positions ? <>
               <h3 className="review-subhead">{portfolioDate(positions, tradeDate)}</h3>
@@ -1395,10 +1398,6 @@ export function DailyReviewForm({
             </Field>
             {!visual && tractionContent()}
           </Block>
-
-          {visual && <Block title="Traktion & Equity" {...chapter("d-traction")}>
-            {tractionContent()}
-          </Block>}
 
           <Block title={t("Premarket Plan", "2 · Premarket Plan")} {...chapter("d-plan")}>
             <Field label="Plan, Gedankengänge & Marktumgebung">
