@@ -18,6 +18,8 @@ Two migrations: `20261223000000_journal_owner.sql`, `20261223010000_watchlist_si
   as one line each, watchlist grouped by answer, focus and guardrails as facts, nothing empty, no inputs.
 - Pasted Markdown and tab tables are rendered (`lib/rich-text.ts`, `rich-text.tsx`); long texts are folded.
 - "Bearbeiten" on a finished day goes to Postmarket and keeps the finished chapters folded.
+- Phone: the bar that rides along takes two lines instead of four (215 → 97 px): phases in one line, a
+  finished phase is a dot, chips and buttons share the second.
 
 ## Long/Short
 

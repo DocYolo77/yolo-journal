@@ -1153,7 +1153,7 @@ export function DailyReviewForm({
   ];
   const tabMeta = ["Premarket", "Trading Session", "Postmarket", "Charts"].map((label, index) => {
     const counted = chapterMeta[index].filter((chapter) => !chapter.auto && !chapter.optional);
-    return { label, total: counted.length, done: counted.filter((chapter) => chapter.done).length };
+    return { label, short: index === 1 ? "Session" : undefined, total: counted.length, done: counted.filter((chapter) => chapter.done).length };
   });
   const chapter = (id: string) => {
     for (const list of chapterMeta) {

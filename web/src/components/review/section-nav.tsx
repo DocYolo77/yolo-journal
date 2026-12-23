@@ -4,7 +4,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { openChapter } from "./chapter";
 
 export type NavChapter = { id: string; label: string; done?: boolean; auto?: boolean; optional?: boolean };
-export type NavTab = { label: string; done: number; total: number };
+/** `short` replaces the label on the phone, where all phases share one line. */
+export type NavTab = { label: string; short?: string; done: number; total: number };
 
 // Sticky bar that rides along while scrolling: phase tabs (with their own
 // progress), the chapters of the active phase as jump chips with a status
@@ -88,7 +89,8 @@ export function SectionNav({
         <div className="review-tabs" role="tablist" aria-label="Phasen">
           {tabs.map((tab, index) => (
             <button key={tab.label} type="button" role="tab" aria-selected={activeTab === index} onClick={() => onTab?.(index)}>
-              <span>{tab.label}</span>
+              <span data-long={tab.short ? "" : undefined}>{tab.label}</span>
+              {tab.short && <span data-short="">{tab.short}</span>}
               {tab.total > 0 && (
                 <small data-complete={tab.done === tab.total ? "true" : undefined}>{tab.done}/{tab.total}</small>
               )}
