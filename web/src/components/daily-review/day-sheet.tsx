@@ -13,6 +13,8 @@ import type { DailyReviewWatchlistRow } from "@/lib/supabase/types";
 import { sideLabel, watchedOnly } from "@/lib/watchlist-side";
 import { weeklyExitLabel } from "@/lib/weekly-execution";
 import { GradeChip } from "@/components/review/grade-chip";
+import type { Portfolio } from "@/lib/portfolio";
+import { PortfolioList, portfolioDate } from "./portfolio-list";
 
 const clock = (stamp: string, day: string) => {
   const time = eastern(stamp);
@@ -103,6 +105,8 @@ export type DaySheetProps = {
   grade: string;
   overview: string; learned: string; change: string; repeat: string; being: string; doing: string; wentWrong: string;
   tradesNotes: string; portfolio: string;
+  /** Open positions at the close, or of the session before while the import is missing. */
+  positions: Portfolio | null;
   plays: string[][];
   plan: string; marketContext: string | null | undefined; opportunity: string;
   personal: string; focusLevel: string; reminders: string; risk: string; tickerPlan: number | null;
@@ -149,6 +153,9 @@ export function DaySheet(p: DaySheetProps) {
         <Trades snapshot={p.snapshot} day={p.day} pick={p.pick} />
         <SheetNote text={p.tradesNotes} />
         <SheetNote label="Portfolio Management" text={p.portfolio} />
+      </SheetPart>}
+      {p.positions && p.positions.rows.length > 0 && <SheetPart id="sheet-portfolio" title="Portfolio" aside={portfolioDate(p.positions, p.day)}>
+        <PortfolioList portfolio={p.positions} pick={p.pick} />
       </SheetPart>}
       {plays.length > 0 && <SheetPart title="Easiest Money">
         {plays.map((row, i) => isNoPlay(row)

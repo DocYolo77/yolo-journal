@@ -4,7 +4,9 @@ import { initialRiskUsd, type Snapshot } from "@/lib/review-engine";
 import { reviewMetrics } from "@/lib/performance-metrics";
 import { decimal, inPercent, inUsd, signed, tone } from "@/lib/review-visuals";
 import { GradeChip } from "@/components/review/grade-chip";
+import { PortfolioList } from "./portfolio-list";
 import { SignedRBar } from "./risk-bars";
+import type { Portfolio } from "@/lib/portfolio";
 import { TICKER_GUIDELINE, slotState, slotTickers } from "@/lib/slots";
 
 // Ticker slots used today against the own premarket plan (red when above it)
@@ -48,11 +50,13 @@ function RiskEntryEditor({ day, entry, onSaved, stopOnly = false }: {
   </form>;
 }
 
-export function PerformanceHeader({ snapshot, nlv, override, grade, guardrails, breached, plan, tickerPlan, reading, showPositions, onSaved }: {
+export function PerformanceHeader({ snapshot, nlv, override, grade, guardrails, breached, plan, tickerPlan, reading, portfolio, pick, onSaved }: {
   snapshot: Snapshot; nlv: number | null; override: number | null; grade: string;
   /** Finished text for the pill, empty = nothing to report. */
   guardrails: string; breached: boolean;
-  plan: number | null; tickerPlan: number | null; reading: boolean; showPositions: boolean; onSaved: () => void;
+  plan: number | null; tickerPlan: number | null; reading: boolean;
+  /** Open positions, left out where the page shows them elsewhere. */
+  portfolio: Portfolio | null; pick: (symbol: string) => void; onSaved: () => void;
 }) {
   const [heatLimit, setHeatLimit] = useState(2);
   useEffect(() => {
@@ -137,28 +141,10 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, guardrails, 
         <small>Limit {decimal.format(heatLimit)} % · Offenes Risiko ab Entry {unsigned(inUsd(m.entryRisk.value))} · {unsigned(inPercent(percent(m.entryRisk.value)))}</small>
       </div>
     </div>
-    {showPositions && rows.length > 0 && <div className="review-positions">
-      <h3>Offene Positionen</h3>
-      <div className="overflow-x-auto"><table className="review-table">
-        <thead><tr>{["Ticker", "Limit je Trade", "Initialrisiko gesamt", "Initialrisiko USD", "Floating", "Floating R", "Stop"].map((head) => <th key={head} scope="col">{head}</th>)}</tr></thead>
-        <tbody>{rows.map((row) => (
-          <tr key={row.symbol}>
-            <th scope="row">{row.symbol} <small>{row.qty}</small></th>
-            <td>{row.limits.length ? row.limits.map((limit) => `${decimal.format(limit)} %`).join(" / ") : "—"}</td>
-            <td>{inPercent(row.initialPct).replace(/^\+/, "")} {row.offPlan !== null &&
-              <span className="review-pill" data-tone={row.offPlan ? "amber" : "green"}>{row.offPlan ? "Abweichung" : "im Soll"}</span>}</td>
-            <td>{row.initial == null ? <span className="review-pill" data-tone="amber">nachtragen</span> : inUsd(row.initial).replace(/^\+/, "")}</td>
-            <td className={tone(row.floating)}>{inUsd(row.floating)} · {inPercent(row.floatingPct)}</td>
-            <td className={tone(row.floatingR)}>{r(row.floatingR)}</td>
-            <td title={row.stopSource ?? undefined}>{row.activeStop == null ? <span className="review-pill" data-tone="red">ohne aktiven Stop</span>
-              : row.stopStatus === "Teilmenge" ? <span className="review-pill" data-tone="red">${decimal.format(row.activeStop)} · nur Teilmenge</span>
-                : `${decimal.format(row.activeStop)} · ${row.stopStatus}`}</td>
-          </tr>
-        ))}</tbody>
-        <tfoot><tr><th scope="row">Summe</th><td colSpan={3} /><td>{inUsd(m.floating.value)} · {inPercent(percent(m.floating.value))}</td>
-          <td>{r(m.floatingR.value)} ({m.floatingR.covered}/{rows.length})</td><td /></tr></tfoot>
-      </table></div>
-      {!reading && snapshot.local && <details><summary>Initialstop und Risk State nachtragen</summary>
+    {portfolio && portfolio.rows.length > 0 && <div className="review-positions">
+      <h3>Portfolio</h3>
+      <PortfolioList portfolio={portfolio} pick={pick} />
+      {snapshot.local && <details><summary>Initialstop und Risk State nachtragen</summary>
         {[...snapshot.openEntries, ...m.closed].map((entry) => <RiskEntryEditor key={entry.id} day={snapshot.local!.day} entry={entry} onSaved={onSaved} />)}
       </details>}
     </div>}

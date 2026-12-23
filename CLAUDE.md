@@ -112,6 +112,10 @@ breaking changes and record them in the changelog.
   in `## Shadowlist` (Daily) and `## 5` (Weekly from KW 52, `PLAN_OUTCOME_START`; older weeks keep the
   lines "Selection Quality" and "Entry-Treue"). It is a display on a small sample, not a basis for a rule
   change.
+- `lib/portfolio.ts` (`portfolioOf`) + `components/daily-review/portfolio-list.tsx`: **the open positions, one
+  list everywhere**: day sheet after the trades, performance panel in every edit phase, and before the day's
+  import as the first Premarket chapter with the state of the previous session (`snapshot.before`). "gesichert" =
+  stop at the entry or better; "unter/über Initialstop" = stop further away than at the entry.
 - `lib/rvol.ts`: RVOL = session volume ÷ average volume of the previous 50 sessions (daily).
   ≥ 1.5 is elevated: green/red volume bars on the daily replay, pill in the Daily shadowlist,
   per-day values in the weekly coverage export, `## Shadowlist` section in the Daily Markdown

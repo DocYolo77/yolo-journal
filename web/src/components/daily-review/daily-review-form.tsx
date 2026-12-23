@@ -19,6 +19,9 @@ import { useRouter } from "next/navigation";
 import { DaySheet } from "./day-sheet";
 import { SidePick } from "./side-pick";
 import { PerformanceHeader } from "./performance-header";
+import { PortfolioList, portfolioDate } from "./portfolio-list";
+import { portfolioOf, portfolioSummary } from "@/lib/portfolio";
+import { adjacentTradingWeekday } from "@/lib/trade-date";
 import { RiskBars } from "./risk-bars";
 import { SignedRBar } from "./risk-bars";
 import { EntryCheckGrid, ExecutionTimeline } from "./execution-viz";
@@ -1124,6 +1127,9 @@ export function DailyReviewForm({
   const entryDay = useMemo(() => entryChecksFor(snapshot.local, watchlist), [snapshot.local, watchlist]);
   const entryChecks = entryDay?.items ?? [];
   const inBook = useMemo(() => heldAtOpen(snapshot, tradeDate), [snapshot, tradeDate]);
+  // The day's own positions; until its import they are the ones of the session before.
+  const positions = useMemo(() => portfolioOf(snapshot, parseOptionalNumber(riskPct).value) ?? snapshot.before ?? null, [snapshot, riskPct]);
+  const morning = visual && !imported && !snapshot.local;
   // Only tickers with L or S are the plan of the day, as soon as one has a direction.
   const watched = useMemo(() => watchedOnly(watchlist), [watchlist]);
   const planText = useMemo(() => planSentence(planOutcomes(watchlist, entryDay?.items ?? [], snapshot, tradeDate)), [watchlist, entryDay, snapshot, tradeDate]);
@@ -1144,6 +1150,8 @@ export function DailyReviewForm({
   type ChapterMeta = NavChapter & { summary?: string };
   const chapterMeta: ChapterMeta[][] = [
     [
+      ...(morning ? [{ id: "d-portfolio", label: "Portfolio", auto: true, done: Boolean(positions),
+        summary: positions ? portfolioSummary(positions) : "" }] : []),
       { id: "d-risk", label: "Risiko & Watchlist", done: Boolean((riskPct || rValueUsd) && watchlist.length),
         summary: [riskPct && `${riskPct.replace(".", ",")} % je Trade`, tickerPlan != null && `max. ${tickerPlan} Ticker`, listSummary].filter(Boolean).join(" · ") },
       { id: "d-traction", label: "Traktion & Equity", auto: true, done: Boolean(snapshot.pulse.length || snapshot.equity),
@@ -1199,7 +1207,7 @@ export function DailyReviewForm({
   const sheet = () => <DaySheet
     day={tradeDate} snapshot={snapshot} pick={jump} grade={grade}
     overview={overviewNote} learned={whatWentWell} change={whatToImprove} repeat={whatToRepeat} being={being} doing={doing} wentWrong={whatWentWrong}
-    tradesNotes={tradesNotes} portfolio={portfolioManagement} plays={playRows}
+    tradesNotes={tradesNotes} portfolio={portfolioManagement} positions={positions} plays={playRows}
     plan={sessionPlan} marketContext={review.market_context} opportunity={opportunitySpike}
     personal={personalState} focusLevel={focusLevel} reminders={reminders} risk={riskPct} tickerPlan={tickerPlan}
     intradayNote={intraday.note} intradayRows={intraday.rows ?? []} habits={dailyHabits}
@@ -1213,6 +1221,7 @@ export function DailyReviewForm({
   const sheetParts = [
     { id: "sheet-fazit", label: "Fazit" },
     ...(snapshot.events.length || tradesNotes.trim() ? [{ id: "sheet-trades", label: "Trades" }] : []),
+    ...(positions?.rows.length ? [{ id: "sheet-portfolio", label: "Portfolio" }] : []),
     ...(sessionPlan.trim() ? [{ id: "sheet-plan", label: "Plan" }] : []),
     ...(coach.trim() ? [{ id: "sheet-coach", label: "Coaching" }] : []),
     ...(snapshot.pulse.length || snapshot.equity ? [{ id: "sheet-equity", label: "Equity" }] : []),
@@ -1288,7 +1297,8 @@ export function DailyReviewForm({
       <div className={visual ? "review-v2" : undefined}>
         {visual && (imported || snapshot.local || parseOptionalNumber(nlvClose).value != null) && <PerformanceHeader snapshot={snapshot} nlv={parseOptionalNumber(nlvClose).value}
           override={parseOptionalNumber(rValueUsd).value} grade={grade} guardrails={guardrailText} breached={breached.length > 0}
-          plan={parseOptionalNumber(riskPct).value} tickerPlan={tickerPlan} reading={reading} showPositions={tab === 2}
+          plan={parseOptionalNumber(riskPct).value} tickerPlan={tickerPlan} reading={reading}
+          portfolio={reading || tab === 3 ? null : positions} pick={jump}
           onSaved={() => retry((revision) => revision + 1)} />}
         <SectionNav
           label="Abschnitte im Daily Review"
@@ -1324,6 +1334,14 @@ export function DailyReviewForm({
         {reading && tab < 3 && sheet()}
 
         <div hidden={tab !== 0 || reading}>
+          {morning && <Block title="Portfolio" {...chapter("d-portfolio")}>
+            {positions ? <>
+              <h3 className="review-subhead">{portfolioDate(positions, tradeDate)}</h3>
+              <PortfolioList portfolio={positions} pick={jump} />
+            </> : <p className="portfolio-wait">{snapshotReady
+              ? `Für ${new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(new Date(`${adjacentTradingWeekday(tradeDate, -1)}T12:00:00Z`))} fehlt der Import.`
+              : "Wird geladen …"}</p>}
+          </Block>}
           <Block title={t("Risiko & Watchlist", "1 · Risk Assessment")} {...chapter("d-risk")}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Field label={visual ? "Max. Risiko je Trade (%)" : "Risk %"}>

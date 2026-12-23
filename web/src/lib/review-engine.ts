@@ -211,6 +211,8 @@ export type Snapshot = ReturnType<typeof compute> & {
   notice: string;
   local?: import("./review-package").Pack;
   equity?: import("./review-package").EquitySeries;
+  /** Only without an import for the day: the open positions of the session before. */
+  before?: import("./portfolio").Portfolio;
 };
 
 export function alternatePerformance(snapshot: Snapshot, recordedClose: number | null = null) {

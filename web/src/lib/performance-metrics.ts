@@ -31,20 +31,23 @@ export function reviewMetrics(snapshot: Snapshot, recordedClose: number | null, 
     const limits = lots.map((lot, index) => {
       const currentDay = eastern(lot.stamp).startsWith(snapshot.local?.day ?? "!");
       const limit = tradeRiskLimit(currentDay ? plan : null, lot.plannedRiskPct);
-      return { limit, exceeds: exceedsTradeRisk(currentDay ? percent(risk[index]) : null, limit) };
+      return { exceeds: exceedsTradeRisk(currentDay ? percent(risk[index]) : null, limit) };
     });
-    const distinctLimits = [...new Set(limits.flatMap(({ limit }) => limit === null ? [] : [limit]))];
-    const offPlan = !matched ? null : limits.some(({ exceeds }) => exceeds === true) ? true :
-      limits.every(({ exceeds }) => exceeds === false) ? false : null;
+    // Against the initial stops of its entries. IBKR only knows the present stop, so
+    // this is what tells a trailed stop from one that was moved further away.
+    const initialStops = lots.flatMap((lot) => lot.initial_stop === undefined ? [] : [lot.initial_stop]);
     return {
       symbol: position.symbol, qty: position.qty, activeStop,
-      stopStatus: activeStop == null ? "fehlt" : !fullStop ? "Teilmenge" : position.stopAtEntry ? "Einstand" :
-        matched && lots.some((lot) => lot.initial_stop !== undefined && Math.abs(lot.initial_stop - activeStop) > 1e-6) ? "nachgezogen" : "aktiv",
-      stopSource: position.stopPrice !== undefined ? "IBKR / dokumentiert" : position.stopReference !== undefined ? "IBKR · REPLACED" : position.stopAtEntry ? "Dokumentierter Einstand" : null,
+      entry, mark: position.markPrice ?? null,
+      since: lots.length ? lots.map((lot) => eastern(lot.stamp).slice(0, 10)).sort()[0] : null,
+      partialStop: activeStop != null && !fullStop,
+      secured: fullStop && activeStop != null && entry != null && (activeStop - entry) * direction >= -1e-6,
+      widened: fullStop && activeStop != null && initialStops.length > 0 && initialStops.every((stop) => (activeStop - stop) * direction < -1e-6),
+      reduced: lots.some((lot) => lot.partial),
+      offPlan: matched && limits.some(({ exceeds }) => exceeds === true),
       heat: fullStop && activeStop != null && position.markPrice !== undefined ? (position.markPrice - activeStop) * direction * size : null,
       entryRisk: fullStop && activeStop != null && entry != null ? (entry - activeStop) * direction * size : null,
-      limits: distinctLimits, offPlan, initial, initialPct: percent(initial), floating, floatingPct: percent(floating), floatingR,
-      missingEntries: lots.filter((lot) => initialRiskUsd(lot) === null),
+      initial, initialPct: percent(initial), floating, floatingPct: percent(floating), floatingR,
     };
   });
   const total = (key: "floating" | "floatingR" | "heat" | "entryRisk") => {

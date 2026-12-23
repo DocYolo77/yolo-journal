@@ -103,3 +103,17 @@ change.
   `Beobachtet`, day cells in brackets, `mit Plan` / `ohne Plan`, the reason behind a missed plan.
 - Days without a direction and before 2026-12-23 export exactly as before; weeks before KW 52 only gain the
   longer legend and the reason behind a missed ticker.
+
+---
+
+# Third round — portfolio
+
+Trigger: Phil: the open positions appear and vanish when switching between "Lesen" and "Bearbeiten". The table was
+tied to the Postmarket tab, which the new day sheet does not have.
+
+- One list (`lib/portfolio.ts`, `portfolio-list.tsx`) in the day sheet, in all edit phases, and before the import as
+  the first Premarket chapter (close of the previous session). No sideways scrolling on the phone.
+- New: entry date, entry and price, heat per position, "gesichert". Gone: "Limit je Trade", "im Soll", initial risk
+  in USD; a breach of the limit is still marked.
+- Fixed: a stop further away than the initial stop was called "nachgezogen".
+- Markdown exports unchanged. The JSON export carries `broker.before` on days without an import.
