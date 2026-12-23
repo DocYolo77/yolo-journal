@@ -6,6 +6,8 @@ export const gradeMeaning: Record<ReportGrade, string> = {
   C: "Spürbar daneben, Schaden aber begrenzt.",
   D: "Klarer Bruch, genau das Muster, das ich loswerden will.",
 };
+/** A and B days are asked what to repeat, the others what to change. */
+export const isGoodDay = (grade: string | null | undefined) => grade === "A" || grade === "B";
 const tag = "\n\n--- Self Grade A–D ---\n";
 
 export function readWeeklyGrade(raw: string | null | undefined, historical?: string | null) {

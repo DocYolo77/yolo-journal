@@ -62,7 +62,7 @@ export async function DailyReviewOverview({ today, year, month, week }: {
     db.from("daily_reviews").select(`
       trade_date, risk_pct, r_value_usd, nlv_close, self_grade, traction_recent_trades,
       personal_state, focus_level, session_plan, opportunity_spike, portfolio_management,
-      trades_notes, what_went_well, what_went_wrong, what_to_improve, guardrails_note,
+      trades_notes, what_went_well, what_went_wrong, what_to_improve, what_to_repeat, guardrails_note,
       post_session_review, market_context, reminders, primary_goal, intraday_note,
       plays, doing, being, coach, daily_review_watchlist(id), daily_review_trades(id),
       daily_review_guardrails(id)

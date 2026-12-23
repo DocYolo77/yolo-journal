@@ -34,7 +34,7 @@ export function extras(
     if (key === "intraday_note") return intradayMarkdown(text) ? [[label, intradayMarkdown(text)]] : [];
     if (key === "plays")
       try {
-        return (JSON.parse(text) as string[][]).map((row) => isNoPlay(row)
+        return (JSON.parse(text) as string[][]).filter((row) => row.some((cell) => cell?.trim())).map((row) => isNoPlay(row)
           ? [label, [NO_PLAY_NOTE, noPlayReason(row)].filter(Boolean).join(": ")]
           : [label + " · " + row[0], row[1]]);
       } catch {}

@@ -26,6 +26,13 @@ export type TickerCheck = {
   complete: boolean;
 };
 export type DailyEntryChecks = { day: string; items: TickerCheck[] };
+export type SignalOutcome = "held" | "failed" | "none" | "unknown";
+/** What became of the signal itself. The status of a traded ticker is "G" and hides it. */
+export const signalOutcome = (check: Pick<TickerCheck, "entries" | "complete"> | undefined): SignalOutcome =>
+  !check?.complete ? "unknown"
+    : check.entries.some((entry) => entry.stopped === false) ? "held"
+    : !check.entries.length ? "none"
+    : check.entries.every((entry) => entry.stopped === true) ? "failed" : "unknown";
 const barMs = 300_000;
 
 // One check for both directions: for a short the candles are mirrored at zero

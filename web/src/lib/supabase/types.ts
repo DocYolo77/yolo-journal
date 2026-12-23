@@ -188,6 +188,8 @@ export type DailyReviewRow = {
   what_went_well: string | null;
   what_went_wrong: string | null;
   what_to_improve: string | null;
+  /** The A/B-day counterpart of what_to_improve (2026-12-23). */
+  what_to_repeat: string | null;
   guardrails_note: string | null;
   /** Free, unstructured first field in Fazit, added 2026-09-21 — general post-session reflection ahead of the three structured Fazit fields. */
   post_session_review: string | null;

@@ -6,6 +6,10 @@ import type { WeeklyReviewData } from "@/lib/data/weekly-review";
 import type { weeklyPerformanceMetrics } from "@/lib/weekly-statistics";
 
 export type DemonWeek = { week: string; active: string[]; documented: boolean };
+export const comparedWeeks = (history: DemonWeek[]) => history.filter((row) => row.documented || row.active.length);
+/** The daily focus scale ended on 2026-12-23: only weeks that were rated keep the chart. */
+export const hasFocusChart = (daily: WeeklyReviewData["dailyMental"]) => daily.filter((row) => row.focus != null).length >= 3;
+
 export function WeeklyMentalVisuals({ week, daily, performance, history }: {
   week: string;
   daily: WeeklyReviewData["dailyMental"];
@@ -20,15 +24,15 @@ export function WeeklyMentalVisuals({ week, daily, performance, history }: {
       ? (performance.curve[point].value / performance.curve[point - 1].value - 1) * 100 : null;
     return { day, focus, change };
   });
-  // One documented week says nothing the chips below do not say already.
-  const compared = history.filter((row) => row.documented || row.active.length);
+  const compared = comparedWeeks(history);
+  const rated = hasFocusChart(daily);
   const height = Math.max(0.5, ...days.map(({ change }) => Math.abs(change ?? 0)));
   const [measure, width] = useWidth(680);
   const step = Math.min(150, width / 5);
   const x = (i: number) => (i + 0.5) * step;
   const y = (focus: number) => 122 - (focus - 1) * 24;
   return <div className="space-y-4">
-    <figure className="review-kpi">
+    {rated && <figure className="review-kpi">
       <figcaption className="review-eyebrow">Fokus (1–5) und Tagesergebnis</figcaption>
       <div ref={measure}><svg viewBox={`0 0 ${width} 150`} fontSize="12" role="img" aria-label="Fokus als Linie, Tagesergebnis als Balken von Montag bis Freitag">
         <path d={`M0 69H${step * 5}`} stroke="var(--border)" />
@@ -41,7 +45,7 @@ export function WeeklyMentalVisuals({ week, daily, performance, history }: {
           <text x={x(i)} y={138} textAnchor="middle">{["Mo", "Di", "Mi", "Do", "Fr"][i]}</text>
         </g>)}
       </svg></div>
-    </figure>
+    </figure>}
     {compared.length > 1 && <div className="overflow-x-auto">
       <table className="review-table review-heatmap">
         <caption className="review-eyebrow text-left">Demon Finder · {compared.length} dokumentierte Wochen</caption>

@@ -5,6 +5,7 @@ import { Sheet, SheetFold, SheetNote, SheetPart } from "@/components/review/shee
 import type { WeeklyReviewData, WeeklyStudy } from "@/lib/data/weekly-review";
 import { gradeMeaning, type ReportGrade } from "@/lib/report-grades";
 import type { WeeklyFocus } from "@/lib/weekly-focus";
+import { hasFocusChart } from "./weekly-mental-viz";
 
 const weekday = new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC" });
 const dayLabel = (day: string) => weekday.format(new Date(`${day}T12:00:00Z`));
@@ -78,7 +79,7 @@ export function WeekSheet(p: WeekSheetProps) {
     wide={<>
       {p.trades && <div id="week-trades" className="sheet-part">{p.trades}</div>}
       {p.coverage && <div id="week-selection" className="sheet-part"><h2>Stock Selection</h2>{p.coverage}</div>}
-      {p.mentalChart && <div className="sheet-part"><h2>Fokus (1–5) und Tagesergebnis</h2>{p.mentalChart}
+      {(p.mentalChart || notes.length > 0) && <div className="sheet-part"><h2>{hasFocusChart(p.daily) ? "Fokus (1–5) und Tagesergebnis" : "Verfassung der Woche"}</h2>{p.mentalChart}
         {notes.length > 0 && <details className="review-fold sheet-days"><summary>Notizen zur Verfassung aus den Dailies ({notes.length})</summary>
           {notes.map((row) => <div key={row.day} className="sheet-moment">
             <span><a className="review-link" href={`/daily-review?date=${row.day}`}>{dayLabel(row.day)}</a>{row.focus != null && <small>Fokus {row.focus}</small>}</span>

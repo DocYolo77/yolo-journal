@@ -6,7 +6,8 @@ import { readDailyFocus, readIntraday } from "@/lib/daily-report-card";
 import {broker} from "./feeds"
 import { eastern, heldAtOpen, summaries } from "@/lib/review-engine"
 import { entryChecksFor } from "@/lib/daily-entry-check";
-import { sideLabel, type Side } from "@/lib/watchlist-side";
+import { sideLabel, watchedOnly, type Side } from "@/lib/watchlist-side";
+import { planLines, planOutcomes } from "@/lib/plan-outcome";
 import { performanceLines, reviewMetrics } from "@/lib/performance-metrics";
 import { visualDailyStart } from "@/lib/review-visuals";
 import { revalidatePath } from "next/cache";
@@ -140,20 +141,25 @@ export async function getMarkdownExportAction(tradeDate: string): Promise<{ data
     "## IBKR",...summaries(snapshot)].join("\n\n"), error: null };
 }
 
-// One line per watchlist ticker: decision (or Gehandelt), optional reason and
-// note, the system signal and the day's RVOL. Rows with nothing to say are left out.
+// First how the planned signals ended, then one line per watchlist ticker: decision
+// (or Gehandelt), optional reason and note, the system signal and the day's RVOL.
+// Rows with nothing to say are left out, before the first package all undecided ones.
 function shadowlistLines(watchlist: { ticker: string; coverage_status: string | null; coverage_reason: string | null; note: string | null; side: Side | null }[],
   snapshot: Awaited<ReturnType<typeof broker>>, day: string) {
   const checks = entryChecksFor(snapshot.local, watchlist)?.items ?? [];
   const held = heldAtOpen(snapshot, day);
+  const watched = watchedOnly(watchlist);
   const partial = Boolean(snapshot.local?.asOf && eastern(snapshot.local.asOf) < `${day} 16:00:00`);
-  return watchlist.flatMap((row) => {
+  // Signals are only checked on a closed session.
+  const plans = snapshot.local && !partial ? planLines([{ outcomes: planOutcomes(watchlist, checks, snapshot, day) }]) : [];
+  return [...plans, ...watchlist.flatMap((row) => {
     const ticker = row.ticker.trim().toUpperCase();
     const signal = signalFor(checks.find((check) => check.ticker === ticker)?.status ?? "?");
-    const decision = signal === "traded" ? "Gehandelt" : normalizeDecision(row.coverage_status) ?? (held.has(ticker) ? "Im Bestand" : null);
+    const decision = signal === "traded" ? "Gehandelt" : normalizeDecision(row.coverage_status) ?? (held.has(ticker) ? "Im Bestand" : watched.has(ticker) ? "nur beobachtet" : null);
+    if (!snapshot.local && !normalizeDecision(row.coverage_status)) return [];
     const rvol = rvolOn(snapshot.local?.charts[ticker]?.daily, day);
     const details = [row.coverage_reason, row.note?.trim()].filter(Boolean).join("; ");
     if (!decision && !rvol && signal === "none") return [];
-    return [`- ${ticker}${row.side ? ` (${sideLabel[row.side]})` : ""}: ${decision ?? "keine Entscheidung"}${details ? ` (${details})` : ""}${signal === "traded" ? "" : ` · ${signalText[signal]}`}${rvol ? ` · RVOL ${rvolText(rvol.value)}${partial ? " (laufend)" : ""}` : ""}`];
-  });
+    return [`- ${ticker}${row.side ? ` (${sideLabel[row.side]})` : ""}: ${decision ?? "keine Entscheidung"}${signal === "traded" && watched.has(ticker) ? " ohne Plan" : ""}${details ? ` (${details})` : ""}${signal === "traded" ? "" : ` · ${signalText[signal]}`}${rvol ? ` · RVOL ${rvolText(rvol.value)}${partial ? " (laufend)" : ""}` : ""}`];
+  })];
 }

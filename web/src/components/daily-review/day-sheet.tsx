@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 import { Sheet, SheetFold, SheetNote, SheetPart } from "@/components/review/sheet";
-import type { TickerCheck } from "@/lib/daily-entry-check";
+import { signalOutcome, type TickerCheck } from "@/lib/daily-entry-check";
 import type { DailyHabit, IntradayRow } from "@/lib/daily-report-card";
 import { tractionR } from "@/lib/performance-metrics";
 import { isNoPlay, noPlayReason } from "@/lib/plays";
@@ -10,7 +10,7 @@ import { decimal, inUsd, signed, tone } from "@/lib/review-visuals";
 import { RVOL_HIGH, rvolOn, rvolText } from "@/lib/rvol";
 import { normalizeDecision, signalFor, signalText } from "@/lib/stock-coverage";
 import type { DailyReviewWatchlistRow } from "@/lib/supabase/types";
-import { sideLabel } from "@/lib/watchlist-side";
+import { sideLabel, watchedOnly } from "@/lib/watchlist-side";
 import { weeklyExitLabel } from "@/lib/weekly-execution";
 import { GradeChip } from "@/components/review/grade-chip";
 
@@ -50,24 +50,27 @@ type Answer = { row: DailyReviewWatchlistRow; ticker: string; check?: TickerChec
 function Shadowlist({ rows, checks, held, charts, day }: {
   rows: DailyReviewWatchlistRow[]; checks: TickerCheck[]; held: Set<string>; charts: NonNullable<Snapshot["local"]>["charts"]; day: string;
 }) {
+  const watched = watchedOnly(rows);
   const answers: Answer[] = rows.map((row) => {
     const ticker = row.ticker.trim().toUpperCase();
     const check = checks.find((item) => item.ticker === ticker);
     const signal = signalFor(check?.status ?? "?");
     const decision = signal === "traded" ? "Gehandelt" : normalizeDecision(row.coverage_status)
-      ?? (held.has(ticker) ? "Im Bestand" : signal === "none" ? "Kein Signal" : "Ohne Antwort");
+      ?? (held.has(ticker) ? "Im Bestand" : watched.has(ticker) ? "Beobachtet" : signal === "none" ? "Kein Signal" : "Ohne Antwort");
     return { row, ticker, check, decision };
   });
-  const name = ({ row, ticker, check }: Answer) => {
-    const signal = signalFor(check?.status ?? "?");
+  // The dot tells what became of the signal, for a planned trade that was taken as well.
+  const name = ({ row, ticker, check, decision }: Answer) => {
+    const signal = decision === "Gehandelt" ? signalOutcome(check) : signalFor(check?.status ?? "?");
     const rvol = rvolOn(charts[ticker]?.daily, day);
     const loud = rvol && rvol.value >= RVOL_HIGH;
     return <span key={row.id} className="sheet-ticker" title={[signalText[signal], rvol && `RVOL ${rvolText(rvol.value)}`].filter(Boolean).join(", ")}>
-      {signal !== "traded" && <i data-signal={signal} aria-label={signalText[signal]} />}
-      <strong>{ticker}</strong>{row.side && <small data-side={row.side}>{sideLabel[row.side]}</small>}{loud && <small>RVOL {rvolText(rvol.value)}</small>}
+      {(decision !== "Gehandelt" || row.side) && <i data-signal={signal} aria-label={signalText[signal]} />}
+      <strong>{ticker}</strong>{row.side && <small data-side={row.side}>{sideLabel[row.side]}</small>}
+      {decision === "Gehandelt" && watched.has(ticker) && <small data-off-plan="">ohne Plan</small>}{loud && <small>RVOL {rvolText(rvol.value)}</small>}
     </span>;
   };
-  const groups = ["Gehandelt", "Verpasst", "Skip", "Ohne Antwort", "Im Bestand", "Kein Signal"].flatMap((decision) => {
+  const groups = ["Gehandelt", "Verpasst", "Skip", "Ohne Antwort", "Im Bestand", "Kein Signal", "Beobachtet"].flatMap((decision) => {
     const members = answers.filter((answer) => answer.decision === decision);
     if (!members.length) return [];
     const byReason = new Map<string, Answer[]>();
@@ -98,7 +101,7 @@ export type DaySheetProps = {
   snapshot: Snapshot;
   pick: (symbol: string) => void;
   grade: string;
-  overview: string; learned: string; change: string; being: string; doing: string; wentWrong: string;
+  overview: string; learned: string; change: string; repeat: string; being: string; doing: string; wentWrong: string;
   tradesNotes: string; portfolio: string;
   plays: string[][];
   plan: string; marketContext: string | null | undefined; opportunity: string;
@@ -106,8 +109,12 @@ export type DaySheetProps = {
   intradayNote: string; intradayRows: IntradayRow[];
   habits: DailyHabit[];
   guardrails: { label: string; status?: string; statusLabel?: string; note?: string | null }[];
+  /** From 2026-12-23 on only breaches are recorded. */
+  breachOnly: boolean;
   guardrailsNote: string;
   watchlist: DailyReviewWatchlistRow[];
+  /** "2 von 6 geplanten Signalen hielten …", empty without directions or before the close. */
+  planText: string;
   checks: TickerCheck[];
   held: Set<string>;
   coach: string;
@@ -121,6 +128,7 @@ export function DaySheet(p: DaySheetProps) {
   const held = p.guardrails.filter((rule) => rule.status === "held" || rule.status === "override").length;
   const asked = p.guardrails.filter((rule) => rule.status).length;
   const hasTrades = p.snapshot.events.length > 0;
+  const watched = watchedOnly(p.watchlist).size;
   const plan = [p.plan.trim(), p.marketContext?.trim() && `## Marktumfeld\n${p.marketContext.trim()}`,
     p.opportunity.trim() && `## Opportunity Spike\n${p.opportunity.trim()}`].filter(Boolean).join("\n\n");
   return <Sheet
@@ -130,6 +138,7 @@ export function DaySheet(p: DaySheetProps) {
         <SheetNote text={p.overview} className="sheet-lead" />
         <div className="sheet-pair">
           <SheetNote label="Gelernt" text={p.learned} />
+          <SheetNote label="Will ich wiederholen" text={p.repeat} />
           <SheetNote label="Ab heute ändern" text={p.change} />
           <SheetNote label="Being" text={p.being} />
           <SheetNote label="Doing" text={p.doing} />
@@ -161,18 +170,20 @@ export function DaySheet(p: DaySheetProps) {
       {p.habits.some((row) => row.grade || row.comment.trim()) && <SheetPart title="Fokus der Woche">
         <FocusList rows={p.habits.map((row) => ({ behavior: row.behavior, grade: row.grade, text: row.comment }))} />
       </SheetPart>}
-      {p.watchlist.length > 0 && <SheetPart title="Watchlist" aside={`${p.watchlist.length} Ticker`}>
+      {p.watchlist.length > 0 && <SheetPart title="Watchlist" aside={watched ? `${p.watchlist.length - watched} geplant, ${watched} beobachtet` : `${p.watchlist.length} Ticker`}>
+        {p.planText && <p className="plan-line">{p.planText}</p>}
         <Shadowlist rows={p.watchlist} checks={p.checks} held={p.held} charts={p.snapshot.local?.charts ?? {}} day={p.day} />
       </SheetPart>}
       {(p.personal.trim() || p.focusLevel || p.reminders.trim()) && <SheetPart title="Morning Temperature" aside={p.focusLevel ? `Fokus ${p.focusLevel} von 5` : undefined}>
         <SheetNote text={p.personal} />
         <SheetNote label="Reminders" text={p.reminders} />
       </SheetPart>}
-      {(asked > 0 || p.guardrailsNote.trim() || p.risk) && <SheetPart title="Risiko & Guardrails">
+      {(asked > 0 || p.breachOnly || p.guardrailsNote.trim() || p.risk) && <SheetPart title="Risiko & Guardrails">
         <dl className="sheet-facts">
           {p.risk && <div><dt>Risiko je Trade</dt><dd>{p.risk.replace(".", ",")} %</dd></div>}
           {p.tickerPlan != null && <div><dt>Ticker-Plan</dt><dd>höchstens {p.tickerPlan}</dd></div>}
-          {asked > 0 && <div><dt>Guardrails</dt><dd>{held} von {p.guardrails.length} eingehalten</dd></div>}
+          {p.breachOnly ? !broken.length && <div><dt>Guardrails</dt><dd>keiner verletzt</dd></div>
+            : asked > 0 && <div><dt>Guardrails</dt><dd>{held} von {p.guardrails.length} eingehalten</dd></div>}
           {broken.map((rule) => <div key={rule.label}><dt>{rule.label}</dt><dd>
             {rule.status && <span className="review-pill" data-status={rule.status}>{rule.statusLabel}</span>} {rule.note}</dd></div>)}
         </dl>

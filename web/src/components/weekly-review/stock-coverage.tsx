@@ -1,5 +1,6 @@
 "use client";
 
+import { PlanWeek } from "./plan-week";
 import { useState, type ReactNode } from "react";
 import { GrowText } from "@/components/review/grow-text";
 import { coverageLegend, coverageStatuses, missReasons, readCoverage, reasonsFor, skipReasons, writeCoverage, type CoverageData, type CoverageEdit } from "@/lib/stock-coverage";
@@ -7,9 +8,19 @@ import { entryModels } from "@/lib/daily-entry-check";
 
 // Day cell = optional decision letter (V/S) + signal symbol, or G / · .
 const decisionWord: Record<string, string> = { V: "Verpasst", S: "Skip" };
-const signalWord: Record<string, string> = { B: "Im Bestand", "+": "Signal hielt", "×": "Signal gescheitert", "–": "kein Signal", "?": "kein Check" };
-const cellTitle = (code: string | null) => code === null ? "nicht auf der Tages-Watchlist" : code === "G" ? "Gehandelt"
-  : [decisionWord[code.length > 1 ? code[0] : ""], signalWord[code.at(-1)!]].filter(Boolean).join(" · ");
+const signalWord: Record<string, string> = { "+": "Signal hielt", "×": "Signal gescheitert", "–": "kein Signal", "?": "kein Check" };
+// "(+)" = only watched that day, the signal in brackets.
+const readCell = (code: string | null) => {
+  const watched = Boolean(code?.startsWith("("));
+  const text = watched ? code!.slice(1, -1) : code;
+  const plain = text === "G" || text === "B";
+  return { watched, decision: plain ? text! : text && text.length > 1 ? text[0] : undefined, signal: text && !plain ? text.at(-1) : undefined };
+};
+const cellTitle = (code: string | null) => {
+  if (code === null) return "nicht auf der Tages-Watchlist";
+  const { watched, decision, signal } = readCell(code);
+  return [decision === "G" ? "Gehandelt" : decision === "B" ? "Im Bestand" : watched ? "nur beobachtet" : decision && decisionWord[decision], signal && signalWord[signal]].filter(Boolean).join(" · ");
+};
 const hasCell = (row: { daily: (string | null)[] }, code: string) => row.daily.includes(code);
 
 const input = "w-full rounded border border-border bg-background px-2 py-1 text-sm";
@@ -92,24 +103,14 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
   return <div className="space-y-4">
     {visual ? (
       <div className="review-coverage-summary">
-        <div className="review-stat-row">
-          {[
-            ["Watchlist", String(data.watchlist.length), "Ticker der Woche"],
-            ["Gehandelt", String(data.traded.length), data.traded.join(", ") || "—"],
-            ["Shadowlist", String(data.shadowlist.length), "nicht gehandelt"],
-            ["Selection Quality", data.selection_quality.evaluated_days ? `${data.selection_quality.hits}/${data.selection_quality.evaluated_days}` : "—", "Top-3-Treffer je auswertbarem Tag"],
-            ["Entry-Treue", data.entry_fidelity.evaluated ? `${data.entry_fidelity.system}/${data.entry_fidelity.evaluated}` : "—", "Ersteinstiege am Trigger"],
-          ].map(([label, value, hint]) => <div key={label} className="review-stat">
-            <span>{label}</span><strong>{value}</strong><small>{hint}</small>
-          </div>)}
-        </div>
+        <PlanWeek days={data.plans} />
         <div className="review-status-bar" role="img" aria-label={coverageStatuses.map((status) => `${status} ${statusCounts[status]}`).join(", ")}>
           {coverageStatuses.filter((status) => statusCounts[status] > 0).map((status) => (
             <i key={status} data-status={status} style={{ flexGrow: statusCounts[status] }} title={`${status} ${statusCounts[status]}`} />
           ))}
         </div>
         <div className="review-chipset">
-          {coverageStatuses.filter((status) => status !== "Bestand" || statusCounts[status] > 0).map((status) => <span key={status} className="review-pill" data-coverage-status={status}>{status} {statusCounts[status]}</span>)}
+          {coverageStatuses.filter((status) => statusCounts[status] > 0).map((status) => <span key={status} className="review-pill" data-coverage-status={status}>{status} {statusCounts[status]}</span>)}
         </div>
         {data.imported_days < 5 && <p className="text-sm text-muted-foreground">IBKR-Import vorhanden für {data.imported_days} Tage. Die Traded-/Shadowlist-Zuordnung bleibt bei fehlenden Sessions vorläufig.</p>}
       </div>
@@ -151,8 +152,8 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
                   onChange={(e) => change(row.ticker, { [key]: e.target.value === "" ? undefined : e.target.valueAsNumber })} />}
             </td>)}
             <td className="whitespace-nowrap p-2">{visual ? <div className="review-coverage-dots">{row.daily.map((code, i) =>
-              <span key={i} className="review-pill review-cell" data-decision={code === "G" || code === "B" ? code : code && code.length > 1 ? code[0] : undefined}
-                data-signal={code && code !== "G" && code !== "B" ? code.at(-1) : undefined}
+              <span key={i} className="review-pill review-cell" data-decision={readCell(code).decision}
+                data-signal={readCell(code).signal} data-watched={readCell(code).watched || undefined}
                 data-rvol={(row.rvol[i] ?? 0) >= 1.5 ? "high" : undefined}
                 title={`${days[i]} · ${cellTitle(code)}${row.rvol[i] != null ? ` · RVOL ${row.rvol[i]!.toFixed(1).replace(".", ",")}` : ""}`}>{code ?? "·"}</span>)}</div>
               : row.daily.map((day) => day ?? "·").join("  ")}</td>
@@ -168,7 +169,7 @@ export function StockCoverage({ data, value, onChange, finding, research, discre
               </tr>)}</tbody>
             </table> : row.entries.map((entry) => `${entry.model} (${entry.day} ${entry.time}${entry.stopped === true ? ", gestoppt" : entry.stopped === null ? ", Stop offen" : ""})`).join(", ") || "—"}</td>
             <td className="p-2">{reading ? <span className="review-pill">{row.status}</span> : <select aria-label={`${row.ticker} Wochenstatus`} className={visual ? `${input} review-pill` : input} value={row.status} disabled={row.status === "Gehandelt"} onChange={(e) => change(row.ticker, { status: e.target.value as CoverageEdit["status"], ems: undefined, reason: undefined })}>
-              {coverageStatuses.filter((status) => status !== "Gehandelt" || row.status === status).map((status) => <option key={status}>{status}</option>)}
+              {coverageStatuses.filter((status) => !["Gehandelt", "Bestand", "Beobachtet"].includes(status) || row.status === status).map((status) => <option key={status}>{status}</option>)}
             </select>}</td>
             <td className="p-2">{reading ? row.reason : reasonsFor(row.status) && <select aria-label={`${row.ticker} Grund`} className={input} value={row.reason ?? ""} onChange={(e) => change(row.ticker, { reason: e.target.value })}>
               <option value="">{row.status === "Skip" ? "Warum nicht?" : "Grund wählen"}</option>
@@ -222,7 +223,7 @@ type ListRow = Omit<CoverageData["leadership"][number], "status"> & Pick<Coverag
 // behind one button together with the entry-model matrix.
 function CoverageList({ rows, reading, change }: { rows: ListRow[]; reading: boolean; change: (ticker: string, patch: CoverageEdit) => void }) {
   const [all, setAll] = useState(false);
-  const order: Record<string, number> = { Verpasst: 0, Offen: 1, Skip: 2, Gehandelt: 3, Bestand: 4, "Kein Signal": 5 };
+  const order: Record<string, number> = { Verpasst: 0, Offen: 1, Skip: 2, Gehandelt: 3, Bestand: 4, "Kein Signal": 5, Beobachtet: 6 };
   // Decided once on opening, so a row does not vanish under the cursor when it gets its answer.
   const [initial] = useState(() => new Set(rows.filter((row) => row.status === "Verpasst" || row.status === "Offen"
     || (row.status === "Skip" && !row.reason && !row.note && !row.dailyNote)).map((row) => row.ticker)));
@@ -249,8 +250,8 @@ function CoverageList({ rows, reading, change }: { rows: ListRow[]; reading: boo
             title={row.rs_vs_qqq == null ? undefined : `Gegen QQQ ${percent.format(row.rs_vs_qqq)} %`}>{row.week_pct == null ? "" : `${percent.format(row.week_pct)} %`}</small>
         </div>
         <div className="review-coverage-dots">{row.daily.map((code, i) =>
-          <span key={i} className="review-pill review-cell" data-decision={code === "G" || code === "B" ? code : code && code.length > 1 ? code[0] : undefined}
-            data-signal={code && code !== "G" && code !== "B" ? code.at(-1) : undefined} data-rvol={(row.rvol[i] ?? 0) >= 1.5 ? "high" : undefined}
+          <span key={i} className="review-pill review-cell" data-decision={readCell(code).decision}
+            data-signal={readCell(code).signal} data-watched={readCell(code).watched || undefined} data-rvol={(row.rvol[i] ?? 0) >= 1.5 ? "high" : undefined}
             title={`${days[i]}: ${cellTitle(code)}${row.rvol[i] != null ? `, RVOL ${row.rvol[i]!.toFixed(1).replace(".", ",")}` : ""}`}>{code ?? "·"}</span>)}</div>
         <div className="coverage-answer">
           {reading || !decidable ? <span className="review-pill" data-coverage-status={row.status}>{row.status}</span>

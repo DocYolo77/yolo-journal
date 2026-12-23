@@ -334,7 +334,7 @@
 .sand-review .review-grades button[aria-checked="true"] { border-color: currentColor; }
 .review-grade-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 14px; }
 .review-grade-row + .review-grade-row { padding-top: 12px; border-top: 1px solid var(--border); }
-.review-grade-row > input { grid-column: 1 / -1; }
+.review-grade-row > :is(input, textarea) { grid-column: 1 / -1; }
 .review-tabs [data-short] { display: none; }
 @media (max-width: 640px) {
   .sand-review .review-nav { top: 4px; padding: 8px; }
@@ -648,7 +648,7 @@
 .review-guardrail > :is(.review-guardrail-note, .review-guardrail-add) { grid-column: 1 / -1; justify-self: start; }
 .sand-review input.review-guardrail-note { width: 100%; padding: 5px 10px; font-size: var(--t2); }
 .sand-review .review-link.review-guardrail-add { padding: 0; font-size: var(--t2); }
-.review-segmented { display: inline-flex; overflow: hidden; border: 1px solid var(--border-strong, var(--border)); border-radius: 9px; }
+.review-segmented { display: inline-flex; justify-self: start; overflow: hidden; border: 1px solid var(--border-strong, var(--border)); border-radius: 9px; }
 .sand-review .review-segmented button {
   padding: 5px 10px;
   border: 0;
@@ -726,11 +726,6 @@
 
 /* --- Coverage summary ----------------------------------------------- */
 .review-coverage-summary { display: grid; gap: 12px; }
-.review-stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-.review-stat { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--review-inner, var(--surface)); }
-.review-stat span { color: var(--muted-foreground); font-size: var(--t1); font-weight: 650; }
-.review-stat strong { font-size: var(--t5); font-weight: 750; letter-spacing: -0.02em; }
-.review-stat small { color: var(--muted-foreground); font-size: var(--t1); line-height: 1.4; }
 .review-status-bar { display: flex; gap: 2px; height: 10px; overflow: hidden; border-radius: 6px; background: var(--surface-hover); }
 .review-status-bar i { min-width: 4px; }
 .review-status-bar i[data-status="Gehandelt"], .review-pill[data-coverage-status="Gehandelt"] { background: var(--positive); }
@@ -920,9 +915,9 @@
 :where(.sand-review) small { font-size: var(--t1); }
 .sand-review :is(.review-field-label, .review-subhead) { font-size: var(--t2); font-weight: 600; }
 .review-v2 .review-eyebrow { font-size: var(--t2); font-weight: 600; }
-.review-v2 :is(.review-hero, .review-kpi, .weekly-kpi, .review-stat, .monthly-tiles > div, .monthly-edge > div) { border-color: transparent; background: var(--tile); }
-.weekly-perf :is(.weekly-kpi, .weekly-more-grid) dt, .monthly-review dt, .review-stat span { font-size: var(--t2); font-weight: 600; }
-.review-v2 :is(.review-hero-number, .review-kpi-number, .weekly-kpi-number, .review-stat strong, .monthly-tiles dd) { font-variant-numeric: tabular-nums; }
+.review-v2 :is(.review-hero, .review-kpi, .weekly-kpi, .monthly-tiles > div, .monthly-edge > div) { border-color: transparent; background: var(--tile); }
+.weekly-perf :is(.weekly-kpi, .weekly-more-grid) dt, .monthly-review dt { font-size: var(--t2); font-weight: 600; }
+.review-v2 :is(.review-hero-number, .review-kpi-number, .weekly-kpi-number, .monthly-tiles dd) { font-variant-numeric: tabular-nums; }
 .sand-review .review-chapter { transition: box-shadow 0.2s; }
 .sand-review .review-chapter[data-open="true"] { box-shadow: 0 14px 34px -30px rgb(42 36 32 / 0.55); }
 
@@ -1012,6 +1007,22 @@
 .plan-net { grid-column: 3; grid-row: 1; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .plan-count { grid-column: 1; grid-row: 2; color: var(--muted-foreground); font-size: var(--t2); }
 .plan-missed { grid-column: 2 / -1; font-size: var(--t2); font-weight: 600; }
+/* How the planned signals ended: colour = the signal, filled = the trader was in it */
+.sand-review .plan-line { margin: 0; color: var(--foreground); font-size: var(--t3); font-weight: 600; line-height: 1.5; }
+.sheet .plan-line { margin-bottom: 12px; }
+.review-why > .plan-line { padding: 0 2px 10px; }
+.plan-week dl { display: grid; gap: 8px; margin: 2px 0; }
+.plan-week dl > div { display: grid; grid-template-columns: 1.9rem minmax(0, 1fr); gap: 10px; }
+.plan-week dt { color: var(--muted-foreground); font-size: var(--t2); font-weight: 600; line-height: 1.5; }
+.plan-week dd { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; }
+.plan-name { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t2); font-weight: 600; line-height: 1.5; }
+.plan-name small { color: var(--muted-foreground); font-size: var(--t1); font-weight: 500; }
+.plan-name i { width: 12px; height: 12px; border: 2px solid var(--border-strong, var(--muted-foreground)); border-radius: 50%; }
+.plan-name[data-signal="held"] i { border-color: var(--review-rise); }
+.plan-name[data-signal="failed"] i { border-color: var(--review-fall); }
+.plan-name[data-on][data-signal="held"] i { background: var(--review-rise); }
+.plan-name[data-on][data-signal="failed"] i { background: var(--review-fall); }
+.plan-name[data-on]:not([data-signal="held"], [data-signal="failed"]) i { background: var(--border-strong, var(--muted-foreground)); }
 .grade-dist { display: grid; grid-template-columns: 6.4rem minmax(0, 1fr) 3.2rem; align-items: center; gap: 12px; }
 .grade-dist strong { font-size: var(--t2); font-weight: 600; }
 .grade-avg { font-weight: 700; text-align: right; }
@@ -1089,7 +1100,7 @@
 .review-v2 .review-why-quiet { margin: 0; padding: 10px 2px; border-width: 1px 0 0; border-style: solid; border-radius: 0; }
 .review-v2 .review-why-body { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .review-v2 .review-why-body > .review-link { font-size: var(--t2); }
-.review-v2 .review-why-note { flex: 1 1 100%; }
+.review-v2 .review-why-note { flex: 1 1 260px; }
 .sand-review .deck-next { font-size: var(--t3); }
 .weekly-r-hist small { letter-spacing: -0.02em; }
 
@@ -1102,11 +1113,8 @@
   .weekly-perf .weekly-r-hist small { white-space: normal; }
   .review-v2 .review-why-row { grid-template-columns: minmax(0, 1fr); }
   .coverage-list li { padding: 9px 2px; }
-  .coverage-list li > .coverage-answer { grid-column: 1; }
-  .coverage-list li > .coverage-note { grid-column: 2; }
-  .coverage-list li:has(select) > :is(.coverage-answer, .coverage-note) { grid-column: 1 / -1; }
-  .coverage-list li > .review-signal-matrix { grid-column: 2; }
-  .coverage-list li { grid-template-columns: 10.2rem minmax(0, 1fr); }
+  .coverage-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .coverage-list li > :is(.coverage-answer, .coverage-note, .review-signal-matrix) { grid-column: 1 / -1; }
 }
 
 /* Monthly: rows with a hairline instead of one box per row */
@@ -1215,6 +1223,7 @@
 .sheet-ticker { display: inline-flex; align-items: baseline; gap: 5px; }
 .sheet-ticker strong { font-weight: 650; }
 .sheet-ticker small { color: var(--muted-foreground); font-size: var(--t1); }
+.sheet-ticker small[data-off-plan] { color: var(--review-amber-ink); font-weight: 600; }
 :is(.sheet-ticker, .sheet-legend) i { display: inline-block; flex: none; align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong, var(--border)); }
 :is(.sheet-ticker, .sheet-legend) i[data-signal="held"] { background: var(--positive); }
 :is(.sheet-ticker, .sheet-legend) i[data-signal="failed"] { background: var(--negative); }
@@ -1265,6 +1274,10 @@
 .sand-review .side-pick button[data-side="long"][aria-pressed="true"] { background: var(--review-win); color: var(--positive); }
 .sand-review .side-pick button[data-side="short"][aria-pressed="true"] { background: var(--review-loss); color: var(--negative); }
 .review-ticker-chip .side-pick { margin-left: 5px; }
+.review-ticker-chip[data-watched] { border-style: dashed; color: var(--muted-foreground); font-weight: 500; }
+.sand-review .review-side-hint { display: block; margin-top: 8px; color: var(--muted-foreground); font-size: var(--t2); }
+.review-v2 .review-why-traded { display: inline-flex; align-items: center; gap: 8px; }
+.review-v2 .review-pill.review-cell[data-watched] { border-style: dashed; color: var(--muted-foreground); font-weight: 500; }
 .review-why-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .plan-sides { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 14px; border-radius: 10px; background: var(--tint); font-size: var(--t3); }
 .sand-review .review-why-all { display: grid; gap: 8px; padding: 12px 14px; border-radius: 10px; background: var(--tint); }

@@ -1,7 +1,8 @@
 # CLAUDE.md — yolo-journal
 
 Current state as of 2026-12-23. This file describes what the app **is now**. Change history:
-`docs/changelog-2026-12-23.md` (day sheet, Long/Short, access), `docs/changelog-2026-12-22.md`
+`docs/changelog-2026-12-23.md` (day sheet, Long/Short, access; second round: what counts as a plan),
+`docs/changelog-2026-12-22.md`
 (smoother round) and `docs/changelog-2026-12-19.md` (full list of the 2026-12-18/19 rework). How review packages are
 built and how exports are read: `docs/DATEN-BEFUELLUNG.md`.
 
@@ -21,8 +22,8 @@ The journal is feature-complete for the live phase that starts on 2027-01-01. Fr
   redundancy.
 - **Daily** (visual layout): Risiko & Watchlist (incl. ticker plan) · Traktion & Equity (auto) ·
   Premarket Plan · Morning Temperature · Intraday Report Card (optional) · Trades & Portfolio ·
-  Easiest Money · Fokus & Guardrails · Abschluss & Note (Gesamtfazit as a free stream of thought,
-  Gelernt, Ändern, Being, Note) ·
+  Easiest Money · Fokus & Guardrails · Abschluss & Note (Gesamtfazit as a free stream of thought, Note,
+  Gelernt, one question that follows the grade, Being) ·
   Entry-Check & Shadowlist (incl. story PNG export) · AI-Coaching-Fazit (optional).
 - **Weekly** (visual layout): Performance (auto) · Markt · Mentales & Demons · Trade-Review (deck
   with four grades + week view with Plan gegen Tat) · Stock Selection · Studien der Woche · Fokus & Learnings · Self-Grade ·
@@ -38,7 +39,9 @@ The journal is feature-complete for the live phase that starts on 2027-01-01. Fr
   (redirects to the Daily chapter).
 - Gone since 2026-12-23: the archive page (`/archive` redirects to the review overview, which lists the
   same days; days in the old format link to `/analyse`) and the typed "NLV Close" on visual days (the
-  import brings the broker value and overwrites a typed one).
+  import brings the broker value and overwrites a typed one). Second round the same day: both focus scales
+  1–5 (Daily and Weekly, shown only where they hold a value), the click "Eingehalten" on guardrails, the
+  weekly tiles "Selection Quality" and "Entry-Treue".
 
 ## What the app is
 
@@ -95,10 +98,20 @@ breaking changes and record them in the changelog.
   visible from KW 51 and required for "vollständig bewertet" from `TIMING_REQUIRED_START`
   (2026-12-21).
 - `lib/plan-fidelity.ts` (`planFidelity`): **Plan gegen Tat** = the execution gap measured by
-  behaviour instead of self-grades. Splits the week's entries into "auf der Tagesliste" and "nicht
-  auf der Tagesliste" (ticker on that day's Daily watchlist or not; days without a watchlist are
-  left out), with wins of closed entries and realized USD, plus tickers marked "Verpasst". Shown in
-  the week view of the Trade-Review and exported at the top of "## 4 · Trade-Karten".
+  behaviour instead of self-grades. Splits the week's entries into "mit Plan" and "ohne Plan": on a day
+  with directions only a ticker with L/S entered in that direction is planned; a day without any
+  direction falls back to its whole watchlist (labels "auf der Tagesliste" / "nicht auf der Tagesliste"
+  while the week has no direction at all); days without a watchlist are left out. With wins of closed
+  entries and realized USD, plus planned tickers marked "Verpasst" with their reason. Shown in the week
+  view of the Trade-Review and exported at the top of "## 4 · Trade-Karten".
+- `lib/plan-outcome.ts` (`planOutcomes`, `planSentence`, `planLines`): **are the plans working?** For every
+  ticker with a planned direction: did the system's signal hold that day, and was the trader in it (entered
+  that day in the planned direction or already holding it). Keeps "the plan was wrong" apart from "the plan
+  was right and I was not in it". Fully automatic. Shown as one sentence in the Daily (shadowlist and day
+  sheet) and as the panel "Gingen deine Pläne auf?" in the Weekly (`weekly-review/plan-week.tsx`), exported
+  in `## Shadowlist` (Daily) and `## 5` (Weekly from KW 52, `PLAN_OUTCOME_START`; older weeks keep the
+  lines "Selection Quality" and "Entry-Treue"). It is a display on a small sample, not a basis for a rule
+  change.
 - `lib/rvol.ts`: RVOL = session volume ÷ average volume of the previous 50 sessions (daily).
   ≥ 1.5 is elevated: green/red volume bars on the daily replay, pill in the Daily shadowlist,
   per-day values in the weekly coverage export, `## Shadowlist` section in the Daily Markdown
@@ -152,10 +165,15 @@ Metrics are display and export only. Nothing blocks, enforces or validates tradi
 
 ## Shadowlist model (decision plus signal)
 
-- Per watchlist ticker and day the trader clicks only "Verpasst" (unconscious) or "Skip"
+- **Only a ticker with L or S is a plan** (2026-12-23, `watchedOnly` in `lib/watchlist-side.ts`). As soon as
+  one ticker of the day has a direction, the ones without are "nur beobachtet": dashed chip, one quiet
+  line in the evening, no question asked, weekly status "Beobachtet" and day cell in brackets, e.g. `(+)`.
+  A day without any direction keeps its whole watchlist as the plan, so older days read as before.
+- Per planned ticker and day the trader clicks only "Verpasst" (unconscious) or "Skip"
   (conscious) in the Daily chapter "Entry-Check & Shadowlist"
   (`components/daily-review/watchlist-coverage.tsx`), optionally a reason chip (`missReasons` /
-  `skipReasons`) and a free note. "Gehandelt" comes from the fills.
+  `skipReasons`) and a free note. "Gehandelt" comes from the fills. The first miss reason is "Plan
+  aufgegeben": the idea was dropped during the session although nothing had invalidated it.
 - The signal outcome (hielt / gescheitert / kein Signal / kein Check) comes from the system entry
   check and is never clicked. Tickers without a signal need no answer, and neither do tickers that were
   in the book at the open (`heldAtOpen`, shown as "Im Bestand", weekly cell `B`).
@@ -170,13 +188,14 @@ Metrics are display and export only. Nothing blocks, enforces or validates tradi
 - Stored on `daily_review_watchlist` (`coverage_status`, `coverage_reason`, `note`). Old words are
   only read through `normalizeDecision` (Guter Skip → Skip; Fehlschlag/Fehlsignal/Schwach were
   outcomes → no decision), never written.
-- Weekly day cells are decision letter + signal symbol (e.g. `S×`, `V+`, legend `coverageLegend`);
+- Weekly day cells are decision letter + signal symbol (e.g. `S×`, `V+`, brackets = only watched, legend
+  `coverageLegend`);
   a status or reason set by hand in the weekly table wins. Hovering a ticker shows a mini daily
   chart (`mini-daily-chart.tsx`).
 
 ## Weekly specifics
 
-- A focus habit that duplicates a guardrail (watchlist rule ↔ `source`, trigger rule ↔
+- A focus habit that duplicates a guardrail (watchlist or plan rule ↔ `source`, trigger rule ↔
   `own_trigger`) is graded once, as the habit; the guardrail is hidden in the daily UI but its
   rows stay in the database and the export.
 - "Bester Prozess" lives inside "Studien der Woche" (same `good_trade_*` columns, same export).
@@ -187,9 +206,12 @@ Metrics are display and export only. Nothing blocks, enforces or validates tradi
   chart walks on to the exit and takes its daily bars from the newest package of the week.
   "Übersicht" = Plan gegen Tat (`plan-versus-action.tsx`), grade distribution and compact cards sorted
   by R; ungraded cards say "verdeckt" instead of showing R.
-- Stock Selection lists only tickers that still need an answer (missed, open, skips without a
+- Stock Selection opens with "Gingen deine Pläne auf?" (`plan-week.tsx`): one dot per planned ticker and
+  weekday, colour = signal, filled = the trader was in it. The pills below carry the counts, there are no
+  tiles. It lists only tickers that still need an answer (missed, open, skips without a
   reason); "Alle N mit Entry-Modellen zeigen" opens the full list.
-- The demon heatmap only shows once at least two weeks are documented.
+- The demon heatmap only shows once at least two weeks are documented, the chart of focus values only for
+  weeks that hold at least three of them (the scale itself is retired).
 - "Performance & Statistik": headline tiles, week curve, R distribution, "Mehr Kennzahlen". The
   weekly IBKR Markdown lines are unchanged by these display additions.
 - `weekly_reviews.coach` = optional AI-Coaching-Fazit, exported as its own last section.
@@ -251,7 +273,12 @@ Authoritative shapes: the migrations in `supabase/migrations/`. Hand-written TS 
   are orphaned but hold real data — leave them. Cutovers are per `trade_date`, never retroactive;
   the exports follow the same branches.
 - `daily_review_guardrails` — fixed key click-list, four states (Eingehalten / Verletzt /
-  Bewusster Override / n. a.), default is absent (no row). Documentation, not enforcement.
+  Bewusster Override / n. a.), default is absent (no row). Documentation, not enforcement. From
+  `GUARDRAIL_BREACH_START` (2026-12-23) only a breach or a conscious override is clicked; on those days no
+  row means kept, but only once the day has a grade (`guardrailRest`).
+- `daily_reviews.what_to_repeat` — the closing question of an A or B day ("Was will ich davon wiederholen?");
+  C and D days keep `what_to_improve` ("Was ich ab heute ändern muss"). A field that holds text always
+  stays visible, so changing the grade never hides anything.
 - `weekly_reviews` (keyed on `(iso_year, iso_week)`, `week_start`) + `weekly_review_trades`
   (`grade_selektion`, `grade_timing`, `grade_entry`, `grade_management`, A–D),
   `weekly_review_missed`, `weekly_review_demons` (eight fixed rows, default absent).
@@ -286,9 +313,9 @@ Authoritative shapes: the migrations in `supabase/migrations/`. Hand-written TS 
 
 ## Daily morning start (2026-12-22)
 
-- The Premarket opens with the trader's own sentence: `getCarriedChange` reads the last
-  `what_to_improve` ("Was ich ab heute ändern muss") within 10 days and shows it above the first
-  chapter, next to the focus habits of the week. An answer like "Keine Änderungen notwendig"
+- The Premarket opens with the trader's own sentence: `getCarriedSentence` reads the last closing answer
+  within 10 days (after an A or B day `what_to_repeat`, otherwise `what_to_improve`) and shows it above the
+  first chapter, next to the focus habits of the week. An answer like "Keine Änderungen notwendig"
   (`nothingToChange`) is not carried; then only the habits show. It replaces "Fokus für heute" and the Reminders field
   (Reminders only shows where it already holds text).
 - Without an import the performance block is hidden, so the day starts with the plan. The equity curve

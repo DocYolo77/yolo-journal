@@ -1,8 +1,9 @@
 import { compute, dailySessionDate, eastern, heldAtOpen } from "@/lib/review-engine";
 import { entryChecksFor, entryModels, modelLabel, type EntryCheck, type TickerCheck } from "@/lib/daily-entry-check";
 import type { Pack } from "@/lib/review-package";
+import { PLAN_OUTCOME_START, planLines, planOutcomes } from "@/lib/plan-outcome";
 import { rvolOn, rvolText } from "@/lib/rvol";
-import { sideLabel, type Side } from "@/lib/watchlist-side";
+import { sideLabel, watchedOnly, type Side } from "@/lib/watchlist-side";
 
 // Two separate questions per watchlist ticker and day (2026-12-19):
 // the decision is the trader's (Gehandelt from the fills, otherwise Verpasst =
@@ -11,11 +12,15 @@ import { sideLabel, type Side } from "@/lib/watchlist-side";
 // normalizeDecision (Guter Skip → Skip; Fehlschlag/Fehlsignal/Schwach were
 // outcomes, not decisions, and fall back to "no decision").
 // "Bestand" (2026-12-23): already in the book at the open, nothing to decide.
-export const coverageStatuses = ["Gehandelt", "Bestand", "Verpasst", "Skip", "Kein Signal", "Offen"] as const;
+// "Beobachtet" (2026-12-23): on the list without a direction on a day that had
+// some; only tickers with L or S are a plan and get asked about.
+export const coverageStatuses = ["Gehandelt", "Bestand", "Verpasst", "Skip", "Beobachtet", "Kein Signal", "Offen"] as const;
 type Status = typeof coverageStatuses[number];
 export const decisionChoices = ["Verpasst", "Skip"] as const;
 export type Decision = typeof decisionChoices[number];
-export const missReasons = ["Nicht gesehen", "Alarm vergessen", "Nicht verfügbar (Kliniktag)", "Gezögert", "Entry zu spät"];
+// "Plan aufgegeben": the order was deleted or the idea dropped in the heat of the
+// session although nothing had invalidated it. This is the execution gap itself.
+export const missReasons = ["Plan aufgegeben", "Nicht gesehen", "Alarm vergessen", "Nicht verfügbar (Kliniktag)", "Gezögert", "Entry zu spät"];
 // Why a mechanically valid trigger was consciously not taken — the context filter.
 export const skipReasons = ["Zu extended vom EMA", "Kein Pullback", "Nicht tight genug", "Optimaler Entry schon abgelaufen",
   "Regime", "Earnings", "Limit erreicht (Risk, Heat, Slots)"];
@@ -34,7 +39,7 @@ export const signalText: Record<Signal, string> = {
 };
 export const signalSymbol: Record<Signal, string> = { traded: "G", held: "+", failed: "×", none: "–", unknown: "?" };
 export const needsDecision = (signal: Signal) => signal === "held" || signal === "failed" || signal === "unknown";
-export const coverageLegend = "G gehandelt · B im Bestand · V verpasst · S Skip · + Signal hielt · × Signal gescheitert · – kein Signal · ? kein Check · · nicht auf der Tages-Watchlist";
+export const coverageLegend = "G gehandelt · B im Bestand · V verpasst · S Skip · + Signal hielt · × Signal gescheitert · – kein Signal · ? kein Check · in Klammern nur beobachtet · · nicht auf der Tages-Watchlist";
 export type DailyCoverage = Record<string, { status: string | null; reason: string | null; note?: string | null; side?: Side | null }>;
 const weekdays = ["Mo", "Di", "Mi", "Do", "Fr"];
 
@@ -68,8 +73,10 @@ export function collectCoverage(days: { day: string; tickers: string[]; pack?: P
     const book = pack ? compute(pack.fills, day) : null;
     const events = book?.events.filter((event) => !event.ignored && /^(Entry |Add |Exit → )/.test(event.action)) ?? [];
     // The stored checks, turned around for tickers planned as a short.
-    const checks = entryChecksFor(pack, tickers.map((ticker) => ({ ticker, side: coverage?.[ticker]?.side })))?.items ?? [];
-    return { day, events, held: book ? heldAtOpen(book, day) : new Set<string>(), checks: new Map(checks.map((item) => [item.ticker, item])) };
+    const rows = tickers.map((ticker) => ({ ticker, side: coverage?.[ticker]?.side }));
+    const checks = entryChecksFor(pack, rows)?.items ?? [];
+    return { day, events, held: book ? heldAtOpen(book, day) : new Set<string>(), watched: watchedOnly(rows),
+      plans: book ? planOutcomes(rows, checks, book, day) : [], checks: new Map(checks.map((item) => [item.ticker, item])) };
   });
   const traded = Array.from(new Set(snapshots.flatMap((item) => item.events.map((event) => event.symbol)))).sort();
   const shadowlist = watchlist.filter((ticker) => !traded.includes(ticker));
@@ -117,7 +124,7 @@ export function collectCoverage(days: { day: string; tickers: string[]; pack?: P
     // Decisions clicked in the Daily Review; the signal comes from the entry check.
     const answers: { day: string; status: Decision; reason: string | null; note: string | null; signal: Signal }[] = [];
     const signals: Signal[] = [];
-    let inBook = false;
+    let inBook = false, watched = false;
     const daily = days.map(({ tickers, coverage }, i) => {
       if (!tickers.includes(ticker)) return null;
       const snapshot = snapshots[i];
@@ -131,6 +138,10 @@ export function collectCoverage(days: { day: string; tickers: string[]; pack?: P
         return "B";
       }
       const signal = signalFor(check?.status ?? "?");
+      if (!decision && snapshot.watched.has(ticker)) {
+        watched = true;
+        return `(${signalSymbol[signal]})`;
+      }
       signals.push(signal);
       if (decision) answers.push({ day: weekdays[i], status: decision, reason: answer?.reason?.trim() || null, note: answer?.note?.trim() || null, signal });
       return (decision ? decision[0] : "") + signalSymbol[signal];
@@ -138,7 +149,7 @@ export function collectCoverage(days: { day: string; tickers: string[]; pack?: P
     const rvol = days.map(({ day, tickers, pack }) => tickers.includes(ticker) ? rvolOn(pack?.charts[ticker]?.daily, day)?.value ?? null : null);
     const decided = answers.map((answer) => answer.status);
     const status: Status = traded.includes(ticker) ? "Gehandelt" : decided.includes("Verpasst") ? "Verpasst" : decided.includes("Skip") ? "Skip"
-      : signals.some(needsDecision) ? "Offen" : inBook ? "Bestand" : "Kein Signal";
+      : signals.some(needsDecision) ? "Offen" : inBook ? "Bestand" : watched && !signals.length ? "Beobachtet" : "Kein Signal";
     // Planned direction per day, null where none was set.
     const sides = days.map(({ tickers, coverage }) => tickers.includes(ticker) ? coverage?.[ticker]?.side ?? null : null);
     const latest = answers.filter((answer) => answer.status === status && (answer.reason || answer.note)).at(-1);
@@ -147,7 +158,8 @@ export function collectCoverage(days: { day: string; tickers: string[]; pack?: P
     return { ticker, week_pct, rs_vs_qqq: benchmark !== null && week_pct !== null ? week_pct - benchmark : null, daily, sides, rvol, status, entries, answers, dailyReason, dailyNote };
   });
   return { watchlist, traded, shadowlist, leadership, selection_quality: { hits, trading_days: tradingDays, evaluated_days: evaluatedDays },
-    entry_fidelity: { system, total, evaluated }, by_model: byModel, imported_days: days.filter((day) => day.pack).length };
+    entry_fidelity: { system, total, evaluated }, week: start,
+    plans: snapshots.map(({ day, plans }, i) => ({ day, label: weekdays[i], outcomes: plans })).filter((row) => row.outcomes.length), by_model: byModel, imported_days: days.filter((day) => day.pack).length };
 }
 
 
@@ -158,8 +170,10 @@ export function coverageMarkdown(data: CoverageData) {
     `- Watchlist: ${values(data.watchlist)}`,
     `- Gehandelt: ${values(data.traded)}`,
     `- Shadowlist: ${values(data.shadowlist)}`,
-    `- Selection Quality: ${data.selection_quality.hits}/${data.selection_quality.evaluated_days} auswertbare Tage`,
-    `- Entry-Treue: ${data.entry_fidelity.system}/${data.entry_fidelity.evaluated} geprüft · ${data.entry_fidelity.total - data.entry_fidelity.evaluated} offen`,
+    ...(data.week >= PLAN_OUTCOME_START ? planLines(data.plans) : [
+      `- Selection Quality: ${data.selection_quality.hits}/${data.selection_quality.evaluated_days} auswertbare Tage`,
+      `- Entry-Treue: ${data.entry_fidelity.system}/${data.entry_fidelity.evaluated} geprüft · ${data.entry_fidelity.total - data.entry_fidelity.evaluated} offen`,
+    ]),
     ...Object.entries(data.by_model).map(([model, entry]) => `- ${model}: ${entry.triggered} ausgelöst · ${entry.stopped} ausgestoppt · ${entry.missed} verpasst · ${entry.ambiguous} offen`),
     `- Legende Tageszellen: ${coverageLegend}`,
     ...data.leadership.map((row) => `- ${row.ticker}: ${row.status} · ${row.daily.map((day) => day ?? "·").join(" ")}${row.sides.some(Boolean)

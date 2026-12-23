@@ -5,7 +5,8 @@ import type { getSupabaseAuthServerClient } from "@/lib/supabase/auth-server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import type { DailyReviewLegacyRow, DailyReviewRow, DailyReviewTradeRow, DailyReviewWatchlistRow, DailyReviewGuardrailRow } from "@/lib/supabase/types";
 import { shiftTradeDate } from "@/lib/trade-date";
-import { DAILY_REVIEW_GUARDRAILS, GUARDRAIL_STATUS_LABELS } from "@/lib/validation/daily-review";
+import { GUARDRAIL_STATUS_LABELS, guardrailRest, guardrailTitle } from "@/lib/validation/daily-review";
+import { sideLabel, watchlistLines } from "@/lib/watchlist-side";
 
 type AuthClient = Awaited<ReturnType<typeof getSupabaseAuthServerClient>>;
 type DateRange = { from: string; to: string };
@@ -30,8 +31,8 @@ function describeDay(row: JournalRow): JournalDay | null {
     row.risk_pct != null && `Risk ${row.risk_pct} %`,
     row.r_value_usd != null && `1% in USD = ${row.r_value_usd} USD`,
   ].filter(Boolean).join(" · ");
-  const watchlist = [...row.daily_review_watchlist].sort((a, b) => a.sort_order - b.sort_order)
-    .map((item) => item.note ? `${item.ticker} (${item.note})` : item.ticker).join(", ");
+  const watchlist = watchlistLines([...row.daily_review_watchlist].sort((a, b) => a.sort_order - b.sort_order),
+    (item) => [item.ticker, item.side && sideLabel[item.side], item.note && `(${item.note})`].filter(Boolean).join(" "));
   const tradeCards = [...row.daily_review_trades].sort((a, b) => a.sort_order - b.sort_order)
     .filter((trade) => trade.ticker.trim())
     .map((trade) => [
@@ -39,8 +40,7 @@ function describeDay(row: JournalRow): JournalDay | null {
       trade.weitere_these, trade.what_happened,
     ].filter(Boolean).join("\n")).join("\n\n");
   const guardrails = row.daily_review_guardrails.map((item) => {
-    const label = DAILY_REVIEW_GUARDRAILS.find((rule) => rule.key === item.guardrail_key)?.label ?? item.guardrail_key;
-    return [label, GUARDRAIL_STATUS_LABELS[item.status], item.note].filter(Boolean).join(" · ");
+    return [guardrailTitle(item.guardrail_key, row.trade_date), GUARDRAIL_STATUS_LABELS[item.status], item.note].filter(Boolean).join(" · ");
   });
   const extraSections = extras(row).map(([label, text]): OptionalSection => [label, text]);
 
@@ -50,7 +50,7 @@ function describeDay(row: JournalRow): JournalDay | null {
     sections: populated([
       ["Risiko", risk],
       ["Traktion", row.traction_recent_trades],
-      ["Watchlist", watchlist],
+      ...watchlist,
       ["Premarket-Plan", row.session_plan],
       ["Persönliche Lage", row.personal_state],
       ["Fokus", row.focus_level == null ? null : `${row.focus_level}/5`],
@@ -60,9 +60,10 @@ function describeDay(row: JournalRow): JournalDay | null {
       ["Gelernt / verbessert", row.what_went_well],
       ["Was lief weniger gut", row.what_went_wrong],
       ["Was ich ändern muss", row.what_to_improve],
+      ["Was ich wiederholen will", row.what_to_repeat],
       ["Fokus-Gewohnheiten", dailyFocusMarkdown(row.post_session_review)],
       ["Gesamtüberblick", readDailyFocus(row.post_session_review).note],
-      ["Guardrails", [...guardrails, row.guardrails_note].filter(Boolean).join("\n")],
+      ["Guardrails", [...guardrails, guardrailRest(row.trade_date, row.daily_review_guardrails.map((item) => item.status), Boolean(row.self_grade)), row.guardrails_note].filter(Boolean).join("\n")],
       ["Tagesnote", row.self_grade],
     ]),
   };
