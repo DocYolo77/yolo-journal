@@ -5,6 +5,7 @@ import { maxBytes, parseEquity, parsePack, type Pack } from "@/lib/review-packag
 import { checkDailyEntries } from "@/lib/daily-entry-check";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getAggregateBars } from "@/lib/market-data/massive-client";
+import { portfolioOf } from "@/lib/portfolio";
 import { adjacentTradingWeekday, shiftTradeDate } from "@/lib/trade-date";
 import { visualDailyStart } from "@/lib/review-visuals";
 import { createHash } from "node:crypto";
@@ -164,9 +165,11 @@ export async function broker(day: string): Promise<Snapshot> {
   const current = await latest(day);
   let openingNlvUsd = current?.pack.openingNlvUsd;
   let openingNlvSource: Snapshot["openingNlvSource"] = openingNlvUsd == null ? undefined : "IBKR";
+  let before: Pack | undefined;
   if (day >= visualDailyStart && openingNlvUsd === undefined) {
     const previousDay = adjacentTradingWeekday(day, -1);
     const previous = await latest(previousDay).catch(() => null);
+    before = previous?.pack;
     if (previous?.pack.closingNlvUsd !== undefined) {
       openingNlvUsd = previous.pack.closingNlvUsd;
       openingNlvSource = "IBKR";
@@ -198,6 +201,8 @@ export async function broker(day: string): Promise<Snapshot> {
       openingNlvUsd,
       openingNlvSource,
       equity,
+      // The morning starts with the book of the night before, measured against today's base.
+      before: (before && portfolioOf({ ...compute(before.fills, before.day), local: before, openingNlvUsd, notice: "" })) ?? undefined,
       notice: "Noch kein lokaler Import für diesen Tag.",
     };
   const { pack } = current;
