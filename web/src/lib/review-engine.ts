@@ -1,4 +1,5 @@
 import { intradayMarkdown } from "@/lib/daily-report-card";
+import { NO_PLAY_NOTE, isNoPlay, noPlayReason } from "@/lib/plays";
 export type Fill = {
   id: string;
   order_key: string;
@@ -33,10 +34,9 @@ export function extras(
     if (key === "intraday_note") return intradayMarkdown(text) ? [[label, intradayMarkdown(text)]] : [];
     if (key === "plays")
       try {
-        return (JSON.parse(text) as string[][]).map(([ticker, note]) => [
-          label + " · " + ticker,
-          note,
-        ]);
+        return (JSON.parse(text) as string[][]).map((row) => isNoPlay(row)
+          ? [label, [NO_PLAY_NOTE, noPlayReason(row)].filter(Boolean).join(": ")]
+          : [label + " · " + row[0], row[1]]);
       } catch {}
     return [[label, text]];
   });
@@ -194,6 +194,11 @@ export function compute(input: Fill[], day: string, pulseLimit = 12) {
   const openEntries = lots.filter((lot) => !lot.ignored && lot.left > 1e-8);
   const closedEntries = lots.filter((lot) => !lot.ignored && lot.closedAt != null);
   return { events, pulse, incomplete, performance, openEntries, closedEntries };
+}
+/** Tickers that were already in the book when the session opened. */
+export function heldAtOpen(book: Pick<ReturnType<typeof compute>, "openEntries" | "closedEntries">, day: string): Set<string> {
+  return new Set([...book.openEntries, ...book.closedEntries].filter((lot) => eastern(lot.stamp).slice(0, 10) < day
+    && (!lot.closedAt || eastern(lot.closedAt).slice(0, 10) >= day)).map((lot) => lot.symbol));
 }
 export function initialRiskUsd(fill: Pick<Fill, "initial_stop" | "price" | "qty">) {
   if (fill.initial_stop === undefined) return null;

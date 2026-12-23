@@ -2,10 +2,11 @@ import { signed } from "@/lib/review-visuals";
 
 export type RBar = { key: string; label: string; sublabel?: string; value: number | null; open?: boolean; day?: string };
 
-export function RiskBars({ entries, onPick }: { entries: RBar[]; onPick?: (key: string) => void }) {
+// fromEnd: where the strip is wider than the screen it opens at the newest entry.
+export function RiskBars({ entries, onPick, fromEnd = false }: { entries: RBar[]; onPick?: (key: string) => void; fromEnd?: boolean }) {
   const scale = Math.max(1.2, ...entries.flatMap((entry) => entry.value === null ? [] : [Math.abs(entry.value)]));
   if (!entries.length) return null;
-  return <div className="review-bar-scroll"><div className="review-r-bars">
+  return <div className="review-bar-scroll" data-from-end={fromEnd || undefined}><div className="review-r-bars">
     {entries.map((entry, i) => <div key={entry.key} className="review-r-column" data-new-day={i > 0 && entry.day !== entries[i - 1].day}>
       <div className="review-r-lane" aria-hidden="true">
         {entry.value !== null && <i data-negative={entry.value < 0} data-open={entry.open} data-flat={entry.value === 0}

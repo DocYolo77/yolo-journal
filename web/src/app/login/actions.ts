@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { getSupabaseAuthServerClient } from "@/lib/supabase/auth-server";
+import { isOwner } from "@/lib/supabase/owner";
 
 export type LoginFormState = { error: string | null };
 
@@ -17,10 +18,14 @@ export async function loginAction(_prevState: LoginFormState, formData: FormData
   }
 
   const supabase = await getSupabaseAuthServerClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error) {
     return { error: "Login fehlgeschlagen. E-Mail oder Passwort falsch." };
+  }
+  if (!isOwner(data.user)) {
+    await supabase.auth.signOut();
+    return { error: "Dieses Konto hat keinen Zugriff auf das Journal." };
   }
 
   redirect("/");

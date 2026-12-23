@@ -1,11 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isOwner } from "@/lib/supabase/owner";
 
 // Gatekeeper for the entire app (Next.js 16 renamed "Middleware" to
 // "Proxy" — same mechanism, see node_modules/next/dist/docs/01-app/
 // 01-getting-started/16-proxy.md). Everything except /login and Next.js'
-// own static assets requires a signed-in Supabase Auth session — see the
-// matcher below. Server Actions are POSTs to the same route as the page
+// own static assets (see the matcher below) requires the session of the
+// owner's account; any other account is sent to /login like a visitor, see
+// lib/supabase/owner.ts. Server Actions are POSTs to the same route as the page
 // they belong to, so protecting a page route protects its actions too;
 // there is no separate API surface (besides /api/health, deliberately
 // not excluded here — it's gated like everything else).
@@ -42,11 +44,14 @@ export async function proxy(request: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (!user && !isLoginRoute) {
+    // Signed in is not enough, it has to be the owner's account.
+    const allowed = isOwner(user);
+
+    if (!allowed && !isLoginRoute) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
 
-    if (user && isLoginRoute) {
+    if (allowed && isLoginRoute) {
       return NextResponse.redirect(new URL("/", request.url));
     }
   } catch (e) {
@@ -60,5 +65,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon\\.ico$).*)"],
 };

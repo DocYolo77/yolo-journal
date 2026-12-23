@@ -17,6 +17,7 @@ export function SectionNav({
   onTab,
   chapters,
   right,
+  plain = false,
 }: {
   label: string;
   tabs?: NavTab[];
@@ -24,6 +25,8 @@ export function SectionNav({
   onTab?: (index: number) => void;
   chapters: NavChapter[];
   right?: ReactNode;
+  /** Reading view: the chips only jump, there is nothing left to fill in. */
+  plain?: boolean;
 }) {
   const [current, setCurrent] = useState<string | null>(null);
   const ids = chapters.map((chapter) => chapter.id).join("|");
@@ -50,18 +53,20 @@ export function SectionNav({
 
   function jump(id: string) {
     openChapter(id);
+    const fold = document.getElementById(id)?.querySelector("details.sheet-fold");
+    if (fold instanceof HTMLDetailsElement) fold.open = true;
     requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
   const outline = chapters.length > 0 && <>
-    <div className="review-progress" role="img" aria-label={`${done} von ${total} Abschnitten ausgefüllt`}>
+    {!plain && <div className="review-progress" role="img" aria-label={`${done} von ${total} Abschnitten ausgefüllt`}>
       <i style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
-    </div>
+    </div>}
     <div className="review-chips">
       {chapters.map((chapter) => (
         <button key={chapter.id} type="button" className="review-chip" aria-current={current === chapter.id ? "true" : undefined}
           data-done={chapter.done ? "true" : undefined} data-auto={chapter.auto || (chapter.optional && !chapter.done) ? "true" : undefined} onClick={() => jump(chapter.id)}>
-          <span className="review-dot" aria-hidden="true" />
+          {!plain && <span className="review-dot" aria-hidden="true" />}
           {chapter.label}
         </button>
       ))}

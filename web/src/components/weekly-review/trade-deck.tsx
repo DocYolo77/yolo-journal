@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
 import { GradePicker } from "@/components/review/grade-picker";
+import { GradeChip } from "@/components/review/grade-chip";
 import { eastern } from "@/lib/review-engine";
 import { signed } from "@/lib/review-visuals";
 import { TRADE_GRADE_DIMENSIONS, type TradeGradeField } from "@/lib/trade-grades";
@@ -14,7 +15,9 @@ const weekday = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "2-digi
 // it is Management's turn, so the outcome cannot colour the judgement of name,
 // day and moment. Keys: A–D grade the next open question, ← → turn
 // the page. On the phone a swipe turns the page.
-export function TradeDeck({ rows, index, onIndex, required, onGrade, onFinish, renderChart, renderNotes }: {
+export function TradeDeck({ rows, index, onIndex, required, onGrade, onFinish, renderChart, renderNotes, reading = false }: {
+  /** Shows the grades instead of asking for them; the result stays covered while grades are missing. */
+  reading?: boolean;
   rows: TradeRow[];
   index: number;
   onIndex: (index: number) => void;
@@ -65,14 +68,14 @@ export function TradeDeck({ rows, index, onIndex, required, onGrade, onFinish, r
       if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
         event.preventDefault();
         go(index + (event.key === "ArrowRight" ? 1 : -1));
-      } else if (/^[a-d]$/i.test(event.key) && openField) {
+      } else if (!reading && /^[a-d]$/i.test(event.key) && openField) {
         event.preventDefault();
         grade(openField, event.key.toUpperCase());
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, grade, index, openField]);
+  }, [go, grade, index, openField, reading]);
 
   const touch = useRef<{ x: number; y: number } | null>(null);
   const onTouchStart = (event: TouchEvent) => {
@@ -114,7 +117,8 @@ export function TradeDeck({ rows, index, onIndex, required, onGrade, onFinish, r
             {trade ? (
               <div className="deck-questions">
                 {TRADE_GRADE_DIMENSIONS.map(({ field, label, question }) => (
-                  <div key={field} data-active={openField === field ? "true" : undefined}>
+                  reading ? <div key={field} className="deck-given"><strong>{label}</strong>{trade[field] ? <GradeChip grade={trade[field]} /> : <span className="text-muted-foreground">offen</span>}</div>
+                  : <div key={field} data-active={openField === field ? "true" : undefined}>
                     <p><strong>{label}</strong>{question}</p>
                     <GradePicker label={`${entry.ticker} ${label}`} value={trade[field] ?? ""} onChange={(value) => grade(field, value)} />
                   </div>
@@ -134,15 +138,15 @@ export function TradeDeck({ rows, index, onIndex, required, onGrade, onFinish, r
                   <button type="button" className="review-link" onClick={() => setPeeked(entry.id)}>Jetzt zeigen</button>
                 </p>
               )}
-              <button ref={nextButton} type="button" className="deck-next" data-primary={rated ? "true" : undefined} onClick={forward}>
+              {!reading && <button ref={nextButton} type="button" className="deck-next" data-primary={rated ? "true" : undefined} onClick={forward}>
                 {rated && openCount === 0 ? "Zur Wochenübersicht" : rated ? "Nächster offener Trade" : "Später bewerten"}
-              </button>
+              </button>}
             </div>
           </div>
         </div>
         {renderNotes(row)}
       </article>
-      <p className="deck-keys">Tasten: <kbd>A</kbd> bis <kbd>D</kbd> benoten die markierte Frage, <kbd>←</kbd> <kbd>→</kbd> blättern.</p>
+      {!reading && <p className="deck-keys">Tasten: <kbd>A</kbd> bis <kbd>D</kbd> benoten die markierte Frage, <kbd>←</kbd> <kbd>→</kbd> blättern.</p>}
     </div>
   );
 }

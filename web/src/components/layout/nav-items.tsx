@@ -54,17 +54,6 @@ export const NAV_ITEMS: NavItem[] = [
     ),
   },
   {
-    href: "/archive",
-    label: "Archiv",
-    icon: (
-      <svg {...iconProps} aria-hidden="true">
-        <rect x="3" y="4" width="18" height="5" rx="1" />
-        <path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9" />
-        <path d="M10 13h4" />
-      </svg>
-    ),
-  },
-  {
     href: "/model-books",
     label: "Model Books",
     icon: (

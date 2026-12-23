@@ -3,7 +3,7 @@ import { saveEntryRisk } from "@/app/daily-review/feeds";
 import { initialRiskUsd, type Snapshot } from "@/lib/review-engine";
 import { reviewMetrics } from "@/lib/performance-metrics";
 import { decimal, inPercent, inUsd, signed, tone } from "@/lib/review-visuals";
-import { GradeChip } from "./review-reading";
+import { GradeChip } from "@/components/review/grade-chip";
 import { SignedRBar } from "./risk-bars";
 import { TICKER_GUIDELINE, slotState, slotTickers } from "@/lib/slots";
 
@@ -20,7 +20,11 @@ function SlotPill({ tickers, plan }: { tickers: string[]; plan: number | null })
   </span>;
 }
 
-function RiskEntryEditor({ day, entry, onSaved }: { day: string; entry: Snapshot["openEntries"][number]; onSaved: () => void }) {
+function RiskEntryEditor({ day, entry, onSaved, stopOnly = false }: {
+  day: string; entry: Snapshot["openEntries"][number]; onSaved: () => void;
+  /** Right where the R is missing: ask for the stop and nothing else. */
+  stopOnly?: boolean;
+}) {
   const [message, setMessage] = useState("");
   return <form className="review-inline" onSubmit={async (event) => {
     event.preventDefault();
@@ -34,11 +38,11 @@ function RiskEntryEditor({ day, entry, onSaved }: { day: string; entry: Snapshot
       if (!error) onSaved();
     } catch { setMessage("Speichern fehlgeschlagen."); }
   }}>
-    <span>{entry.symbol} · {entry.price.toFixed(3)} USD</span>
+    <span>{stopOnly ? `${entry.symbol}, Entry ${decimal.format(entry.price)}` : `${entry.symbol} · ${entry.price.toFixed(3)} USD`}</span>
     {entry.initial_stop === undefined && <input name="stop" aria-label={`${entry.symbol} Initialstop`} inputMode="decimal" placeholder="Initialstop USD" />}
-    <select name="plan" aria-label={`${entry.symbol} geplanter Risk State`} defaultValue={entry.plannedRiskPct ?? ""}>
+    {!stopOnly && <select name="plan" aria-label={`${entry.symbol} geplanter Risk State`} defaultValue={entry.plannedRiskPct ?? ""}>
       <option value="">Risk State</option><option value="0.25">0,25 %</option><option value="0.5">0,5 %</option><option value="1">1 %</option>
-    </select>
+    </select>}
     <button type="submit">Speichern</button>
     {message && <small role="status">{message}</small>}
   </form>;
@@ -63,6 +67,8 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
   const incompleteHeat = !m.hasPositions || m.heat.covered < rows.length;
   const heatRatio = heatPct == null ? null : heatPct / heatLimit;
   const active = m.activity;
+  const gaps = m.realizedRCover.withoutStop;
+  const unsigned = (text: string) => text.replace(/^\+/, "");
   const r = (value: number | null) => value == null ? "—" : `${signed.format(value)} R`;
   const width = Math.max(1, Math.abs(net ?? 0), Math.abs(realized ?? 0), Math.abs(positionChange ?? 0));
   const bars = [["Realisiert", realized], ["Offene Positionen (Δ heute)", positionChange], ["Netto", net]] as const;
@@ -73,8 +79,8 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
         <span className="review-pill" title={snapshot.openingNlvSource === "Journal" ? "Schlusswert des vorherigen Handelstags aus dem Journal" : "IBKR-Schlusswert als Tagesbasis"}>Tagesbasis {base == null ? "—" : `${decimal.format(base)} USD · 1 % = ${decimal.format(base / 100)} USD`}</span>
         {base != null && override != null && Math.abs(override - Number((base / 100).toFixed(2))) > 0.00001 &&
           <span className="review-pill" data-tone="amber">Override für Sizing: {decimal.format(override)} USD</span>}
-        {rules > 0 && <span className="review-pill">{held}/{rules} Guardrails eingehalten</span>}
-        {grade && <GradeChip grade={grade} />}
+        {!reading && rules > 0 && <span className="review-pill">{held}/{rules} Guardrails eingehalten</span>}
+        {!reading && grade && <GradeChip grade={grade} />}
       </div>
     </header>
     <div className="review-hero">
@@ -99,12 +105,14 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
       <div className="review-kpi">
         <p className="review-eyebrow">Realisiert</p>
         <strong className={`review-kpi-number ${tone(m.realizedR)}`}>{r(m.realizedR)}</strong>
+        {gaps.length > 0 && <p className="review-gap">zählt nur {m.realizedRCover.covered} von {m.realizedRCover.total} Trades, bei {[...new Set(gaps.map((lot) => lot.symbol))].join(", ")} fehlt der Initialstop</p>}
         <p>{inUsd(realized)} · {inPercent(percent(realized))}</p>
-        {m.closed.length > 0 && <div className="review-closed-trades">
+        {!reading && snapshot.local && gaps.map((lot) => <RiskEntryEditor key={lot.id} stopOnly day={snapshot.local!.day} entry={lot} onSaved={onSaved} />)}
+        {/* The reading view lists every trade with its R further down. */}
+        {!reading && m.closed.length > gaps.length && <div className="review-closed-trades">
           {m.closed.map((entry) => {
             const risk = initialRiskUsd(entry);
-            return <div key={entry.id}><small>{entry.symbol} · {risk ? r(entry.net / risk) : "Setup-R fehlt"}</small>
-              {risk && <SignedRBar value={entry.net / risk} />}</div>;
+            return risk ? <div key={entry.id}><small>{entry.symbol} · {r(entry.net / risk)}</small><SignedRBar value={entry.net / risk} /></div> : null;
           })}
         </div>}
       </div>
@@ -118,13 +126,13 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
       </div>
       <div className="review-kpi">
         <p className="review-eyebrow">Heat · ab aktuellem Kurs</p>
-        <strong className="review-kpi-number">{inPercent(heatPct)}</strong>
-        <p>{inUsd(m.heat.value)}{!incompleteHeat && heatRatio != null ? ` · ${Math.round(heatRatio * 100)} % des Limits` : ""}</p>
+        <strong className="review-kpi-number">{unsigned(inPercent(heatPct))}</strong>
+        <p>{unsigned(inUsd(m.heat.value))}{!incompleteHeat && heatRatio != null ? ` · ${Math.round(heatRatio * 100)} % des Limits` : ""}</p>
         {incompleteHeat && <span className="review-pill" data-tone="red">Unvollständig</span>}
         {!incompleteHeat && heatRatio != null && <div className="review-heat-track" aria-label={`Heat-Limit ${heatLimit} %`}>
           <i data-level={heatRatio < 0.6 ? "green" : heatRatio < 0.85 ? "amber" : "red"} style={{ width: `${Math.max(0, Math.min(1, heatRatio)) * 100}%` }} />
         </div>}
-        <small>Limit {decimal.format(heatLimit)} % · Offenes Risiko ab Entry {inUsd(m.entryRisk.value)} · {inPercent(percent(m.entryRisk.value))}</small>
+        <small>Limit {decimal.format(heatLimit)} % · Offenes Risiko ab Entry {unsigned(inUsd(m.entryRisk.value))} · {unsigned(inPercent(percent(m.entryRisk.value)))}</small>
       </div>
     </div>
     {showPositions && rows.length > 0 && <div className="review-positions">
@@ -156,7 +164,7 @@ export function PerformanceHeader({ snapshot, nlv, override, grade, held, rules,
       <strong>Aktivität</strong> · <SlotPill tickers={slotTickers(snapshot.events)} plan={tickerPlan} /> · {active.trades} Einstiege inkl. Adds · {active.wins} Wins · {active.losses} Losses · {active.partials} Partials · {active.open} offen
       {active.breakeven ? ` · ${active.breakeven} Breakeven` : ""} · Winrate im Weekly
     </p>}
-    <p className="review-performance-foot">R = Ergebnis ÷ Initialrisiko · % = Anteil der Tagesbasis · Heat = Abstand vom aktuellen Kurs zum aktiven Stop. REPLACED zählt mit.</p>
+    {!reading && <p className="review-performance-foot">R = Ergebnis ÷ Initialrisiko · % = Anteil der Tagesbasis · Heat = Abstand vom aktuellen Kurs zum aktiven Stop. REPLACED zählt mit.</p>}
     {!reading && <details className="review-performance-settings"><summary>Anzeige-Einstellungen</summary>
       <label>Heat-Limit (%) <input aria-label="Heat-Limit in Prozent" type="number" step=".1" min=".1" value={heatLimit} onChange={(event) => {
         const n = event.target.valueAsNumber; if (n > 0) { setHeatLimit(n); localStorage.setItem("journal-heat-limit", String(n)); }

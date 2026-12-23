@@ -11,7 +11,7 @@ type Entry = WeeklyStatistics["entries"][number];
 export type PlanGroup = { entries: Entry[]; closed: number; wins: number; net: number };
 export type PlanFidelity = { planned: PlanGroup; unplanned: PlanGroup; missed: string[] };
 
-type DayWatchlist = { day: string; tickers: string[]; coverage?: Record<string, { status: string | null }> };
+type DayWatchlist = { day: string; tickers: string[]; coverage?: Record<string, { status: string | null; side?: "long" | "short" | null }> };
 
 const group = (entries: Entry[]): PlanGroup => {
   const closed = entries.filter((entry) => !entry.open);
@@ -24,7 +24,13 @@ export function planFidelity(entries: Entry[], watchlists: DayWatchlist[], weekl
   const byDay = new Map(watchlists.filter((row) => row.tickers.length).map((row) => [row.day, new Set(row.tickers.map((ticker) => ticker.trim().toUpperCase()))]));
   const comparable = [...entries].sort((a, b) => a.time.localeCompare(b.time)).filter((entry) => byDay.has(entry.time.slice(0, 10)));
   if (!comparable.length) return null;
-  const isPlanned = (entry: Entry) => byDay.get(entry.time.slice(0, 10))!.has(entry.ticker);
+  // A ticker with a planned direction only counts as planned in that direction (2026-12-23).
+  const sides = new Map(watchlists.flatMap((row) => Object.entries(row.coverage ?? {}).flatMap(([ticker, value]) =>
+    value.side ? [[`${row.day}/${ticker.trim().toUpperCase()}`, value.side] as const] : [])));
+  const isPlanned = (entry: Entry) => {
+    const side = sides.get(`${entry.time.slice(0, 10)}/${entry.ticker}`);
+    return byDay.get(entry.time.slice(0, 10))!.has(entry.ticker) && (!side || side === entry.direction.toLowerCase());
+  };
   // Planned but not taken: "Verpasst" from the Daily shadowlist, or set in the weekly table.
   const weekly = readCoverage(weeklyCoverage ?? "").settings.rows;
   const daily = watchlists.flatMap((row) => Object.entries(row.coverage ?? {})

@@ -251,6 +251,8 @@ export function packWarnings(pack: Pack, day: string): string[] {
   // stop (stopReference) or a documented stop at entry.
   const unprotected = (pack.positions ?? []).filter((position) => position.qty
     && position.stopPrice === undefined && position.stopReference === undefined && !position.stopAtEntry);
+  const unpriced = (pack.positions ?? []).filter((position) => position.qty && position.markPrice === undefined);
+  if (unpriced.length) warnings.push(`Offene Position ohne markPrice (${list(unpriced.map((position) => position.symbol))}): offener Gewinn und Heat fehlen.`);
   if (unprotected.length) warnings.push(`Offene Position ohne Stop (${list(unprotected.map((position) => position.symbol))}): Heat unvollständig.`);
   return warnings;
 }

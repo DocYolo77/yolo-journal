@@ -2,25 +2,30 @@
 
 import { useEffect, useRef, useState } from "react";
 import { GrowText } from "@/components/review/grow-text";
-import { updateWatchlistTickerAction } from "@/app/daily-review/actions";
+import { updateWatchlistTickerAction, updateWatchlistTickersAction } from "@/app/daily-review/actions";
 import type { TickerCheck } from "@/lib/daily-entry-check";
 import type { Pack } from "@/lib/review-package";
-import { decisionChoices, needsDecision, normalizeDecision, reasonsFor, signalFor, signalText, type Signal } from "@/lib/stock-coverage";
+import { decisionChoices, needsDecision, normalizeDecision, reasonsFor, signalFor, signalText, skipReasons, type Signal } from "@/lib/stock-coverage";
 import type { DailyReviewWatchlistRow } from "@/lib/supabase/types";
 import { MiniDailyChart } from "./mini-daily-chart";
+import { SidePick } from "./side-pick";
 import { RVOL_HIGH, rvolOn, rvolText } from "@/lib/rvol";
 
-type Patch = Partial<Pick<DailyReviewWatchlistRow, "coverage_status" | "coverage_reason" | "note">>;
+type Patch = Partial<Pick<DailyReviewWatchlistRow, "coverage_status" | "coverage_reason" | "note" | "side">>;
 const hint: Record<string, string> = { Verpasst: "unbewusst ausgelassen", Skip: "bewusst ausgelassen" };
 
 // Shadowlist per day: for every watchlist ticker that the system saw trigger
 // (or could not check), one decision — Verpasst (unconscious) or Skip
 // (conscious); Gehandelt comes from the fills. A reason chip and a free note
-// are optional. Tickers without a signal need nothing and sit in one line.
+// are optional. Tickers without a signal need nothing and sit in one line, and
+// so do tickers that were already in the book at the open. What is left can be
+// skipped for one reason with one click.
 // The answers live on the watchlist row; the weekly coverage table reads them.
-export function WatchlistCoverage({ rows, checks, charts, day, partial = false, onRowChange }: {
+export function WatchlistCoverage({ rows, checks, charts, day, held, partial = false, onRowChange }: {
   rows: DailyReviewWatchlistRow[];
   checks: TickerCheck[];
+  /** Tickers already in the book when the session opened. */
+  held: Set<string>;
   charts: Pack["charts"];
   day: string;
   /** Import taken before the close: the day's volume is still running. */
@@ -29,6 +34,9 @@ export function WatchlistCoverage({ rows, checks, charts, day, partial = false, 
 }) {
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<string[]>([]);
+  const [skipped, setSkipped] = useState<{ ids: string[]; reason: string } | null>(null);
+  // An empty note field only shows on the row being answered right now.
+  const [noting, setNoting] = useState<string[]>([]);
   if (!rows.length) return <p className="text-sm text-muted-foreground">Keine Watchlist für diesen Tag.</p>;
   const save = async (row: DailyReviewWatchlistRow, patch: Patch) => {
     const before = Object.fromEntries(Object.keys(patch).map((key) => [key, row[key as keyof Patch] ?? null])) as Patch;
@@ -41,9 +49,24 @@ export function WatchlistCoverage({ rows, checks, charts, day, partial = false, 
   };
   const items = rows.map((row) => {
     const signal: Signal = signalFor(checks.find((check) => check.ticker === row.ticker.trim().toUpperCase())?.status ?? "?");
-    return { row, signal, decision: normalizeDecision(row.coverage_status) };
+    return { row, signal, decision: normalizeDecision(row.coverage_status), held: held.has(row.ticker.trim().toUpperCase()) };
   });
-  const quiet = items.filter(({ row, signal, decision }) => signal === "none" && !decision && !row.note && !expanded.includes(row.id));
+  const untouched = items.filter(({ row, signal, decision }) => signal !== "traded" && !decision && !row.note && !expanded.includes(row.id));
+  const inBook = untouched.filter((item) => item.held);
+  const quiet = untouched.filter((item) => !item.held && item.signal === "none");
+  const listed = items.filter((item) => !inBook.includes(item) && !quiet.includes(item));
+  const open = listed.filter(({ signal, decision }) => needsDecision(signal) && !decision);
+  // The same answer for everything still open; every row stays correctable on its own.
+  const saveAll = async (ids: string[], patch: Patch, back: Patch) => {
+    ids.forEach((id) => onRowChange(id, patch));
+    const result = await updateWatchlistTickersAction(ids, patch);
+    if (result.error) {
+      ids.forEach((id) => onRowChange(id, back));
+      setSkipped(null);
+    }
+    setError(result.error ?? "");
+  };
+  const noAnswer: Patch = { coverage_status: null, coverage_reason: null };
   const ticker = (row: DailyReviewWatchlistRow) => {
     const bars = charts[row.ticker.trim().toUpperCase()]?.daily ?? [];
     return (
@@ -59,11 +82,31 @@ export function WatchlistCoverage({ rows, checks, charts, day, partial = false, 
         <p className="review-field-label">Shadowlist · warum (nicht) gehandelt?</p>
         <p className="text-sm text-muted-foreground">Verpasst = unbewusst ausgelassen · Skip = bewusst ausgelassen. Grund und Notiz sind optional, das Weekly übernimmt alles.</p>
       </div>
-      {items.filter((item) => !quiet.includes(item)).map(({ row, signal, decision }) => (
+      {open.length > 1 && (
+        <div className="review-why-all">
+          <p>Alle {open.length} offenen auf Skip, Grund:</p>
+          <div className="review-why-chips">
+            {skipReasons.map((reason) => (
+              <button key={reason} type="button" onClick={() => {
+                const ids = open.map(({ row }) => row.id);
+                setSkipped({ ids, reason });
+                void saveAll(ids, { coverage_status: "Skip", coverage_reason: reason }, noAnswer);
+              }}>{reason}</button>
+            ))}
+          </div>
+        </div>
+      )}
+      {skipped && (
+        <p className="review-why-done" role="status">
+          {skipped.ids.length} Ticker auf Skip gesetzt, Grund: {skipped.reason}.
+          <button type="button" className="review-link" onClick={() => { void saveAll(skipped.ids, noAnswer, { coverage_status: "Skip", coverage_reason: skipped.reason }); setSkipped(null); }}>Rückgängig</button>
+        </p>
+      )}
+      {listed.map(({ row, signal, decision }) => (
         <div key={row.id} className="review-why-row" data-open={needsDecision(signal) && !decision}>
           <div className="review-why-head">
-            {ticker(row)}
-            <small data-signal={signal}>{signalText[signal]}</small>
+            <span className="review-why-name">{ticker(row)}<SidePick ticker={row.ticker} side={row.side ?? null} onPick={(side) => void save(row, { side })} /></span>
+            <small data-signal={signal}>{signal === "traded" || !row.side ? signalText[signal] : signalText[signal].replace("Signal", row.side === "short" ? "Short-Signal" : "Long-Signal")}</small>
             <Rvol bars={charts[row.ticker.trim().toUpperCase()]?.daily} day={day} partial={partial} />
           </div>
           {signal === "traded" ? <span className="review-why-traded">Genommen · Details im Trades-Kapitel</span> : (
@@ -71,31 +114,34 @@ export function WatchlistCoverage({ rows, checks, charts, day, partial = false, 
               <div className="review-why-chips" role="radiogroup" aria-label={`${row.ticker} Entscheidung`}>
                 {decisionChoices.map((choice) => (
                   <button key={choice} type="button" role="radio" aria-checked={decision === choice} title={hint[choice]}
-                    onClick={() => void save(row, decision === choice
-                      ? { coverage_status: null, coverage_reason: null }
-                      : { coverage_status: choice, coverage_reason: null })}>
+                    onClick={() => {
+                      setNoting((list) => [...list, row.id]);
+                      void save(row, decision === choice ? noAnswer : { coverage_status: choice, coverage_reason: null });
+                    }}>
                     {choice}
                   </button>
                 ))}
               </div>
               {decision && <Reasons row={row} decision={decision} onPick={(reason) => void save(row, { coverage_status: decision, coverage_reason: reason })} />}
-              {decision && <NoteField key={row.id} row={row} onSave={(note) => void save(row, { note })} />}
+              {decision && (row.note || noting.includes(row.id)
+                ? <NoteField key={row.id} row={row} onSave={(note) => void save(row, { note })} />
+                : <button type="button" className="review-link" onClick={() => setNoting((list) => [...list, row.id])} aria-label={`${row.ticker} Notiz`}>Notiz</button>)}
             </div>
           )}
         </div>
       ))}
-      {quiet.length > 0 && (
-        <p className="review-why-quiet">
-          <span>Ohne Signal, nichts zu tun:</span>
-          {quiet.map(({ row }) => (
+      {([["Im Bestand, nichts zu tun:", inBook], ["Ohne Signal, nichts zu tun:", quiet]] as const).map(([label, group]) => group.length > 0 && (
+        <div key={label} className="review-why-quiet">
+          <span>{label}</span>
+          {group.map(({ row }) => (
             <span key={row.id} className="review-why-quiet-item">
               {ticker(row)}
               <button type="button" className="review-link" onClick={() => setExpanded((list) => [...list, row.id])}
                 aria-label={`${row.ticker} trotzdem bewerten`}>bewerten</button>
             </span>
           ))}
-        </p>
-      )}
+        </div>
+      ))}
       {error && <p className="text-sm text-negative" role="alert">{error}</p>}
     </div>
   );

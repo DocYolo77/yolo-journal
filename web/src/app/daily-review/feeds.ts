@@ -8,16 +8,20 @@ import { getAggregateBars } from "@/lib/market-data/massive-client";
 import { adjacentTradingWeekday, shiftTradeDate } from "@/lib/trade-date";
 import { visualDailyStart } from "@/lib/review-visuals";
 import { createHash } from "node:crypto";
+// The newest package that still parses. Versions hold up to 800 KB each and a
+// day can have nine of them, so an older one is only fetched when needed.
 async function latest(day: string) {
   const db = await getSupabaseAuthServerClient();
-  const { data, error } = await db
-    .from("review_packages")
-    .select("payload,digest")
-    .eq("day", day)
-    .order("imported_at", { ascending: false })
-    .limit(4);
-  if (error) throw Error("Importarchiv nicht erreichbar");
-  for (const row of data ?? []) {
+  for (let version = 0; version < 4; version++) {
+    const { data, error } = await db
+      .from("review_packages")
+      .select("payload,digest")
+      .eq("day", day)
+      .order("imported_at", { ascending: false })
+      .range(version, version);
+    if (error) throw Error("Importarchiv nicht erreichbar");
+    const row = data?.[0];
+    if (!row) return null;
     try {
       const { entryChecks, ...core } = row.payload as Pack;
       return { pack: { ...parsePack(JSON.stringify(core), day), entryChecks }, digest: row.digest };
@@ -123,10 +127,11 @@ export async function uploadPackage(day: string, raw: string) {
     .insert({ day, payload: pack, digest });
   if (error && error.code !== "23505")
     return "Import fehlgeschlagen. Anmeldung und Migration prüfen.";
+  // The broker's closing value replaces a number typed by hand.
   if (pack.closingNlvUsd !== undefined) {
     const journal = getSupabaseAdmin();
     const { error: closeError } = await journal.from("daily_reviews")
-      .update({ nlv_close: pack.closingNlvUsd }).eq("trade_date", day).is("nlv_close", null);
+      .update({ nlv_close: pack.closingNlvUsd }).eq("trade_date", day);
     if (closeError) return "Import gespeichert. NLV Close konnte nicht übernommen werden.";
   }
   return error ? "Bereits im Archiv." : "Import gespeichert.";
