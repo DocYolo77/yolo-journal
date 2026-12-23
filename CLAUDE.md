@@ -179,7 +179,9 @@ Metrics are display and export only. Nothing blocks, enforces or validates tradi
   in the book at the open (`heldAtOpen`, shown as "Im Bestand", weekly cell `B`).
 - **Planned direction** (`daily_review_watchlist.side`, L/S on the chip and in the shadowlist,
   `lib/watchlist-side.ts`): one optional click before the session. The page offers directions it can
-  read in the plan text; nothing is set without a click. `null` = no direction, checked as a long.
+  read in the plan text (`sidesFromPlan`: lines with Long/Short, and rows of the plan table "ticker, setup,
+  gameplan" without a direction as a long); nothing is set without a click. The offer sits below the plan
+  chapter, so it stays in sight when the chapter is folded. `null` = no direction, checked as a long.
 - **Short check** (`lib/daily-entry-check.ts`): the candles are mirrored at zero and the long rules run
   unchanged, so both directions share one rule set (ORB low, SVWAP Loss, stops above). The check stored
   in the package stays the long check; `entryChecksFor` applies the directions when the page is built.

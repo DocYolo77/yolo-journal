@@ -1138,8 +1138,8 @@ export function DailyReviewForm({
   const reasonsOpen = watchlist.filter((row) => needsDecision(signalOf(row.ticker)) && !normalizeDecision(row.coverage_status)
     && !inBook.has(row.ticker.trim().toUpperCase()) && !watched.has(row.ticker.trim().toUpperCase())).map((row) => row.ticker);
   const listSummary = !watchlist.length ? "Watchlist leer"
-    : !watched.size ? `${watchlist.length} Ticker · ${watchlist.map((row) => row.ticker).join(", ")}`
-    : `geplant ${watchlist.filter((row) => row.side).map((row) => `${row.ticker} ${sideLabel[row.side!]}`).join(", ")} · ${watched.size} beobachtet`;
+    : !watchlist.some((row) => row.side) ? `${watchlist.length} Ticker · ${watchlist.map((row) => row.ticker).join(", ")}`
+    : `geplant ${watchlist.filter((row) => row.side).map((row) => `${row.ticker} ${sideLabel[row.side!]}`).join(", ")}${watched.size ? ` · ${watched.size} beobachtet` : ""}`;
   const intradayText = intradayMarkdown(intradayNote);
   type ChapterMeta = NavChapter & { summary?: string };
   const chapterMeta: ChapterMeta[][] = [
@@ -1391,10 +1391,6 @@ export function DailyReviewForm({
                 rows={7}
               />
             </Field>
-            {visual && planSides.length > 0 && <div className="plan-sides">
-              <p>Im Plan steht schon die Richtung: {planSides.map(({ row, side }) => `${row.ticker} ${sideLabel[side]}`).join(", ")}</p>
-              <button type="button" onClick={takePlanSides}>Übernehmen</button>
-            </div>}
             {review.market_context && <Extra name="market_context" review={review} />}
             {review.opportunity_spike && (
               <Field label="Opportunity Spike">
@@ -1407,6 +1403,12 @@ export function DailyReviewForm({
               </Field>
             )}
           </Block>
+
+          {/* Outside the chapter, so it stays in sight when the finished plan is folded. */}
+          {visual && planSides.length > 0 && <div className="plan-sides">
+            <p>Richtung laut Plan: <strong>{planSides.map(({ row, side }) => `${row.ticker} ${sideLabel[side]}`).join(", ")}</strong></p>
+            <button type="button" onClick={takePlanSides}>Übernehmen</button>
+          </div>}
 
           <Block title={t("Morning Temperature", "3 · Morning Temperature")} {...chapter("d-temp")}>
             <Field label="Persönliche Lage / Mentales">

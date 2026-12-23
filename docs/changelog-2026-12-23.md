@@ -69,6 +69,8 @@ change.
 - **Are the plans working?** (`lib/plan-outcome.ts`) signal held or failed, and was he in it. One sentence in
   the Daily, the panel "Gingen deine Pläne auf?" in the Weekly. No click.
 - New miss reason **"Plan aufgegeben"**, first in the list.
+- The offered directions now also come from the plan table (ticker, setup, gameplan): a row without a direction
+  is a long, because shorts are always marked as one. The offer stays visible when the plan is folded.
 - Plan gegen Tat follows the same rule ("mit Plan" / "ohne Plan") and names why a planned ticker was missed.
 
 ## Gone
